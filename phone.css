@@ -47,7 +47,7 @@ html:has(.handheld){overscroll-behavior:none}
 @media(orientation:portrait){
   .handheld{--unit:clamp(44px,12vw,58px);--lift:calc(var(--b) + 8px);--pad:clamp(100px,28vw,142px);--deck:calc(3.4 * var(--unit) + var(--b) + 56px)}
   .handheld canvas{height:calc(100% - var(--deck));max-height:120vw}
-  .handheld.solo canvas{top:50%;bottom:auto;transform:translateY(-50%)}
+  .handheld.solo canvas{top:var(--reel-offset,50%);bottom:auto;transform:translateY(calc(0% - var(--reel-offset,50%)))}
   .handheld.solo #controls{background:none}
   .handheld.solo #controls .tools{top:var(--t)}
   #controls{background:linear-gradient(180deg,transparent 0 var(--edge),#51405b var(--edge),#241b32 calc(var(--edge) + 2px),#120f1c 97%);--edge:min(100% - var(--deck),120vw)}

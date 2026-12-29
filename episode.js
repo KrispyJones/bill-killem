@@ -10438,6 +10438,7 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
     }
     body.rotation.x=0
     concealLead(false)
+    if(phone)document.body.style.removeProperty('--reel-offset')
   }
   bill.visible=false
   let pyro=null
@@ -10573,6 +10574,12 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
       if(t>=entrance&&t<wreck)entrancePose(t)
       if(passed(marquee))concealLead(false)
       cut.weaponRise=reduced.matches?Number(t>=land):ease(t,26.18,27.26)
+      // Portrait films are centered. Make room for the thumb controls
+      // during the descent so handing over input cannot move the picture.
+      if(phone&&t>=25.42&&t-dt<land){
+        const dock=reduced.matches?Number(t>=land):ease(t,25.42,land)
+        document.body.style.setProperty('--reel-offset',(50*(1-dock))+'%')
+      }
       if(passed(5.93)){
         sound(118,38,.22,.25)
         sound(1150,118,.13,.18,true)
