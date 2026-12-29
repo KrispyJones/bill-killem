@@ -140,8 +140,11 @@ class PixelPipeline {
   begin(){this.device.setRenderTarget(this.frame)}
   finish(){
     this.draw(this.extract,this.local)
-    this.filter(this.local,this.temp,1,0)
-    this.filter(this.temp,this.local,0,1)
+    // Small buffers already soften the near glow. Keep the wider halo.
+    if(this.frame.height>240){
+      this.filter(this.local,this.temp,1,0)
+      this.filter(this.temp,this.local,0,1)
+    }
     this.filter(this.local,this.spread,1.3,0)
     this.filter(this.spread,this.halo,0,1.3)
     this.combine.uniforms.doubleVision.value.set(this.drunk||0,this.drift||0)
@@ -480,9 +483,9 @@ class SoftwareRenderer {
     this.clipped=[]
   }
 
-  setSize(width,height){
-    this.height=this.canvas.height=240
-    this.width=this.canvas.width=Math.round(width*240/height)
+  setSize(width,height,rasterHeight=240){
+    this.height=this.canvas.height=rasterHeight
+    this.width=this.canvas.width=Math.round(width*rasterHeight/height)
     this.frame=this.ctx.createImageData(this.width,this.height)
     this.backdrop=null
     this.full={left:0,top:0,right:this.width,bottom:this.height}
@@ -1883,14 +1886,18 @@ if(renderer.isWebGLRenderer){
   world.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
     graphicsLost=true
-    if(active) pause()
+    if(active){
+      if(phone){phone.reset();trigger=false;keys.clear()}
+      else pause()
+    }
     pipeline.dispose()
   })
   world.addEventListener('webglcontextrestored',()=>{
     pipeline=new PixelPipeline(renderer)
     graphicsLost=false
+    if(phoneVideo){phoneVideo.forceResize=true;phoneVideo.restart()}
     resize()
-    preparePier()
+    if(!midnightMode)preparePier()
   })
 }
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(72,1,.045,180)
@@ -5944,6 +5951,7 @@ const MidnightGuns=(()=>{
   }
   function fire(){
     const dir=camera.getWorldDirection(new V()),w=weapons[gun-3]
+    if(phone&&midnight)PhoneAim.shot(dir,gun)
     recoil=w.kick
     weaponImpact(gun)
     if(gun===3){
@@ -5997,7 +6005,7 @@ const weapons=[
 ]
 const midnightMode=document.documentElement.hasAttribute('data-episode')||
   (parent===window&&new URLSearchParams(location.search).has('midnight'))
-let phone=null
+let phone=null,phoneVideo=null
 let midnight=null
 if(midnightMode)weapons.push(...MidnightGuns.weapons)
 const clips=weapons.map(w=>w.size)
@@ -6014,10 +6022,17 @@ function resize(){
   redraw=true
   if(graphicsLost) return
   const aspect=phone?phone.aspect():innerWidth/innerHeight
-  hud.height=360
-  hud.width=Math.round(360*aspect)
-  renderer.setSize(hud.width,hud.height,false)
-  pipeline.resize(hud.width,hud.height)
+  const w=Math.round(360*aspect)
+  if(hud.height!==360)hud.height=360
+  if(hud.width!==w)hud.width=w
+  const h=phoneVideo?.height??360
+  const width=Math.round(h*aspect)
+  if(!phoneVideo||phoneVideo.forceResize||world.width!==width||world.height!==h){
+    if(renderer.isWebGLRenderer)renderer.setSize(width,h,false)
+    else renderer.setSize(width,h,phoneVideo?.height)
+    pipeline.resize(width,h)
+    if(phoneVideo)phoneVideo.forceResize=false
+  }
   camera.aspect=aspect
   camera.updateProjectionMatrix()
   handsCamera.aspect=aspect
@@ -6144,7 +6159,8 @@ function drawGun(){
   }
   if(gun>=3)MidnightGuns.pose(model)
   renderer.clearDepth()
-  renderer.render(hands,handsCamera)
+  if(phoneVideo)phoneVideo.drawHands()
+  else renderer.render(hands,handsCamera)
 }
 // The opaque club door hides all of Pier 9 at spawn. Keep the yard actors
 // in the simulation and gate only their render subtree, including shadows.
@@ -6200,7 +6216,12 @@ pickup(8,0,10,-1)
 pickup(15,4,-8,-1)
 function wallDistance(origin,dir,max){
   ray.set(origin,dir)
+  // Most short visibility rays never reach the far side of the set.
+  const x=origin.x+dir.x*max,z=origin.z+dir.z*max
+  const loX=Math.min(x,origin.x),hiX=Math.max(x,origin.x)
+  const loZ=Math.min(z,origin.z),hiZ=Math.max(z,origin.z)
   for(const solid of solids){
+    if(phone&&(solid.min.x>hiX||solid.max.x<loX||solid.min.z>hiZ||solid.max.z<loZ))continue
     if(!solid.isEmpty()&&ray.intersectBox(solid,scratch)) max=Math.min(max,origin.distanceTo(scratch))
   }
   return max
@@ -6291,6 +6312,7 @@ function shoot(){
   else if(w.name==='HUSH .32')sound(980,88,.146,.105,true)
   else fireSound(gun)
   const forward=camera.getWorldDirection(new V())
+  if(phone&&midnight)PhoneAim.shot(forward,gun)
   for(let i=0;i<w.count;i++){
     const dir=forward.clone()
     if(i) dir.add(new V().randomDirection().multiplyScalar(w.spread*Math.random())).normalize()
@@ -6779,9 +6801,13 @@ play.onclick=async()=>{
   active=true
   menu.hidden=true
   last=performance.now()
+  phoneStep=0
   try{startAudio()}
   catch{announce('AUDIO UNAVAILABLE')}
-  if(phone)return phone.start()
+  if(phone){
+    phoneVideo?.restart()
+    return phone.start()
+  }
   if(!world.requestPointerLock) return freeAim()
   try{await world.requestPointerLock()}
   catch{freeAim()}
@@ -6791,14 +6817,18 @@ document.onpointerlockchange=()=>{
   if(document.pointerLockElement===world){
     if(!active) return document.exitPointerLock()
     captured=true
-  }else if(captured) pause()
+  }else if(captured&&!phone) pause()
 }
 function aim(yaw,pitch){
   if(production?.driving||production?.view?.flank()||production?.town?.busy())return
   camera.rotation.y-=yaw
   camera.rotation.x=Math.max(-1.45,Math.min(1.45,camera.rotation.x-pitch))
 }
+function fromTouch(e){
+  return phone&&(e.sourceCapabilities?.firesTouchEvents||e.target?.closest?.('#controls'))
+}
 document.onmousemove=e=>{
+  if(fromTouch(e))return
   if(LastCallEncore.active){
     if(active&&(captured||e.buttons))LastCallEncore.pan(e.movementX)
     return
@@ -6858,12 +6888,13 @@ document.onkeydown=e=>{
 }
 document.onkeyup=e=>keys.delete(e.code)
 document.onmousedown=e=>{
+  if(fromTouch(e))return
   if(LastCallEncore.active)return
   if(!active || lapShow || production?.town?.busy() || (production && !production.armed)) return
   if(e.button===0){trigger=true;shoot()}
   if(e.button===2 && (captured||midnight) && !production?.duel&&!production?.town?.ride) doKick()
 }
-document.onmouseup=e=>{if(e.button===0) trigger=false}
+document.onmouseup=e=>{if(e.button===0&&!fromTouch(e))trigger=false}
 document.oncontextmenu=e=>e.preventDefault()
 document.onwheel=e=>{
   if(LastCallEncore.active)return
@@ -6877,7 +6908,7 @@ function cycleGun(step){
   while(id!==gun&&(midnight?!midnight.owned(id):id>unlocked))
   select(id)
 }
-window.onblur=()=>{if(active) pause()}
+window.onblur=()=>{if(active&&!phone)pause()}
 window.onresize=resize
 LastCallFX.init()
 resize()
@@ -6885,7 +6916,7 @@ animateClub(0)
 camera.position.copy(feet)
 camera.position.y+=1.57
 sky.position.copy(camera.position)
-let last=performance.now()
+let last=performance.now(),phoneStep=0
 const doorProjection=new T.Matrix4(),doorCorner=new T.Vector4()
 const aperture={left:0,right:0,top:0,bottom:0}
 const occluded=[]
@@ -6968,7 +6999,7 @@ function renderGame(){
   production?.light()
   if(LastCallEncore.active){LastCallEncore.draw();drawHUD();return}
   lightWeapon()
-  if(!midnight)updatePerformerMeshes()
+  if(!midnight||phone&&midnight.level===1)updatePerformerMeshes()
   pipeline.begin()
   renderer.clear()
   const view=production?production.view:freeView
@@ -6977,10 +7008,12 @@ function renderGame(){
   powerLamp.visible=craneLamp.visible=backlot.visible
   staticSet.userData.yardVisible=backlot.visible
   try{
+    phoneVideo?.prepare(scene,camera)
     if(midnight?.lot.render)midnight.lot.render(()=>renderer.render(scene,camera))
     else renderer.render(scene,camera)
   }
   finally{
+    phoneVideo?.finish()
     for(const object of occluded) object.visible=true
     if(moved)view.after()
     occluded.length=0
@@ -6992,14 +7025,26 @@ function renderGame(){
 }
 function frame(now){
   let elapsed=Math.min(.1,(now-last)/1000)
+  // Don't double the heat and battery cost on a 120 Hz phone. Keep the
+  // prior timestamp so the next frame gets the full simulation interval.
+  if(phoneVideo&&active&&elapsed>0&&elapsed<.010){requestAnimationFrame(frame);return}
   last=now
   if(graphicsLost){requestAnimationFrame(frame);return}
+  if(active&&phoneVideo)phoneVideo.sample(now)
   if(production?.projecting){
     production.project(now)
     requestAnimationFrame(frame)
     return
   }
-  while(active && elapsed>0){
+  if(phoneVideo&&active){
+    // Fractional browser timestamps often produce a third, tiny simulation
+    // step on a 60 Hz display. Carry the fraction instead.
+    phoneStep+=elapsed
+    while(active&&phoneStep>=1/120){
+      phoneStep-=1/120
+      tick(1/120)
+    }
+  }else while(active && elapsed>0){
     const dt=Math.min(elapsed,1/120)
     tick(dt)
     elapsed-=dt
@@ -9702,7 +9747,7 @@ function ballsywood(root,stash){
     dancer.top.position.set(0,.41,0);dancer.top.scale.setScalar(1);dancer.top.rotation.z=0
     dancer.top.visible=true;dancer.chest.visible=false
     Object.assign(dancer,{springTime:undefined,tipCount:0,waiting:false,gesture:null,heldTime:0,heartAge:2,lastGesture:null})
-    dancer.root.visible=true;dancer.heart.visible=false
+    dancer.root.visible=false;dancer.heart.visible=false
     moving.add(dancer.root,dancer.heart)
     const rig=group(moving,x/4,6.25,64.4)
     props.fixture(rig,dancer.name)
@@ -9873,7 +9918,7 @@ function ballsywood(root,stash){
         if(dancer.root.visible||dancer.waiting||dancer.gesture||dancer.heart.visible)animatePerformer(dancer,dt)
         fixtures[i].rotation.z=reduced.matches?0:Math.sin(age*1.68+i)*.42
       }
-      updatePerformerMeshes()
+      if(!phone)updatePerformerMeshes()
     }
     for(const [j,m] of monitors.entries())m.material=j===2&&seen.has(8)?props.high:screens[(Math.floor(age*4)+j)%4]
     const move=reduced.matches?.15:1
@@ -10004,7 +10049,7 @@ function ballsywood(root,stash){
     }
   },radio.speak)
   animate(0,false)
-  return {story,radio,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,story,radio,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
 }
 
 
@@ -10129,6 +10174,7 @@ if(midnightMode)midnight=(()=>{
     MidnightGuns.reset()
     LastCallFX.reset()
     silenceBill()
+    phoneVideo?.release()
     lot?.dispose?.()
     if(root){
       root.traverse(o=>{
@@ -10316,6 +10362,7 @@ if(midnightMode)midnight=(()=>{
     text((phone?'MAP':'TAB')+'  /  CLOSE MAP     •     ACTION CONTINUES',w/2,322,10,white)
   }
   function hud(w,h,rect,text){
+    if(showMap)phone?.offer?.(false)
     if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power)
     if(showMap)return floorPlan(w,h,rect,text)
     const mid=w/2
@@ -10337,6 +10384,7 @@ if(midnightMode)midnight=(()=>{
     text((kills-firstKill)+' / '+enemies.length+'  KILLS',w-17,23,11,white,'right',right-13)
     text(lot.seen?'SECRETS  '+lot.seen.size+' / 8':'SECRET  '+Number(secret)+' / 1',w-17,36,10,teal,'right',right-13)
     const prompt=hint()
+    phone?.offer?.(!!prompt?.[1])
     if(prompt){
       const cue=phone?prompt[0].replace('[E]','USE  •'):prompt[0]
       const width=Math.min(w-14,Math.ceil(cue.length*8.2)+19)
@@ -10387,7 +10435,7 @@ if(midnightMode)midnight=(()=>{
   }
   enter(startIndex)
   return {tick,use,hud,wound,take,reload,reserve,owned,paused,retry,finish:finishLevel,toggleMap(){showMap=!showMap},
-    get level(){return index+1},get lot(){return lot},get status(){return {blue,power,secret:lot.seen?!!lot.seen.size:secret,armor,found,won}}}
+    get root(){return root},get level(){return index+1},get lot(){return lot},get status(){return {blue,power,secret:lot.seen?!!lot.seen.size:secret,armor,found,won}}}
 })()
 
 
@@ -10818,6 +10866,106 @@ window.StudioSpeech=(()=>{
 
 ;
 
+// phone-aim
+// Touch assistance is evaluated only on an input or a shot. No polling,
+// retained enemy, or camera motion while a thumb rests on the screen.
+const PhoneAim=(()=>{
+  const forward=new V(),motion=new V(),offset=new V(),candidate=new V(),best=new V()
+  const direct=new T.Ray(),hitPoint=new V()
+  let strength=1,freeUntil=0
+  function reset(){freeUntil=0}
+  function available(){
+    return strength>0&&phone&&midnight&&performance.now()>=freeUntil
+  }
+  function live(f){
+    return f.midnight&&f.health>0&&!f.waiting&&f.root.visible
+  }
+  // The engine's wall test also prepares the ray used by explosive props.
+  // Both normal gun paths repeat their own trace after assistance.
+  function blocked(dir,d){
+    return wallDistance(camera.position,dir,d)<d||!!LastCallFX.trace(d)
+  }
+  function drag(yaw,pitch){
+    const amount=Math.hypot(yaw,pitch)
+    if(!amount)return
+    // Preserve the speed and direction of a swipe through a crowd.
+    if(amount>=.075)freeUntil=performance.now()+90
+    if(!available())return aim(yaw,pitch)
+    forward.set(0,0,-1).applyQuaternion(camera.quaternion)
+    motion.set(yaw,-pitch,0).applyQuaternion(camera.quaternion)
+    let weight=0
+    for(const f of enemies){
+      if(!live(f))continue
+      const b=f.bounds
+      b.getCenter(offset)
+      offset.y+=.15*(b.max.y-b.min.y)
+      offset.sub(camera.position)
+      const d=offset.dot(forward)
+      if(d<1||d>26||offset.dot(motion)<=0)continue
+      // Slightly wider at arm's length. Only slow travel toward the enemy,
+      // never travel away, and never reverse the player's input.
+      const width=Math.min(.115*d,.53+.049*d)
+      const near=1-Math.max(0,offset.lengthSq()-d*d)/(width*width)
+      if(near<=weight)continue
+      weight=near
+      best.copy(offset)
+    }
+    let gain=1
+    if(weight>0){
+      const d=best.length()
+      if(!blocked(best.multiplyScalar(1/d),d)){
+        gain-=.29*strength*weight*Math.min(1,(.075-amount)/.045)
+      }
+    }
+    aim(yaw*gain,pitch*gain)
+  }
+  function shot(dir,id){
+    if(!available())return dir
+    const range=id===7?11:id===4?16:30
+    // Keep deliberate bank angles and rocket splash placement precise.
+    const scale=strength*(id===5||id===8 ? .52 : id===1 ? .78 : 1)
+    const origin=camera.position
+    direct.set(origin,dir)
+    let score=1,depth=0
+    for(const f of enemies){
+      if(!live(f))continue
+      const b=f.bounds
+      b.getCenter(offset).sub(origin)
+      const d=offset.dot(dir)
+      if(d<0||d>range+1)continue
+      // Preserve all direct hits, including headshots and piercing lines.
+      if(direct.intersectBox(b,hitPoint))return dir
+      if(d<(id===5?5:1)||d>range)continue
+      const reach=Math.min(.68,d*.055)*scale
+      if(offset.lengthSq()-d*d>(1.25+reach)**2)continue
+      candidate.copy(origin).addScaledVector(dir,d)
+      const {min,max}=b,h=max.y-min.y
+      // Nudge a near miss just inside the torso, never to the head.
+      candidate.x=T.MathUtils.clamp(candidate.x,min.x+.09,max.x-.09)
+      candidate.z=T.MathUtils.clamp(candidate.z,min.z+.09,max.z-.09)
+      candidate.y=T.MathUtils.clamp(candidate.y,min.y+.24*h,min.y+.70*h)
+      candidate.sub(origin)
+      offset.copy(candidate).addScaledVector(dir,-d)
+      const cost=offset.lengthSq()/(reach*reach)+.001*d
+      if(cost>=score)continue
+      score=cost
+      depth=d
+      best.copy(candidate)
+    }
+    // Reject cover on either line. A deliberate shot at a switch, wall
+    // or TNT charge retains its original trajectory.
+    if(!depth||blocked(dir,depth))return dir
+    const distance=best.length()
+    best.multiplyScalar(1/distance)
+    if(distance<=range&&!blocked(best,distance))dir.copy(best)
+    return dir
+  }
+  return {drag,shot,reset,get strength(){return strength},
+    set strength(v){strength=T.MathUtils.clamp(Number(v)||0,0,1);reset()}}
+})()
+
+;
+
 // phone
 // Pointer ownership stays with each thumb across the screen. A shot can be
 // steered without lifting the movement thumb or giving up the trigger.
@@ -10829,23 +10977,32 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
     overlay.id='controls'
     overlay.setAttribute('aria-label','Touch controls')
     overlay.innerHTML=`
-      <div id="stick"><i></i></div>
+      <div id="stick" aria-hidden="true"><i></i></div>
       <div class="tools">
-        <button data-pad="pause" aria-label="Pause">Ⅱ</button>
+        <button data-pad="pause" aria-label="Pause"><i></i></button>
         <button data-pad="map" aria-label="Toggle map">MAP</button>
       </div>
       <button data-pad="cycle" aria-label="Next weapon">GUN ›</button>
-      <button data-pad="reload">LOAD</button>
+      <button data-pad="reload" aria-label="Reload">LOAD</button>
       <button data-pad="use">USE</button>
       <button data-pad="kick">KICK</button>
       <button data-pad="jump">JUMP</button>
       <button data-pad="fire">FIRE</button>`
     document.body.append(overlay)
     const stick=overlay.querySelector('#stick'),knob=stick.firstElementChild
-    const held=new Map()
-    const state={x:0,z:0,aspect,start,reset}
+    const use=overlay.querySelector('[data-pad=use]')
+    const held=new Map(),contacts=new Set()
+    let look=null,fire=null,canUse=false
+    const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,
+      get isAiming(){return !!look||!!fire?.steering}}
+    function offer(ready){
+      if(canUse===ready)return
+      canUse=ready
+      use.classList.toggle('ready',ready)
+    }
     const legend=menu.querySelector('footer > div:last-child')
-    legend.innerHTML='<b>Left</b> Move　 <b>Right</b> Look　 <b>Hold FIRE</b> Aim & shoot'
+    legend.id='touchLegend'
+    legend.innerHTML='<b>Left</b> Move　 <b>Right</b> Look　 <b>Drag FIRE</b> Aim & shoot'
     const expand=document.createElement('button')
     expand.id='expand'
     if(document.fullscreenEnabled){
@@ -10877,34 +11034,65 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
       knob.style.transform=''
     }
     function reset(){
+      for(const t of held.values())t.button?.classList.remove('down')
       held.clear()
+      contacts.clear()
+      look=fire=null
       center()
-      overlay.querySelectorAll('.down').forEach(el=>el.classList.remove('down'))
+      offer(false)
+      state.lastLook=-Infinity
+      PhoneAim.reset()
       trigger=false
     }
     function moveStick(t,x,y){
       const dx=x-t.x,dy=y-t.y,r=t.r,len=Math.hypot(dx,dy)||.001
       const scale=Math.min(r,len)/len
       knob.style.transform='translate('+dx*scale+'px,'+dy*scale+'px)'
-      const strength=T.MathUtils.clamp((len/r-.09)/.91,0,1)/len
+      // The last few pixels of travel are full speed. Near centre leave
+      // a small neutral zone, with a gentle curve for strafing in doorways.
+      const travel=T.MathUtils.clamp((len/r-.1)/.8,0,1)
+      const strength=travel*(.7+.3*travel)/len
       state.x=dx*strength;state.z=dy*strength
     }
     function jump(){
       if(!grounded)return
       velocity.y=9.4;grounded=false;sound(140,240,.12,.07)
     }
-    function has(action){return [...held.values()].some(t=>t.action===action)}
+    function press(action){
+      switch(action){
+        case 'fire':trigger=true;shoot();break
+        case 'kick':doKick();break
+        case 'use':interact();break
+        case 'jump':jump();break
+        case 'reload':reload();break
+        case 'cycle':cycleGun(1);break
+        case 'map':midnight.toggleMap();break
+        case 'pause':pause();break
+      }
+    }
+    // Pause and map are taps, not thumb zones. Only commit on release.
+    // If a drag began here, crossing the slop threshold cancels the tap.
+    const slop=12
+    function cancelTap(t){
+      t.cancelled=true
+      t.button.classList.remove('down')
+    }
     overlay.addEventListener('pointerdown',e=>{
       if(!active||e.button!==0)return
       e.preventDefault()
       const x=e.clientX,y=e.clientY,button=e.target.closest('button')
-      const action=button?.dataset.pad||(x<innerWidth*.43&&!has('move')?'move':'aim')
-      if(action==='pause')return pause()
-      if(has(action))return
+      const action=button?.dataset.pad||(x<innerWidth*.44?'move':'aim')
+      // A second thumb on the same zone may outlive the thumb that owns it.
+      // Track that contact too, even though it has no action of its own.
+      contacts.add(e.pointerId)
+      for(const other of held.values()){
+        if(other.action==='pause')cancelTap(other)
+        if(other.action===action||action==='pause')return
+      }
+      if(action==='pause'&&contacts.size>1)return
       overlay.setPointerCapture(e.pointerId)
-      const t={x,y,button,action}
+      const t={x,y,button,action,at:e.timeStamp}
       held.set(e.pointerId,t)
-      button?.classList.add('down')
       switch(action){
         case 'move':{
           const p=stick.getBoundingClientRect()
@@ -10920,40 +11108,414 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
           }
           moveStick(t,x,y);break
         }
-        case 'fire':trigger=true;shoot();break
-        case 'kick':doKick();break
-        case 'use':interact();break
-        case 'jump':jump();break
-        case 'reload':reload();break
-        case 'cycle':cycleGun(1);break
-        case 'map':midnight.toggleMap();break
+        case 'aim':look=t;break
+        case 'pause':
+        case 'map':t.bounds=button.getBoundingClientRect();break
+        default:
+          if(action==='fire')fire=t
+          press(action)
       }
+      if(held.has(e.pointerId))button?.classList.add('down')
     })
     overlay.addEventListener('pointermove',e=>{
       const t=held.get(e.pointerId)
       if(!t||!active)return
       if(t.action==='move')return moveStick(t,e.clientX,e.clientY)
-      if(t.action==='aim'||t.action==='fire'){
-        const gain=2.55/Math.max(320,Math.min(550,innerWidth,innerHeight))
-        aim((e.clientX-t.x)*gain,(e.clientY-t.y)*gain*.76)
-        t.x=e.clientX;t.y=e.clientY
+      const dx=e.clientX-t.x,dy=e.clientY-t.y
+      if(t.bounds){
+        if(!t.cancelled&&dx*dx+dy*dy>slop*slop)cancelTap(t)
+        return
       }
+      if(t!==look&&t!==fire)return
+      if(t===fire&&look){
+        // When a third finger steers, don't add movement from both hands.
+        t.x=e.clientX;t.y=e.clientY;t.at=e.timeStamp;t.steering=false
+        return
+      }
+      if((!dx&&!dy)||(t===fire&&!t.steering&&dx*dx+dy*dy<9))return
+      // Small deliberate movements give finer control. A quick sweep can
+      // still turn Bill around. Speed is measured in CSS pixels per ms.
+      const speed=Math.hypot(dx,dy)/Math.max(4,e.timeStamp-t.at)
+      const gain=(1.92+Math.min(1.65,speed*1.2))/Math.max(320,Math.min(550,innerWidth,innerHeight))
+      t.x=e.clientX;t.y=e.clientY;t.at=e.timeStamp;t.steering=true
+      state.lastLook=performance.now()
+      PhoneAim.drag(dx*gain,dy*gain*.76)
     })
     function release(e){
+      if(e.type==='lostpointercapture'&&e.target!==overlay)return
+      contacts.delete(e.pointerId)
       const t=held.get(e.pointerId)
       if(!t)return
       held.delete(e.pointerId)
       if(t.action==='move')center()
-      if(t.action==='fire')trigger=false
+      if(t===look)look=null
+      if(t===fire){fire=null;trigger=false}
       t.button?.classList.remove('down')
+      if(t.bounds&&e.type==='pointerup'&&!t.cancelled&&active){
+        const {left,right,top,bottom}=t.bounds,x=e.clientX,y=e.clientY
+        if(x>=left&&x<=right&&y>=top&&y<=bottom&&Math.hypot(x-t.x,y-t.y)<=slop)press(t.action)
+      }
     }
-    for(const evt of ['pointerup','pointercancel','lostpointercapture'])overlay.addEventListener(evt,release)
-    // No synthetic mouse shot when a menu tap hides its own target.
-    overlay.addEventListener('click',e=>e.stopPropagation())
-    window.addEventListener('resize',reset)
+    // Also see releases delivered outside the overlay during capture changes.
+    for(const evt of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(evt,release,true)
+    overlay.addEventListener('click',e=>{
+      e.stopPropagation()
+      // Keyboard and accessibility activations have no pointer sequence.
+      const action=e.target.closest('button')?.dataset.pad
+      if(active&&action&&!contacts.size&&!e.detail&&!e.pointerType&&!e.sourceCapabilities?.firesTouchEvents){
+        press(action)
+        if(action==='fire')trigger=false
+      }
+    })
+    let portrait=innerWidth<innerHeight
+    window.addEventListener('resize',()=>{
+      // Browser chrome expanding or retracting needn't cancel a held thumb.
+      const next=innerWidth<innerHeight
+      if(next!==portrait)reset()
+      portrait=next
+    })
+    window.addEventListener('blur',()=>{if(active){keys.clear();reset()}})
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)pause()})
     window.addEventListener('pagehide',()=>{if(active)pause()})
     return state
+  })()
+  resize()
+}
+
+;
+
+// phone-render
+// Mobile render submission. All of the proxies below are visual only. Original
+// actor joints, material changes, collision volumes and pickup state stay live.
+function phoneRenderer(){
+  const combined=[],hidden=[],temps=[],worldBatch=new Map(),handBatch=new Map()
+  const view=new T.Frustum(),projection=new T.Matrix4(),ball=new T.Sphere(),point=new V()
+  const lit=new T.MeshLambertMaterial(),glow=new T.MeshBasicMaterial()
+  const blocks=new T.Matrix4()
+  let root=null,front=false,eye,side,near,far,top,bottom
+  function prepareView(cam){
+    cam.updateMatrixWorld()
+    view.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+    eye=cam.position
+    // An expanded portal includes the entire 6.5 m wide entrance. Don't
+    // discard upper floors or neon signs on the outside of the facade.
+    const dx=61.75-eye.x
+    side=Math.sign(dx)
+    const span=Math.abs(dx)
+    front=midnight.level===1&&span>1
+    if(!front)return
+    near=(44-eye.z)/span;far=(51-eye.z)/span
+    top=(3.81-eye.y)/span;bottom=(-.25-eye.y)/span
+  }
+  function behindWall(p,r){
+    if(!front||(p.x-61.75)*side<=r+.18)return false
+    if(p.y+r>7.78&&side>0)return false
+    const d=(p.x-eye.x)*side,z=p.z-eye.z,y=p.y-eye.y
+    return z<near*d-r*(1+Math.abs(near))||z>far*d+r*(1+Math.abs(far))||
+      y>top*d+r*(1+Math.abs(top))||y<bottom*d-r*(1+Math.abs(bottom))
+  }
+  function visible(center,r){
+    ball.center.copy(center);ball.radius=r
+    return view.intersectsSphere(ball)&&!behindWall(center,r)
+  }
+  function hide(o){
+    if(!o.visible)return
+    o.visible=false;hidden.push(o)
+  }
+  function restore(){
+    for(const o of hidden)o.visible=true
+    hidden.length=0
+  }
+  function plain(m){
+    if(!m||m.map||m.transparent||m.side!==T.FrontSide||m.vertexColors||
+       !m.fog||m.wireframe||m.alphaMap)return null
+    if(m.isMeshBasicMaterial)return glow
+    if(m.isMeshLambertMaterial&&m.emissive.r===0&&m.emissive.g===0&&m.emissive.b===0)return lit
+    return null
+  }
+  // Pack the individual cards into shared texture pages. Leave the changing
+  // screens, animated lamps and asynchronously developed poster sheets alone.
+  function buildShell(shell){
+    if(!shell)return
+    const groups=new Map()
+    let current
+    const cache=new Map()
+    function region(matrix){
+      const center=point.setFromMatrixPosition(matrix)
+      return [Math.floor(center.x/18),Math.floor(center.z/18)].join('/')
+    }
+    function pageFor(m){
+      if(cache.has(m))return cache.get(m)
+      const img=m.map.image,w=img.width,h=img.height
+      if(w>512||h>400||!img.getContext)return null
+      if(current&&current.x+w+4>1024){
+        current.x=2;current.y=current.next
+      }
+      if(!current||current.y+h+2>1024){
+        const canvas=document.createElement('canvas')
+        canvas.width=canvas.height=1024
+        const map=new T.CanvasTexture(canvas)
+        map.colorSpace=T.SRGBColorSpace
+        map.magFilter=T.NearestFilter
+        map.minFilter=T.LinearFilter
+        map.generateMipmaps=false
+        const mat=new T.MeshBasicMaterial({vertexColors:true,map})
+        temps.push(map,mat)
+        current={x:2,y:2,next:2,mat,pen:canvas.getContext('2d')}
+      }
+      const {x,y,pen,mat}=current
+      pen.drawImage(img,x,y)
+      current.x+=w+4
+      current.next=Math.max(current.next,y+h+4)
+      const area={x,y,w,h,mat}
+      cache.set(m,area)
+      return area
+    }
+    function gather(o){
+      if(!o.isMesh||!o.visible||o.children.length||!o.material?.isMeshBasicMaterial||
+         !o.material.map||o.material.transparent||!o.geometry.index||!o.geometry.attributes.uv)return
+      const m=o.material,g=o.geometry
+      const poly=o.isInstancedMesh&&o.count===1&&m.map.image.width===32
+      if(!poly&&(o.isInstancedMesh||g.type!=='PlaneGeometry'))return
+      const area=poly?null:pageFor(m)
+      if(!poly&&!area)return
+      const mat=poly?m:area.mat
+      if(poly){
+        o.getMatrixAt(0,blocks)
+        blocks.premultiply(o.matrixWorld)
+      }else blocks.copy(o.matrixWorld)
+      const key=mat.id+'/'+o.parent.id+'/'+region(blocks)
+      let group=groups.get(key)
+      if(!group){
+        group={parent:o.parent,mat,points:[],uv:[],tint:[],indices:[],sources:[]}
+        groups.set(key,group)
+      }
+      group.sources.push(o)
+      const offset=group.points.length/3,attr=g.attributes
+      for(let i=0;i<attr.position.count;i++){
+        point.fromBufferAttribute(attr.position,i).applyMatrix4(blocks)
+        group.points.push(point.x,point.y,point.z)
+        const u=attr.uv.getX(i),v=attr.uv.getY(i)
+        if(area){
+          group.uv.push((area.x+.5+u*(area.w-1))/1024,1-(area.y+.5+(1-v)*(area.h-1))/1024)
+          group.tint.push(m.color.r,m.color.g,m.color.b)
+        }else group.uv.push(u,v)
+      }
+      for(const i of g.index.array)group.indices.push(i+offset)
+    }
+    shell.traverse(gather)
+    for(const g of groups.values()){
+      if(g.sources.length<2)continue
+      const geo=new T.BufferGeometry()
+      geo.setAttribute('position',new T.Float32BufferAttribute(g.points,3))
+      geo.setAttribute('uv',new T.Float32BufferAttribute(g.uv,2))
+      if(g.tint.length)geo.setAttribute('color',new T.Float32BufferAttribute(g.tint,3))
+      geo.setIndex(g.indices)
+      geo.computeBoundingSphere()
+      const mesh=new T.Mesh(geo,g.mat)
+      mesh.name='Mobile scenery'
+      mesh.matrix.copy(g.parent.matrixWorld).invert()
+      mesh.matrixAutoUpdate=false
+      g.parent.add(mesh)
+      for(const o of g.sources)o.visible=false
+      combined.push(mesh)
+      temps.push(geo)
+    }
+  }
+  // Many joints share paint or geometry. Upload only visible instances.
+  function submit(o,pool,target){
+    const g=o.geometry,m=o.material
+    const paint=plain(m)
+    const mat=paint??m
+    if(!mat||mat.transparent||!mat.color||m.isShaderMaterial)return
+    const key=g.id*1048576+mat.id
+    let batch=pool.get(key)
+    if(!batch){
+      batch={g,mat,paint,objects:[],mesh:null}
+      pool.set(key,batch)
+    }
+    batch.objects.push(o)
+  }
+  function gRadius(o){
+    const b=o.geometry.boundingSphere
+    return b?(b.radius+b.center.length())*o.matrixWorld.getMaxScaleOnAxis():Infinity
+  }
+  function visit(o,pool,target){
+    if(!o.visible||o.isInstancedMesh)return
+    if(o.isMesh&&!o.children.length){
+      if(!view.intersectsObject(o)||target===scene&&behindWall(point.setFromMatrixPosition(o.matrixWorld),Math.max(2,gRadius(o)))){
+        hide(o);return
+      }
+      submit(o,pool,target)
+      return
+    }
+    const children=o.children
+    for(let i=0;i<children.length;i++)visit(children[i],pool,target)
+  }
+  function flush(pool,target){
+    for(const batch of pool.values()){
+      const {g,mat,objects,paint}=batch
+      const n=objects.length
+      let mesh=batch.mesh
+      if(mesh)mesh.visible=false
+      if(n>=2){
+        if(!mesh||mesh.instanceMatrix.count<n){
+          if(mesh){mesh.removeFromParent();mesh.dispose()}
+          const size=2**Math.ceil(Math.log2(Math.max(8,n)))
+          mesh=batch.mesh=new T.InstancedMesh(g,mat,size)
+          mesh.frustumCulled=false
+          mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+          mesh.matrixAutoUpdate=false
+          target.add(mesh)
+          if(paint){
+            mesh.setColorAt(0,paint.color)
+            mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+          }
+        }
+        mesh.visible=true
+        mesh.count=n
+        for(let i=0;i<n;i++){
+          const o=objects[i]
+          mesh.setMatrixAt(i,o.matrixWorld)
+          if(paint)mesh.setColorAt(i,o.material.color)
+          hide(o)
+        }
+        mesh.instanceMatrix.needsUpdate=true
+        if(paint)mesh.instanceColor.needsUpdate=true
+      }
+      objects.length=0
+    }
+  }
+  function prepare(){
+    if(!renderer.isWebGLRenderer)return
+    const level=midnight.lot
+    if(root!==midnight.root){
+      root=midnight.root
+      root.updateMatrixWorld(true)
+      buildShell(level.shell)
+    }
+    prepareView(camera)
+    for(const f of enemies){
+      const p=f.root.position
+      if(!visible(point.set(p.x,p.y+1,p.z),2.25)){
+        hide(f.root);hide(f.shadow)
+      }
+    }
+    for(const item of items){
+      if(!visible(item.root.position,1.62)){hide(item.root);hide(item.pad)}
+    }
+    // The scene pass still updates lights and effects. Update the level once
+    // here and keep the renderer from recalculating all its joints again.
+    scene.updateMatrixWorld()
+    scene.matrixWorldAutoUpdate=false
+    for(const obj of root.children)if(obj!==level.shell)visit(obj,worldBatch,scene)
+    for(const mesh of combined){
+      const b=mesh.geometry.boundingSphere
+      if(behindWall(b.center,b.radius))hide(mesh)
+    }
+    flush(worldBatch,scene)
+  }
+  function finish(){
+    if(root)scene.matrixWorldAutoUpdate=true
+    restore()
+  }
+  function drawHands(){
+    if(!renderer.isWebGLRenderer)return renderer.render(hands,handsCamera)
+    try{
+      prepareView(handsCamera)
+      hands.updateMatrixWorld()
+      visit(hands,handBatch,hands)
+      flush(handBatch,hands)
+      renderer.render(hands,handsCamera)
+    }finally{restore()}
+  }
+  function release(){
+    finish()
+    for(const pool of [worldBatch,handBatch]){
+      for(const {mesh} of pool.values())if(mesh){mesh.removeFromParent();mesh.dispose()}
+      pool.clear()
+    }
+    for(const obj of combined)obj.removeFromParent()
+    for(const t of temps)t.dispose()
+    temps.length=combined.length=0
+    root=null
+  }
+  return {prepare,finish,drawHands,release}
+}
+
+;
+
+// phone-video
+// Keep touch input and HUD at screen resolution. Only the 3D buffer scales.
+// The governor counts presented frames over a sustained interval so a single
+// long task or browser interruption cannot change resolution on its own.
+if(phone){
+  phoneVideo=(()=>{
+    const gpu=!!renderer.isWebGLRenderer
+    const heights=gpu?[198,234,276,324,360]:[144,180,216,240]
+    const settings=document.createElement('div')
+    settings.id='mobileOptions'
+    settings.innerHTML=`<label><input id="assistTouch" type="checkbox" checked> AIM ASSIST</label>
+      <label><input id="fpsTouch" type="checkbox"> SHOW FPS</label>
+      <label>DETAIL <select aria-label="3D detail" id="detailTouch"><option value="auto">AUTO</option><option value="low">LOW</option><option value="full">FULL</option></select></label>`
+    mix.before(settings)
+    const [assist,meter,detail]=settings.querySelectorAll('input,select')
+    const badge=document.createElement('span')
+    badge.id='frameRate'
+    document.querySelector('#controls .tools').append(badge)
+    const preset=gpu?3:1,maximum=heights.length-1
+    let level=preset,good=0,slow=0,lastFrame=0,start=0,frames=0,late=0
+    let fps=0
+    const engine=phoneRenderer()
+    function restart(){
+      lastFrame=start=frames=late=good=slow=0
+      badge.textContent='— FPS'
+    }
+    function setLevel(index){
+      if(level===index)return
+      level=index;good=slow=0
+      resize()
+    }
+    function options(){
+      PhoneAim.strength=assist.checked?1:0
+      badge.hidden=!meter.checked
+      setLevel(detail.value==='low'?0:detail.value==='full'?maximum:preset)
+      restart()
+    }
+    for(const el of [assist,meter,detail]){
+      const key='midnight.mobile.'+el.id
+      try{
+        const v=localStorage.getItem(key)
+        if(el===detail){if(['auto','low','full'].includes(v))el.value=v}
+        else if(v!==null)el.checked=v==='true'
+      }catch{}
+      el.onchange=()=>{
+        try{localStorage.setItem(key,el===detail?el.value:String(el.checked))}catch{}
+        options()
+      }
+    }
+    function sample(now){
+      const gap=now-lastFrame
+      lastFrame=now
+      if(!start||gap>350||gap<=0){
+        start=now;frames=late=0
+        return
+      }
+      frames++
+      if(gap>20)late++
+      if(now-start<950)return
+      fps=Math.round(1000*frames/(now-start))
+      if(!badge.hidden)badge.textContent=fps+' FPS'
+      if(detail.value==='auto'){
+        slow=fps<56||late>frames*.13?slow+1:0
+        good=fps>=59&&late<=1?good+1:0
+        if(slow>=2&&level>0)setLevel(Math.max(0,level-(fps<40?2:1)))
+        else if(good>=6&&level<maximum)setLevel(level+1)
+      }
+      frames=late=0;start=now
+    }
+    options()
+    return {...engine,restart,sample,forceResize:true,get height(){return heights[level]},get fps(){return fps}}
   })()
   resize()
 }
