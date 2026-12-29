@@ -11879,7 +11879,7 @@ if(midnightMode)midnight=(()=>{
       $('#menu h2').textContent='★ MIDNIGHT MASSACRE ★'
       exitCrew=lot.exitCrew
       summary.textContent=chapter()+'   •   '+map.flavor
-      play.textContent=demo?'▶ START DEMO':'▶ START LEVEL 1'
+      play.textContent=demo?'▶ LET’S ROLL':'▶ START LEVEL 1'
       announce(chapter())
       return
     }
