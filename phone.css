@@ -41,6 +41,9 @@ html:has(.handheld){overscroll-behavior:none}
 #controls [data-pad=reload]{bottom:calc(var(--lift) + 1.28 * var(--unit));right:calc(var(--r) + 2.54 * var(--unit))}
 #controls [data-pad=cycle]{bottom:calc(var(--lift) + 3vh);left:calc(var(--l) + var(--pad) + 3.4vw);color:#ffda80}
 #controls button.down,#controls .tools button.down,#controls [data-pad=use].ready.down{background:#ffdf91;color:#22101b;text-shadow:none;border-color:#fff6cc}
+.handheld.solo #controls #stick,.handheld.solo #controls button:not([data-pad=pause]):not([data-pad=use]),.handheld.solo #controls:before{display:none}
+.handheld.solo #controls .tools{left:var(--l);top:28px;transform:none}
+.handheld.solo #controls [data-pad=use]{top:var(--t);right:var(--r);bottom:auto;border-radius:7px;background:#160e20da;color:#ffe38f;min-width:60px;height:42px;box-shadow:none}
 @media(orientation:portrait){
   .handheld{--unit:clamp(44px,12vw,58px);--lift:calc(var(--b) + 8px);--pad:clamp(100px,28vw,142px);--deck:calc(3.4 * var(--unit) + var(--b) + 56px)}
   .handheld canvas{height:calc(100% - var(--deck));max-height:120vw}

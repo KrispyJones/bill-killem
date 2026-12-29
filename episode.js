@@ -5988,7 +5988,7 @@ const MidnightGuns=(()=>{
       bankShot(dir,w)
     }
   }
-  return {weapons,model,pickup,pose,fire,tick,reset,mark,reticle}
+  return {weapons,model,pickup,pose,fire,tick,reset,mark,reticle,streak}
 })()
 
 ;
@@ -6248,13 +6248,15 @@ function burst(p,color,count=6){
     e.v.set(Math.random()-.5,Math.random(),Math.random()-.5).multiplyScalar(4)
   }
 }
-function damage(foe,amount,point,blast=false,weapon=gun,kicked=false){
+function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false){
   if(foe.health<=0)return
   foe.health-=amount
   if(foe.health<=0||hit<=.04||kicked)impactSound(foe.health<=0,foe.midnight?.machine)
-  if(midnight)MidnightGuns.mark(foe.health<=0,kicked)
-  foe.stun=.14
-  hit=.14
+  if(!ally){
+    if(midnight)MidnightGuns.mark(foe.health<=0,kicked)
+    foe.stun=.14
+    hit=.14
+  }
   burst(point,foe.midnight?.blood??0xb3f142,3)
   if(foe.health<=0){
     kills++
@@ -6263,7 +6265,7 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false){
     foe.deathHeight=foe.root.position.y-foe.base
     LastCallEncore.mess()
     const finish=foe.midnight?.machine?'mess':LastCallGore.kill(foe,point,blast?-1:weapon,kicked)
-    if(!blast){
+    if(!blast&&!ally){
       if(finish==='boots')lastScatter=time
       const quip=finish==='mess'?'gib':finish
       if(production?.duel)billSays('draw')
@@ -6592,6 +6594,8 @@ function updateEnemies(dt){
 }
 function tick(dt){
   updateBillVoice(dt)
+  // A stage cut holds combat, projectile and player clocks together.
+  if(midnight?.lot.cast?.cut)return midnight.lot.cast.film(dt)
   LastCallFX.tick(dt)
   if(lapShow){
     time+=dt
@@ -6829,6 +6833,7 @@ document.onpointerlockchange=()=>{
   }else if(captured&&!phone) pause()
 }
 function aim(yaw,pitch){
+  if(midnight?.lot.cast?.cut)return
   if(production?.driving||production?.view?.flank()||production?.town?.busy())return
   camera.rotation.y-=yaw
   camera.rotation.x=Math.max(-1.45,Math.min(1.45,camera.rotation.x-pitch))
@@ -6852,8 +6857,12 @@ document.onkeydown=e=>{
   if(production && e.code==='KeyT')return production.restart()
   if(e.code==='Escape') return pause()
   if(midnight){
-    if(e.code==='Tab'){e.preventDefault();midnight.toggleMap();return}
     if(e.code==='KeyT')return midnight.retry()
+    if(midnight.lot.cast?.cut){
+      if(e.code==='KeyE'||e.code==='Space')midnight.lot.cast.skip()
+      return
+    }
+    if(e.code==='Tab'){e.preventDefault();midnight.toggleMap();return}
     if(['KeyX','KeyZ','KeyC'].includes(e.code))return
   }
   if(LastCallEncore.input(e.code)){e.preventDefault();return}
@@ -6898,7 +6907,7 @@ document.onkeydown=e=>{
 document.onkeyup=e=>keys.delete(e.code)
 document.onmousedown=e=>{
   if(fromTouch(e))return
-  if(LastCallEncore.active)return
+  if(LastCallEncore.active||midnight?.lot.cast?.cut)return
   if(!active || lapShow || production?.town?.busy() || (production && !production.armed)) return
   if(e.button===0){trigger=true;shoot()}
   if(e.button===2 && (captured||midnight) && !production?.duel&&!production?.town?.ride) doKick()
@@ -6906,7 +6915,7 @@ document.onmousedown=e=>{
 document.onmouseup=e=>{if(e.button===0&&!fromTouch(e))trigger=false}
 document.oncontextmenu=e=>e.preventDefault()
 document.onwheel=e=>{
-  if(LastCallEncore.active)return
+  if(LastCallEncore.active||midnight?.lot.cast?.cut)return
   if(!active||lapShow||production?.town?.busy()||(production&&!production.armed)||!e.deltaY)return
   cycleGun(Math.sign(e.deltaY))
 }
@@ -7003,6 +7012,11 @@ function clipYard(){
 }
 
 function renderGame(){
+  const cast=midnight?.lot.cast
+  if(cast?.cut)return cast.frame(renderView)
+  renderView()
+}
+function renderView(){
   production?.stageCast?.()
   if(!midnight)lightScene(camera.position.z)
   production?.light()
@@ -7027,7 +7041,7 @@ function renderGame(){
     if(moved)view.after()
     occluded.length=0
   }
-  if(!production?.town?.busy()&&(production?production.showGun():!view||view.gun()) && (!lapShow || lapShow.start===null)) drawGun()
+  if(!midnight?.lot.cast?.cut&&!production?.town?.busy()&&(production?production.showGun():!view||view.gun()) && (!lapShow || lapShow.start===null)) drawGun()
   LastCallDrink.render(pipeline)
   pipeline.finish()
   drawHUD()
@@ -8339,7 +8353,11 @@ const BallsywoodCues={
   "roxy-rate": 3.525,
   "roxy-booth": 5.272,
   "roxy-lift": 3.673,
-  "roxy-planet": 3.615
+  "roxy-planet": 3.615,
+  "star-solo": 3.634,
+  "star-draw": 1.654,
+  "roxy-solo": 3.676,
+  "roxy-draw": 1.673
 }
 
 ;
@@ -8348,6 +8366,10 @@ const BallsywoodCues={
 // Ballsywood's pirate broadcast. Star runs the booth and Roxy runs the fly
 // system. Their help is part of the main route even if Bill never tips.
 const BallsywoodLines=Object.freeze({
+  'star-solo':'Get my good side, Bill. Both of them.',
+  'roxy-solo':'Hold my earrings, Bill. This one’s live.',
+  'star-draw':'Come get some!',
+  'roxy-draw':'Come get some!',
   'star-wire':'Bill! They’re beaming our show into space. We didn’t sign a thing!',
   'star-pass':'I forged your red pass. Projection booth. I shaved ten years off.',
   'star-lights':'Hit the projector, honey. Let’s give ’em the director’s cut.',
@@ -8418,7 +8440,7 @@ function ballsywoodStory(emit,speak){
     }
   }
   function tip(name,count){
-    if(closed||!bridge||!Object.hasOwn(tips,name)||!Number.isInteger(count)||count<=tips[name])return
+    if(closed||!bridge||!Object.hasOwn(tips,name)||!Number.isInteger(count)||count>4||count!==tips[name]+1)return
     tips[name]=count
     const star=name==='Star'
     if(count===1){
@@ -8427,11 +8449,16 @@ function ballsywoodStory(emit,speak){
       else say('roxy-ammo','shotgun')
       return
     }
-    // Only one encore in the queue for each performer, even if the player
-    // throws money as fast as the onstage gestures allow.
     const setup=star?'tip3':'tip1'
     const answer=star?'star-sequel':'roxy-rate'
-    if(!queue.some(cue=>cue.id===answer))say(setup,answer)
+    if(count===2){say(setup,answer);return}
+    // Picture and dialogue start together, even with a backlog of radio calls.
+    forget(setup,answer,star?'face':'shotgun',star?'star-vest':'roxy-ammo')
+    const action=count===3?'solo':'draw'
+    const id=name.toLowerCase()+'-'+action
+    emit(action,name)
+    const duration=speak(name,id,BallsywoodLines[id],true)
+    until=clock+(duration||2)+.12
   }
   function tick(dt){
     if(closed||!(dt>0))return
@@ -8482,13 +8509,13 @@ const ballsywoodRadio=(()=>{
       faces[d.name]=billPrints[d.name]
     }
     let live=null,waited=0,duckUntil=0
-    function speak(actor,key,text){
+    function speak(actor,key,text,priority=false){
       const index=actor==='Bill'?lineIndex[key]:slots.get(key)
       const duration=actor==='Bill'?BillPerformance.clips[key].duration:BallsywoodCues[key]
       if(index==null||!duration)return false
       // Give incidental chatter a chance to end, but keep a time-critical
       // warning from being buried by a pickup line or the end of a gag.
-      if(speaking!==null&&key!=='roxy-jam'){
+      if(speaking!==null&&!priority&&key!=='roxy-jam'){
         if(!waited)waited=voiceClock
         if(voiceClock-waited<(live?.index===speaking ? .6 : 1.6))return false
       }
@@ -8504,34 +8531,35 @@ const ballsywoodRadio=(()=>{
     function tick(){
       if(live&&voiceClock>=duckUntil&&speaking!==live.index)live=null
     }
-    function draw(w,h,rect,text){
+    function draw(w,h,rect,text,cinema=false,tip=null){
       if(!live)return false
       const {actor,text:caption,start,duration}=live
       const color=actor==='Star'?'#61efff':actor==='Roxy'?'#ff749a':'#ffd567'
-      const wide=phone&&w>480
-      const size=wide?Math.max(255,Math.min(425,w-390)):Math.min(425,w-16)
-      const x=Math.round((w-size)/2),y=wide?83:h-119
-      const face=faces[actor],left=x+(face?56:11)
-      const width=x+size-left-10
-      const rows=['']
-      ctx.font='bold 11px monospace'
-      for(const word of caption.split(' ')){
-        const row=rows.at(-1)
-        if(row&&ctx.measureText(row+' '+word).width>width&&rows.length<2)rows.push(word)
-        else rows[rows.length-1]=row?row+' '+word:word
-      }
-      rect(x,y,size,56,'#100d1def')
-      rect(x,y,3,56,color)
-      if(face?.naturalWidth){
-        ctx.drawImage(face,x+6,y+6,43,43)
-      }
-      const title=actor==='Star'?'STAR  /  PROJECTION':actor==='Roxy'?'ROXY  /  RIGGING':'BILL  /  TALENT'
-      text(title,left,y+14,10,color,'left',width-32)
-      for(let i=0;i<rows.length;i++)text(rows[i],left,y+30+14*i,11,'#fff8e6','left',width)
-      rect(x+3,y+54,(size-3)*T.MathUtils.clamp(1-(voiceClock-start)/duration,0,1),2,color)
+      // Leave the middle of the picture clear. In landscape the card sits
+      // between both thumbs, just above the permanent status strip.
+      const wide=phone&&w>480&&!cinema
+      const size=wide?T.MathUtils.clamp(w-404,224,408):Math.min(424,w-16)
+      const x=Math.round((w-size)/2)
+      const face=size>=325&&faces[actor]?.naturalWidth?faces[actor]:null
+      const left=x+(face?46:10),width=x+size-left-8
+      const rows=hudLines(caption,11,width)
+      const height=Math.max(face?44:0,23+rows.length*13)
+      const y=h-(cinema?8:49)-height
+      rect(x,y,size,height,'#100d1ded')
+      rect(x,y,3,height,color)
+      if(face)ctx.drawImage(face,x+6,y+(height-36)/2,36,36)
+      text(actor.toUpperCase(),left,y+13,10,color,'left',width)
+      if(tip)text(tip,x+size-8,y+13,10,'#ffdf78','right',width-44)
+      for(let i=0;i<rows.length;i++)text(rows[i],left,y+27+13*i,11,'#fff8e6','left',width)
+      rect(x+3,y+height-2,(size-3)*T.MathUtils.clamp(1-(voiceClock-start)/duration,0,1),2,color)
       return true
     }
-    return {speak,tick,draw,get live(){return live},dispose(){live=null;waited=0}}
+    return {speak,tick,draw,stopSolo(){
+      if(live?.key.endsWith('-solo')){
+        if(speaking===live.index)silenceBill()
+        live=null
+      }
+    },get live(){return live},dispose(){live=null;waited=0}}
   }
   return channel
 })()
@@ -9420,6 +9448,344 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
 
 ;
 
+// ballsywood-cast
+// The two leads use the same rig on the pole, in the insert and on patrol.
+// All state belongs to this visit to Ballsywood.
+function ballsywoodCast(dancers,radio,reduced){
+  const team=new Map()
+  const {smoothstep:smooth,lerp:mix,clamp}=T.MathUtils
+  const eye=new V(),focus=new V(),saved=new V(),rotation=new T.Quaternion()
+  const direction=new V(),target=new V(),origin=new V(),point=new V()
+  const outsideShot=[]
+  let cut=null
+
+  function controls(on){
+    trigger=false
+    keys.clear()
+    phone?.reset()
+    document.body.classList.toggle('solo',on)
+    const use=document.querySelector('#controls [data-pad=use]')
+    if(use)use.textContent=on?'SKIP':'USE'
+  }
+  function begin(action,d){
+    d.heart.visible=false
+    d.heartAge=2
+    d.waiting=false
+    d.gesture=null
+    if(action==='solo'){
+      controls(true)
+      cut={d,age:0}
+      sound(1550,350,.09,.16,true)
+      sound(860,120,.11,.12,true,.09)
+      film(0)
+    }else{
+      const a=arm(d)
+      team.set(d,a)
+      sound(1400,230,.18,.16,true,.27)
+      sound(2600,420,.11,.22,true,.52)
+      announce(d.name.toUpperCase()+'   /   LOCKED AND LOADED')
+    }
+  }
+  function skip(){
+    if(!cut)return
+    const {d}=cut
+    cut=null
+    nextTip=Math.min(nextTip,time+.12)
+    controls(false)
+    radio.stopSolo()
+    d.gesture=null
+    d.heldTime=club.danceTime-performerLead(d.side)
+    d.springTime=undefined
+    posePerformer(d,club.danceTime-d.heldTime,time)
+  }
+  function film(dt){
+    const d=cut.d,star=d.side<0
+    cut.age+=dt
+    const t=cut.age
+    if(t>=5.25)return skip()
+    radio.tick()
+    animateTips(dt)
+    advanceRoutine(dt)
+    for(const partner of dancers)if(partner!==d&&!team.has(partner))animatePerformer(partner,dt)
+    d.root.visible=true
+    // The camera cuts on the takeoff and the landing. Sample the existing
+    // supported dance poses so the hand stays planted on the actual pole.
+    let beat
+    if(t<1.25)beat=star?12+t*1.55:15+t*1.6
+    else if(t<3.85)beat=star?3.04+(t-1.25)*1.12:routineLength+8.85+(t-1.25)*1.05
+    else{
+      beat=0
+      d.gesture={kind:star?'draw':'salute',age:(t-3.85)*1.49}
+    }
+    // On the last close-up, play to the lens rather than Bill's parked view.
+    posePerformer(d,performerLead(d.side)+beat,time+t)
+    if(t>=3.85){
+      d.torso.rotation.y=-d.side*.12
+      d.head.rotation.y=-d.side*.24
+    }
+    d.mouth.scale.y=radio.live?.actor===d.name ? .03+.014*Math.sin(t*28) : .022
+    if(dt>0)updateSprings(d,dt)
+    if(!phone)updatePerformerMeshes()
+  }
+  function frame(draw){
+    const {d,age:t}=cut,p=d.root.position,s=d.side
+    const fov=camera.fov
+    saved.copy(camera.position);rotation.copy(camera.quaternion)
+    const narrow=clamp(1.35-camera.aspect,0,.75)
+    focus.copy(d.hips.position).applyQuaternion(d.root.quaternion).add(p)
+    if(reduced.matches){
+      eye.set(p.x+s*.9,p.y+1.38,p.z-3.4)
+      focus.set(p.x,p.y+1.08,p.z)
+      camera.fov=49
+    }else if(t<1.25){
+      eye.set(p.x+s*(1.55-t*.55),p.y+1.28+t*.32,p.z-2.28-narrow)
+      focus.y+=.42
+      camera.fov=40-t*3
+    }else if(t<3.85){
+      const u=(t-1.25)/2.6
+      if(s<0)eye.set(p.x-1.8+3.6*u,p.y+.55+1.35*u,p.z-3.42-narrow)
+      else eye.set(p.x-1.6+1.8*u,p.y+1.92-1.35*u,p.z-3.47-narrow)
+      focus.set(p.x,p.y+1.16,p.z)
+      camera.fov=49
+    }else{
+      const u=smooth(t,3.85,5.25)
+      eye.set(p.x+s*1.18,p.y+1.61,p.z-2.17+.3*u-narrow*.55)
+      focus.y+=.55
+      camera.fov=38-u*3
+    }
+    camera.position.copy(eye);camera.lookAt(focus)
+    camera.updateProjectionMatrix()
+    for(const actor of team.keys())if(actor.root.visible)outsideShot.push(actor.root)
+    for(const item of items)if(item.stageGift&&item.root.visible)outsideShot.push(item.root,item.pad)
+    for(const tip of tips)if(tip.note.visible)outsideShot.push(tip.note)
+    for(const part of outsideShot)part.visible=false
+    try{draw()}finally{
+      for(const part of outsideShot)part.visible=true
+      outsideShot.length=0
+      camera.position.copy(saved);camera.quaternion.copy(rotation)
+      camera.fov=fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    }
+  }
+  function hud(w,h,rect,text){
+    const {d,age:t}=cut
+    const color=d.side<0?'#61efff':'#ff749a'
+    rect(0,0,w,22,'#0d0915');rect(0,h-18,w,18,'#0d0915')
+    rect(0,h-3,w*t/5.25,3,color)
+    text(d.name.toUpperCase()+'   ★   TAKE 03',9,15,10,color,'left',w*.44)
+    if(!phone)text('E   /   SKIP',w-10,15,10,'#ffdf7b','right',w*.32)
+    radio.draw(w,h,rect,text,true)
+  }
+
+  // Both weapons share a grip anchor. Star fires a long-slide pistol.
+  // Roxy has a compact two-shot machine pistol with a vented shroud.
+  function arm(d){
+    const star=d.side<0
+    const hand=d.limbs.find(l=>l.s===1).hand
+    const pistol=group(hand)
+    const accent=star?cyan:bright(0xff4684)
+    const steel=star?0xd2dae6:0x58556c,grip=0x211b32
+    box(pistol,0,-.026,-.007,.079,.223,.096,grip).rotation.x=.24
+    box(pistol,0,.085,.113,.103,.096,.39,steel)
+    box(pistol,0,.034,.129,.091,.037,.29,grip)
+    box(pistol,0,.135,.112,.064,.023,.32,grip)
+    box(pistol,0,.157,.255,.02,.025,.039,accent)
+    for(const s of [-1,1]){
+      box(pistol,s*.052,.09,.135,.008,.018,.202,accent)
+      for(let i=0;i<3;i++)box(pistol,s*.052,.084,-.054+i*.025,.008,.06,.012,grip)
+    }
+    if(!star){
+      box(pistol,0,-.074,.154,.081,.22,.097,steel).rotation.x=-.17
+      box(pistol,0,.078,.348,.115,.118,.16,grip)
+      for(let i=0;i<3;i++)box(pistol,0,.079,.31+i*.04,.12,.088,.017,steel)
+    }
+    const end=star ? .362 : .46
+    box(pistol,0,.083,end-.037,.066,.064,.076,grip)
+    const muzzle=group(pistol,0,.083,end)
+    const flash=group(muzzle)
+    box(flash,0,0,.12,.068,.068,.29,hotCore)
+    for(const a of [0,Math.PI/2])box(flash,0,0,.076,.032,.31,.13,accent).rotation.z=a
+    flash.visible=false;pistol.visible=false
+    // Step away from the pole on the same side as the planted boots.
+    d.root.rotation.y=Math.PI
+    d.root.position.x+=d.side*.48
+    d.root.position.z-=.13
+    d.root.visible=true
+    d.springTime=undefined
+    const p=d.root.position
+    return {d,star,p,pistol,muzzle,flash,accent,age:0,travel:0,speed:0,
+      trail:[p.clone(),feet.clone()],lag:star?1.32:2.62,shot:0,fire:1.45,scan:0,
+      aim:null,pitch:0,burst:0,kills:0,shots:0}
+  }
+
+  // Follow Bill's actual route, including every stair, jump and moving
+  // platform. Different spacing keeps the pair in single file in the vents.
+  function follow(a,dt){
+    const {trail,p}=a
+    const last=trail.at(-1)
+    const step=last.distanceTo(feet)
+    if(step>5){
+      // Lift or service vent. Take the same transfer instead of walking
+      // through the ceiling. Start a new trail at the arrival point.
+      p.copy(feet)
+      trail.length=0
+      trail.push(feet.clone())
+    }else if(step>.19||Math.abs(last.y-feet.y)>.14)trail.push(feet.clone())
+    if(a.age<1.05)return
+    let length=p.distanceTo(trail[0])
+    for(let j=1;j<trail.length;j++)length+=trail[j].distanceTo(trail[j-1])
+    const pace=clamp((length-a.lag)*7,0,10.6)
+    let budget=Math.min(pace*dt,Math.max(0,length-a.lag))
+    a.speed=mix(a.speed,pace,1-Math.exp(-dt*14))
+    a.travel+=budget
+    while(budget>0&&trail.length){
+      const q=trail[0],gap=p.distanceTo(q)
+      if(gap>budget){p.lerp(q,budget/gap);break}
+      p.copy(q);budget-=gap
+      if(trail.length===1)break
+      trail.shift()
+    }
+  }
+  function clear(from,to){
+    direction.subVectors(to,from)
+    const dist=direction.length()
+    return dist>.01&&wallDistance(from,direction.multiplyScalar(1/dist),dist)>=dist-.005
+  }
+  function acquire(a){
+    origin.copy(a.p);origin.y+=1.51
+    let closest=24*24,chosen=null
+    for(const f of enemies){
+      if(f.health<=0||f.waiting)continue
+      f.bounds.getCenter(point)
+      const dist=origin.distanceToSquared(point)
+      if(dist>=closest||!clear(origin,point))continue
+      chosen=f;closest=dist
+    }
+    a.aim=chosen
+  }
+  function fight(a,dt){
+    const {p,d,star}=a
+    a.shot=Math.max(0,a.shot-dt)
+    a.fire-=dt
+    a.scan-=dt
+    if(a.age>1.03&&(a.scan<=0||a.aim?.health<=0)){
+      acquire(a)
+      a.scan=star ? .17 : .22
+    }
+    if(a.aim)a.aim.bounds.getCenter(target)
+    else{
+      target.copy(a.trail[0])
+      if(target.distanceToSquared(p)<.04)target.copy(feet)
+      target.y+=1.46
+    }
+    const dx=target.x-p.x,dz=target.z-p.z
+    const yaw=Math.atan2(dx,dz)-d.root.rotation.y
+    const turn=Math.atan2(Math.sin(yaw),Math.cos(yaw))
+    if(a.age<.9){
+      // Finish the fourth eight-count with a pivot and a rising draw.
+      const spin=reduced.matches?0:smooth(a.age,0,.8)
+      d.root.rotation.y=Math.PI+d.side*2*Math.PI*spin
+    }else if(dx*dx+dz*dz>.001)d.root.rotation.y+=clamp(turn,-dt*9,dt*9)
+    const pitch=a.aim?Math.atan2(target.y-p.y-1.53,Math.hypot(dx,dz)):-.51
+    a.pitch=mix(a.pitch,pitch,1-Math.exp(-dt*17))
+    pose(a,dt)
+    if(!a.aim||a.fire>0||Math.abs(turn)>.15||Math.abs(a.pitch-pitch)>.12)return
+    // Check both the hand and the muzzle so a barrel poking through a
+    // doorway cannot hit someone around the corner.
+    a.muzzle.getWorldPosition(origin)
+    point.copy(p);point.y+=1.46
+    if(!clear(point,origin)||!clear(origin,target)){a.fire=.08;return}
+    a.shots++
+    a.fire=star ? .64 : a.burst ? .82 : .145
+    a.burst=star?0:1-a.burst
+    a.shot=.16
+    a.flash.visible=!reduced.matches
+    MidnightGuns.streak(origin,target,.025,a.accent,.071)
+    const pan=clamp((p.x-feet.x)*.12,-.7,.7)
+    sound(star?540:320,60,.115,.115,false,0,pan)
+    sound(star?2700:1940,195,.105,.145,true,0,pan)
+    damage(a.aim,star?29:17,target,false,0,false,true)
+    if(a.aim.health<=0){
+      a.kills++
+      announce(d.name.toUpperCase()+'   ★   +100')
+      a.aim=null
+    }
+  }
+
+  function pose(a,dt){
+    const {d,age,shot,pistol,flash}=a
+    const {hips,torso,head,hair,limbs}=d
+    const draw=smooth(age,.22,.98)
+    const run=clamp(a.speed/4.3,0,1)
+    const stride=a.travel*3.75,breath=Math.sin(time*3+d.side)
+    const recoil=shot/.16
+    const dip=Math.sin(Math.PI*draw)
+    const flourish=Math.sin(Math.PI*smooth(age,.11,1.21))
+    hips.position.set(.033*Math.cos(stride)*run,.94-.064*run*Math.abs(Math.cos(stride))-.09*dip+.009*breath,0)
+    hips.rotation.set(0,.12*Math.sin(stride)*run,-.035*run*Math.cos(stride))
+    torso.rotation.set(.12*run+.06*dip-.08*recoil,-.22*draw-hips.rotation.y,-d.side*.05*(1-draw),'ZXY')
+    head.rotation.set(-.08*run-a.pitch*.55,.22*draw-d.side*.47*flourish,-.07*dip)
+    hair.aimPitch=.06+.21*run;hair.aimRoll=.1*run*Math.sin(stride)
+    d.mouth.scale.y=replying(d) ? .034+.016*Math.sin(time*29) : .022
+    for(const eye of d.eyes)eye.scale.y=(age%3.6)<.09 ? .005 : .019
+    pistol.visible=age>.24
+    flash.visible=shot>.097&&!reduced.matches
+    const {bodyRotation,shoulder,guide,hip,ankle,reach,offset}=poleTargets
+    bodyRotation.multiplyQuaternions(hips.quaternion,torso.quaternion)
+    const lift=draw*(a.pitch+.16*recoil)+.66*dip
+    const grip=.53-.077*recoil
+    for(const {s,upper,forearm,hand,fingers,thigh,calf,foot,shadow} of limbs){
+      const phase=stride+(s<0?Math.PI:0)
+      hip.set(s*.114,-.024,0).applyQuaternion(hips.quaternion).add(hips.position)
+      const step=s===d.side?flourish:0
+      ankle.set(s*.16,.132+.17*run*Math.max(0,Math.sin(phase))+.24*step,
+        .3*run*Math.cos(phase)-s*.11*(1-run)-.26*step)
+      bendLimb(thigh,calf,foot,hip,ankle,guide.set(.24*s,0,1),.47,.45)
+      foot.rotation.set(.34*run*Math.max(0,Math.sin(phase)),s*.13,0)
+      shadow.visible=foot.position.y<.17
+      shadow.position.set(foot.position.x,.006,foot.position.z+.068)
+      shadow.rotation.set(-Math.PI/2,foot.rotation.y,0,'YXZ')
+      shadow.scale.set(.21,.33,.002)
+      shoulder.set(s*.21,.492,0).applyQuaternion(bodyRotation).add(hips.position)
+      reach.set(s*.28,hips.position.y+.025,.11)
+      offset.set(.098+s*.051,hips.position.y+.49+Math.sin(lift)*grip+(s<0?-.049:0),
+        Math.cos(lift)*grip+(s<0?-.065:0))
+      reach.lerp(offset,draw)
+      if(s<0)reach.lerp(offset.set(-.57,1.74,.17),flourish)
+      else reach.x+=.22*flourish
+      bendLimb(upper,forearm,hand,shoulder,reach,guide.set(s*.62,-.82,0),.325,.325,true)
+      hand.rotation.set(-lift-.84*(1-draw)-.85*flourish,0,s*.08*(1-draw))
+      fingers.visible=false
+    }
+    updateSprings(d,dt)
+  }
+  function tick(dt){
+    for(const a of team.values()){
+      a.age+=dt
+      follow(a,dt)
+      a.d.root.visible=a.p.distanceToSquared(feet)>.36
+      fight(a,dt)
+    }
+  }
+  function badges(w,rect,text){
+    let i=0
+    for(const {d,kills} of team.values()){
+      const x=9+69*i++
+      const y=midnight.lot.jamTime>0?59:43
+      rect(x,y,67,14,'#100d1de8')
+      text(d.name.toUpperCase()+' ★ '+kills,x+33,y+11,10,d.side<0?'#68f3ff':'#ff88b1')
+    }
+  }
+  function dispose(){
+    skip()
+    for(const a of team.values())a.pistol.removeFromParent()
+    team.clear()
+  }
+  return {begin,skip,tick,film,frame,hud,badges,dispose,
+    follows:d=>team.has(d),get cut(){return cut},get team(){return team}}
+}
+
+;
+
 // ballsywood
 // Ballsywood. The horizontal drafting grid follows the supplied overhead
 // map (four divisions per metre). Elevations, clearances and steps use metres.
@@ -10023,10 +10389,24 @@ function ballsywood(root,stash){
     if(!seen.has(8)&&near(319,51,2.5,loft))return ['[E]  PLAY SPACE TAX',()=>{stash('ammo',319/4,58/4,loft);reward(8,'HIGH SCORE')}]
     if(power&&curtain>.95){
       if(screen.visible&&near(331,283,2.6))return ['[E]  RIP SCREEN',tear]
-      if(time>=nextTip)for(const dancer of dancers){
-        const view=dancer.root.position.clone().sub(camera.position);view.y+=1
-        if(view.length()<5&&!dancer.waiting&&!dancer.gesture&&view.normalize().dot(camera.getWorldDirection(new V()))>.79){
-          return ['[E]  TIP '+dancer.name.toUpperCase()+'   $5',()=>{throwTip(dancer,true);story.tip(dancer.name,dancer.tipCount)}]
+      if(time>=nextTip){
+        // When both poles are in range choose the one Bill actually aims at.
+        const gaze=camera.getWorldDirection(new V())
+        let target=null,best=.79
+        for(const dancer of dancers){
+          if(dancer.tipCount>=4||dancer.waiting||dancer.gesture)continue
+          const view=dancer.root.position.clone().sub(camera.position);view.y+=1
+          if(view.lengthSq()>=25)continue
+          const dot=view.normalize().dot(gaze)
+          if(dot>best){best=dot;target=dancer}
+        }
+        if(target){
+          const step=target.tipCount+1
+          const action=['','TIP','TIP','SOLO','TEAM UP'][step]
+          return ['[E]  '+action+' '+target.name.toUpperCase()+'   $5   '+step+'/4',()=>{
+            throwTip(target,true)
+            story.tip(target.name,target.tipCount)
+          },true]
         }
       }
     }
@@ -10081,10 +10461,12 @@ function ballsywood(root,stash){
       advanceRoutine(dt)
       for(let i=0;i<2;i++){
         const dancer=dancers[i]
+        if(cast.follows(dancer))continue
         dancer.root.visible=(stage||near(331,181,12)||near(331,274,11))
         if(dancer.root.visible||dancer.waiting||dancer.gesture||dancer.heart.visible)animatePerformer(dancer,dt)
         fixtures[i].rotation.z=reduced.matches?0:Math.sin(age*1.68+i)*.42
       }
+      cast.tick(dt)
       if(!phone)updatePerformerMeshes()
     }
     for(const [j,m] of monitors.entries())m.material=j===2&&seen.has(8)?props.high:screens[(Math.floor(age*4)+j)%4]
@@ -10185,7 +10567,7 @@ function ballsywood(root,stash){
     reduced.removeEventListener('change',motion)
     fx?.dispose()
     atlas.removeEventListener('load',develop)
-    radio.dispose();story.dispose()
+    cast.dispose();radio.dispose();story.dispose()
     city.dispose()
     for(const tip of tips)tip.note.removeFromParent()
     tips.length=0;nextTip=0
@@ -10194,7 +10576,9 @@ function ballsywood(root,stash){
   }
   let jamEnd=0
   const radio=ballsywoodRadio(dancers)
-  const story=ballsywoodStory(event=>{
+  const cast=ballsywoodCast(dancers,radio,reduced)
+  const story=ballsywoodStory((event,name)=>{
+    if(event==='solo'||event==='draw')return cast.begin(event,dancers.find(d=>d.name===name))
     if(event==='pass'){
       stash('pass',332/4,153/4,loft)
       props.badge(items.at(-1))
@@ -10211,11 +10595,13 @@ function ballsywood(root,stash){
       sound(1660,125,.38,.18)
     }else if(event==='starTip'||event==='roxyTip'){
       const star=event==='starTip',d=dancers.find(d=>d.name===(star?'Star':'Roxy'))
-      stash(star?'armor':'ammo',d.root.position.x,265/4,.94)
+      // Put supplies on the front lip, clear of the dancer and her close-up.
+      stash(star?'armor':'ammo',d.root.position.x-d.side*1.95,258/4,.94)
+      items.at(-1).stageGift=true
     }
   },radio.speak)
   animate(0,false)
-  return {shell,story,radio,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,story,radio,cast,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
 }
 
 
@@ -10481,6 +10867,7 @@ if(midnightMode)midnight=(()=>{
     }
   }
   function use(){
+    if(lot.cast?.cut)return lot.cast.skip()
     const action=hint()
     if(action?.[1])action[1]()
     else announce(action?.[0]||objective())
@@ -10535,6 +10922,7 @@ if(midnightMode)midnight=(()=>{
     text((phone?'MAP':'TAB')+'  /  CLOSE MAP     •     ACTION CONTINUES',w/2,322,10,white)
   }
   function hud(w,h,rect,text){
+    if(lot.cast?.cut)return lot.cast.hud(w,h,rect,text)
     if(showMap){phone?.offer?.(false);phone?.counter(false)}
     if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power)
     if(showMap)return floorPlan(w,h,rect,text)
@@ -10558,12 +10946,15 @@ if(midnightMode)midnight=(()=>{
     text(lot.seen?'SECRETS  '+lot.seen.size+' / 8':'SECRET  '+Number(secret)+' / 1',w-17,36,10,teal,'right',right-13)
     const prompt=hint()
     phone?.offer?.(!!prompt?.[1])
-    if(prompt){
-      const cue=phone?prompt[0].replace('[E]','USE  •'):prompt[0]
+    const cue=phone?prompt?.[0].replace('[E]','USE  •'):prompt?.[0]
+    const stagePrompt=prompt?.[2]&&cue
+    if(cue&&!(stagePrompt&&lot.radio.live)){
       const width=Math.min(w-14,Math.ceil(cue.length*8.2)+19)
-      rect(mid-width/2,214,width,21,black)
-      text(cue,mid,229,13,gold,'center',width-12)
+      const y=stagePrompt?(speaking===null?h-70:h-98):214
+      rect(mid-width/2,y,width,21,black)
+      text(cue,mid,y+15,13,gold,'center',width-12)
     }
+    lot.cast?.badges(w,rect,text)
     if(noticeTime>0){
       const span=Math.min(notice.length*7.3+22,w-14)
       rect(mid-span/2,59,span,21,black)
@@ -10578,13 +10969,13 @@ if(midnightMode)midnight=(()=>{
       rect(mid+step-2,180,5,1,color);rect(mid,178+step,1,5,color)
     }
     rect(mid,180,1,1,white)
-    if(!lot.radio?.draw(w,h,rect,text)&&speaking!==null){
+    if(!lot.radio?.draw(w,h,rect,text,false,stagePrompt)&&speaking!==null){
       const line=subtitles[speaking],span=Math.min(line.length*7+22,w-16)
       rect(mid-span/2,287,span,21,black)
       text(line,mid,302,11,white,'center',span-8)
     }
     if(reloading>0){
-      const y=lot.radio?.live?205:270
+      const y=lot.radio?.live?248:270
       rect(mid-40,y-11,80,15,black)
       text('RELOADING',mid,y,10,white)
     }
@@ -11242,6 +11633,7 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
       velocity.y=9.4;grounded=false;sound(140,240,.12,.07)
     }
     function press(action){
+      if(midnight.lot.cast?.cut&&action!=='pause'&&action!=='use')return
       switch(action){
         case 'fire':trigger=true;shoot();break
         case 'kick':doKick();break
@@ -11265,6 +11657,7 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
       e.preventDefault()
       const x=e.clientX,y=e.clientY,button=e.target.closest('button')
       const action=button?.dataset.pad||(x<innerWidth*.44?'move':'aim')
+      if(midnight.lot.cast?.cut&&action!=='pause'&&action!=='use')return
       // A second thumb on the same zone may outlive the thumb that owns it.
       // Track that contact too, even though it has no action of its own.
       contacts.add(e.pointerId)
