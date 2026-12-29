@@ -10934,6 +10934,474 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
 
 ;
 
+// ballsywood-use
+// Ballsywood prop actions use the same input and HUD as the main objectives.
+// Map X/Z use quarter metres. Mesh offsets and aiming distances use metres.
+function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
+  const {PI,sin,cos}=Math,half=PI/2
+  const spots=[],running=new Set(),aim=new V(),toward=new V()
+  let clock=0
+  function spot(verb,x,y,z,act,range=2.35){
+    const s={point:new V(x/4,y,z/4),verb,range,ready:0,count:0}
+    s.use=()=>{
+      if(s.ready>clock)return
+      const duration=act(s)
+      s.ready=clock+duration
+      s.count++
+    }
+    spots.push(s)
+    return s
+  }
+  function targetAt(minDot){
+    const eye=camera.position
+    camera.getWorldDirection(aim)
+    let best=minDot,target
+    for(const s of spots){
+      const d2=s.point.distanceToSquared(eye)
+      if(d2>s.range*s.range||d2<.001||s.disabled?.())continue
+      const d=Math.sqrt(d2)
+      toward.subVectors(s.point,eye).multiplyScalar(1/d)
+      const alignment=aim.dot(toward)
+      if(alignment<best||wallDistance(eye,toward,d)<d-.012)continue
+      best=alignment;target=s
+    }
+    return target
+  }
+  function focused(verb){return targetAt(.945)?.verb===verb}
+  function hint(){
+    const target=targetAt(phone ? .81 : .85)
+    if(target&&target.ready<=clock)return ['[E]  '+target.verb,target.use]
+  }
+  // Local game time freezes with the action, including the interval between
+  // a handle click and a drain gurgle. No wall-clock callbacks survive retries.
+  function play(duration,update){
+    running.add({elapsed:0,duration,update})
+    update(0,0,-1)
+    return duration
+  }
+  function tick(dt){
+    if(dt<=0)return
+    clock+=dt
+    for(const job of running){
+      if(job.tick){job.tick(dt);continue}
+      const t=Math.min(job.duration,job.elapsed+dt)
+      job.update(t/job.duration,t,job.elapsed)
+      job.elapsed=t
+      if(t===job.duration)running.delete(job)
+    }
+  }
+  const lines=(s,...takes)=>announce(takes[s.count%takes.length])
+  const pulse=t=>Math.sin(PI*Math.min(1,Math.max(t,0)))
+  const ease=t=>T.MathUtils.smoothstep(t,0,1)
+  // Lazy, reusable effects. The level owns both the palette and disposal.
+  const shapes=new Map()
+  function piece(parent,key,build){
+    if(!shapes.has(key)){
+      const q=city.meshBuilder()
+      build(q)
+      shapes.set(key,q.geometry())
+    }
+    const m=new T.Mesh(shapes.get(key),city.mat)
+    m.name=key;parent.add(m)
+    return m
+  }
+  function bead(parent,color){
+    return piece(parent,'Bead '+color,q=>q.lathe(0,0,0,6,[[-1,.04],[-.38,.89,color],[.34,1,color],[.89,.47,0xfff3c9],[1,.01,color]]))
+  }
+  function ring(parent,color){
+    return piece(parent,'Wave '+color,q=>q.lathe(0,0,0,24,[[0,1],[.01,.88,color]]))
+  }
+  function stall(x,z,body){
+    // Fold against the partition. Keep the original solid while swinging so
+    // collision resolution can't shove a player inward with a rotating AABB.
+    const hinge=group(moving,x/4+1,0,z/4)
+    props.attach(hinge,'Stall',-1,0,0,PI)
+    let open=false
+    const latch=spot('OPEN STALL',x,1.23,z-.75,()=>{
+      open=true
+      announce(x===266?'NICE DRESSING ROOM.':'WARDROBE! I NEED PANTS!')
+      sound(1210,205,.12,.19,true)
+      sound(383,604,.32,.042)
+      function swing(u){
+        hinge.rotation.y=ease(u)*half
+        if(u===1){
+          body.min.set(x/4+.85,.13,z/4-.10)
+          body.max.set(x/4+1.10,2.11,z/4+2.10)
+          sound(181,50,.2,.14,true)
+        }
+      }
+      if(reduced.matches){swing(1);return 0}
+      return play(.36,swing)
+    })
+    latch.disabled=()=>open||feet.z>=z/4
+    // At arm’s length the red latch can be well off the door centreline.
+    for(const [dx,y] of [[-3.108,1.133],[0,1.53]]){
+      spots.push({...latch,point:new V((x+dx)/4,y,z/4-.19)})
+    }
+  }
+
+  // The two porcelain surfaces have different depths. Keep the low moving
+  // foam over the colored water, with a few high drops visible at eye level.
+  function plumbing(x,y,z,tap){
+    const root=group(moving,x,y,z)
+    root.name=tap?'Running tap':'Flush vortex'
+    const foam=piece(root,'Whirlpool',q=>{
+      q.lathe(0,0,0,16,[[0,.99],[.025,.91,0xb7fffb],[.016,.67,0x3fd4eb],[.021,.46,0x259fc9],[.003,.24,0x73f3ff],[0,.01,0x235087]])
+      for(let i=0;i<3;i++)for(let j=0;j<8;j++){
+        const at=(n,r)=>{const a=2*PI*i/3+n*.241;return [sin(a)*(r-n*.073),.033,cos(a)*(r-n*.073)]}
+        q.face(at(j,.94),at(j+1,.94),at(j+1,.82),at(j,.82),0xeaffff)
+      }
+    })
+    const drops=Array.from({length:12},(_,j)=>bead(root,j%3?0x6ae6fc:0xffffff))
+    const stream=tap&&piece(root,'Faucet stream',q=>q.lathe(-.239,0,0,7,[[0,.046],[.10,.029,[0x80ecfc,0xffffff]],[.204,.035,0xa9ffff]]))
+    return (u,t,prev)=>{
+      if(u===0&&!root.parent)moving.add(root)
+      if(u>=1)return root.removeFromParent()
+      const still=reduced.matches
+      if(tap){
+        if(t===0)sound(1460,660,.12,.14,true)
+        if(t<1.6&&Math.floor(t*6)>Math.floor(prev*6))sound(5300,1650,.46,.082,true)
+        if(prev<1.72&&t>=1.72)sound(767,1524,.093,.069)
+      }else{
+        if(t===0){sound(1780,170,.18,.19,true);sound(208,72,.22,.13)}
+        if(t<1.88&&Math.floor(t*7)>Math.floor(prev*7)){
+          // Surge of water, hollow drain and refill.
+          const swell=pulse(t/1.88)
+          sound(1050+swell*2160,395,.57,.064+.13*swell,true)
+          sound(313-73*swell,87,.48,.14*swell,true)
+        }
+        if(t>1&&t<2.38&&Math.floor(t*9)>Math.floor(prev*9)){
+          const pitch=163+85*cos(t*41)
+          sound(pitch,pitch*2.32,.126,.09)
+        }
+        if(prev<2.42&&t>=2.42)sound(730,1410,.09,.06)
+      }
+      const k=still?1:ease(u*7)*(1-ease((u-.63)/.37))
+      foam.scale.set((tap?.281:.229)*k,k,(tap?.321:.306)*k)
+      foam.rotation.y=still?0:t*(tap?2:-8)
+      foam.position.y=tap?.004:.013+.072*k
+      if(stream)stream.visible=t<1.66
+      for(const [i,m] of drops.entries()){
+        const p=(i*.381+t*(tap?2.8:2.1))%1,a=i*2.4+t*4
+        const r=(.06+p*.155)*k
+        m.visible=!still
+        m.position.set((tap?-.203:0)+cos(a)*r*(tap?.43:1),(.094+4*p*(1-p)*(tap?.045:.14+i%4*.074))*k,sin(a)*r)
+        m.scale.setScalar((tap?.017:.027+i%3*.01)*k)
+      }
+    }
+  }
+  function toilet(x,z){
+    let animate
+    spot('FLUSH TOILET',x,.99,z-.3,s=>{
+      lines(s,'THERE GOES THE FIRST DRAFT.','THAT’S A WRAP ON NUMBER TWO.','DAMN. IT WANTS A SEQUEL.')
+      animate??=plumbing(x/4,.601,z/4-.068,false)
+      return play(2.65,animate)
+    },2.5)
+  }
+  let portrait
+  function sink(x,z){
+    let water,face
+    spot('RUN TAP',x-.32,1.117,z,s=>{
+      lines(s,'THERE GO MY FINGERPRINTS.','COLD! THERE GOES MY LOVE SCENE.')
+      water??=plumbing(x/4+.134,1.001,z/4,true)
+      return play(1.97,water)
+    })
+    spot('CHECK MIRROR',x-1.49,1.91,z,s=>{
+      lines(s,'YOU FREE FOR A LOVE SCENE?','THAT CHIN NEEDS ITS OWN TRAILER.')
+      sound(1286,1729,.145,.066);sound(2314,2418,.19,.041,false,.089)
+      portrait??=art(96,80,c=>{
+        c.fillStyle='#263254';c.fillRect(0,0,96,80)
+        c.fillStyle='#475985'
+        for(let j=0;j<80;j+=2)c.fillRect(0,j,96,1)
+        // Bill gives the mirror his best publicity still.
+        const pixels=['   BBBBBBBBB   ','  BHHHBBBBBBD  ',' BBBBBBBDDDDDD ',' BBBDSSSSSSDDB ',' BDDDSSSSSSSDB ','  DSFFFFFFFFD  ','HHFKKGGKKGGKKFH','  FKKKKSSKKKK  ','  FFSFFSSFFFS  ','   FSFFDDFFS   ','   SSSDDDDDS   ','   SDDWWWWDS   ','   SFSSSSSDS   ','    SFFFFSS    ',' RRRSSSSSSRRR  ','RRRRKKSSKKRRRRR']
+        const palette={B:'#713836',D:'#442235',H:'#ffa952',S:'#d67854',F:'#ffbd72',G:'#69edf7',K:'#17182a',R:'#c72245',W:'#fffec1'}
+        pixels.forEach((row,j)=>[...row].forEach((p,i)=>{
+          if(p!==' '){c.fillStyle=palette[p];c.fillRect(11+5*i,j*5,5,5)}
+        }))
+        c.fillStyle='#fffbda';c.fillRect(67,26,2,11);c.fillRect(62,31,12,2)
+      })
+      face??=card(x-1.47,1.83,z,5.95,1.097,portrait,half,moving)
+      return play(2.1,u=>{
+        face.visible=u<1
+        face.scale.y=1.097*(reduced.matches?1:ease(u*10)*(1-ease((u-.91)*12)))
+      })
+    })
+  }
+
+  let stub,signature
+  function ticket(z){
+    let slip
+    spot('GET TICKET',240.16,1.61,z,s=>{
+      lines(s,'I’M IN IT AND I STILL PAY?','ONE FOR ME. ONE FOR MY EGO.')
+      stub??=art(128,64,c=>{
+        c.fillStyle='#ffe29b';c.fillRect(0,0,128,64);c.fillStyle='#93283c'
+        c.fillRect(0,3,128,5);c.fillRect(0,56,128,5)
+        for(let i=0;i<10;i++)c.fillRect(97,i*6,2,4)
+        c.font='900 17px monospace';c.fillText('ADMIT ONE',4,29,87)
+        c.font='bold 13px monospace';c.fillText('BALLSYWOOD',5,46,87)
+        for(let i=0;i<7;i++)c.fillRect(103+i*3,13,i%2+1,38)
+      })
+      slip??=card(240.45,1.24,z,2,.25,stub,-half,moving)
+      sound(1998,504,.16,.17,true);sound(1540,1184,.19,.081,false,.22)
+      return play(2.45,(u,t)=>{
+        const p=reduced.matches?1:ease(t*2.67)
+        slip.visible=u<1
+        slip.position.x=240.45/4-p*.41
+        slip.position.y=1.24+.133*p
+        slip.position.z=z/4-.131*p
+        slip.rotation.x=-.14*p
+        slip.scale.set(.35+.19*p,.05+.22*p,1)
+      })
+    })
+  }
+  const anecdotes=['THE HORSE GOT TOP BILLING.','THAT HELMET WAS A SALAD BOWL.',
+    'SHE GOT THE TANK IN THE DIVORCE.','THE GATOR DID HIS OWN STUNTS.',
+    'I SUCKED. THE REVIEWS AGREED.','THOSE COPS WEREN’T EXTRAS.']
+  function poster(x,y,z,a,id){
+    const u=sin(a),v=cos(a)
+    const s=spot('SIGN POSTER',x+.5*u,y-.38,z+.5*v,()=>{
+      announce(anecdotes[id])
+      sound(3305,1358,.15,.116,true)
+      sound(2360,3529,.2,.11,true,.14)
+      signature??=art(192,48,c=>{
+        c.fillStyle='#ffe19b';c.fillRect(0,0,192,48)
+        c.strokeStyle='#ba3b29';c.strokeRect(2.5,2.5,187,43)
+        c.fillStyle='#261336';c.font='bold italic 28px cursive'
+        c.fillText('Bill Killem',23,32,155)
+        c.beginPath();c.moveTo(14,39);c.quadraticCurveTo(96,30,179,36);c.lineWidth=2;c.stroke()
+      })
+      const ink=card(x+.44*u,y-.53,z+.44*v,4.91,.307,signature,a,moving)
+      ink.rotateZ(.116)
+      s.disabled=()=>true
+      return play(.4,u=>{
+        const k=reduced.matches?1:ease(u)
+        ink.scale.x=1.2275*k
+        ink.position.x=x/4+.11*sin(a)+((k-1)*.609-.151)*cos(a)
+        ink.position.z=z/4+.11*cos(a)-((k-1)*.609-.151)*sin(a)
+      })
+    },2.55)
+  }
+  function horn(x,z,dir,cab){
+    let lights
+    function honk(s){
+      if(cab)lines(s,'METER’S STILL RUNNING.','IS SMOKING ALLOWED IN HERE?')
+      else lines(s,'OUTTA THE WAY, PARKED CAR!','THAT’S MY MATING CALL.')
+      if(!lights){
+        lights=group(moving,x/4,0,z/4)
+        lights.rotation.y=dir===1?0:PI
+        for(const side of [-1,1]){
+          const head=piece(lights,'Headlight',q=>q.lip(0,0,0,.36,.162,.032,0xffffd4))
+          head.position.set(side*.593,.652,2.185)
+          const lamp=piece(lights,'Repeater',q=>q.lip(0,0,0,.138,.078,.026,0xffdf61))
+          lamp.position.set(side*.959,.65,.95)
+          lamp.rotation.y=side*half
+        }
+      }
+      const f=cab?323:dir===1?404:272
+      return play(1.04,(u,t,prev)=>{
+        for(const at of [0,.31])if(prev<at&&t>=at){
+          for(const n of [1,1.239])sound(f*n,f*n*.97,at?.6:.37,.116)
+          sound(825,359,.132,.097,true)
+        }
+        lights.visible=reduced.matches?u<.86:t<.18||t>=.31&&t<.7
+      })
+    }
+    // Use the nearest side of the body instead of a ray into its solid hull.
+    const sides=[[-3.89,0],[3.89,0],[0,-8.79],[0,8.79]]
+    const pads=sides.map(([dx,dz])=>spot('HONK HORN',x+dx,dx?1.1:.81,z+dz,s=>{
+      const duration=honk(s)
+      for(const pad of pads)pad.ready=clock+duration
+      return duration
+    },2.44))
+  }
+  function spray(x,y,z,kind){
+    const holder=group(moving,x,y,z)
+    holder.name=kind
+    const popcorn=kind==='Popcorn',paper=kind==='Scraps'
+    const parts=Array.from({length:popcorn?22:12},(_,i)=>{
+      if(popcorn)return bead(holder,i%2?0xffde7f:0xffedbe)
+      if(paper)return piece(holder,'Scrap '+i%2,q=>{
+        const points=[[-.11,0,-.16],[.11,0,-.16],[.11,0,.138],[-.11,0,.138]]
+        q.face(...points,0xbf7281)
+        q.face(...points.reverse(),i%2?0xefdaa3:0x9197b7)
+        q.face([-.086,.003,-.08],[-.086,.003,-.04],[.086,.003,-.04],[.086,.003,-.08],0x663744)
+      })
+      return piece(holder,'Air jet',q=>q.lathe(0,0,0,5,[[0,.007],[.16,.024,0x6bcef2],[.53,.003,0xdaf8ff]]))
+    })
+    return (u,t,prev)=>{
+      if(u===0&&!holder.parent)moving.add(holder)
+      if(u>=1)return holder.removeFromParent()
+      if(popcorn&&u<.5&&Math.floor(t*11)>Math.floor(prev*11)){
+        sound(231+186*sin(t*59),847,.059,.128)
+        sound(1435,355,.082,.075,true)
+      }
+      parts.forEach((m,i)=>{
+        const p=Math.min(1,Math.max(0,(u-i%7*.057)*1.52))
+        const angle=i*2.41
+        const r=popcorn?.16+.55*p:paper?.41+.68*p:.61
+        const k=reduced.matches?.42:p
+        const h=popcorn?1.43:paper?2.86:1.44
+        m.position.set(r*cos(angle),h*k*(popcorn||paper?1-k:1)*(.68+i%5*.074),r*sin(angle))
+        m.rotation.x=paper?k*(6+i):0
+        m.rotation.z=paper?angle+k*4:popcorn?0:-.18*cos(angle)
+        m.scale.setScalar((popcorn?.053:1)*(reduced.matches?1:Math.min(1,p*7,(1-p)*5)))
+      })
+    }
+  }
+  function dumpster(x,z){
+    let fly
+    spot('RUMMAGE',x,1.45,z,s=>{
+      lines(s,'OH GOOD. MY REVIEWS ARE IN.','MY AGENT’S OFFICE.')
+      sound(272,51,.51,.31,true);sound(521,113,.187,.07)
+      sound(1623,374,.46,.12,true,.15)
+      fly??=spray(x/4,1.42,z/4,'Scraps')
+      return play(1.43,fly)
+    },2.67)
+  }
+  function ac(x,y,z){
+    let wind
+    spot('KICK ON A/C',x,y+1.56,z,s=>{
+      lines(s,'THE WIND MACHINE! HAIR, PLEASE.','BLOW ME. THAT’S YOUR CUE.')
+      sound(55,109,.54,.157);sound(229,1159,.88,.31,true);sound(1819,355,.89,.16,true,.47)
+      wind??=spray(x/4,y+1.58,z/4,'Air blast')
+      return play(1.55,wind)
+    },2.85)
+  }
+  function popcorn(x,z){
+    let pop
+    spot('GRAB POPCORN',x,1.61,z,s=>{
+      lines(s,'BUTTER OR MOTOR OIL?','STILL WARM FROM THE FIRST SHOOT.')
+      pop??=spray(x/4,1.79,z/4,'Popcorn')
+      return play(1.08,pop)
+    })
+  }
+  function speaker(x,z){
+    let waves
+    spot('TEST BASS',x,2.28,z-2.73,s=>{
+      lines(s,'MY CHEST HAIR’S IN STEREO.','I CAN HEAR MY PANTS.')
+      waves??=Array.from({length:4},(_,i)=>{
+        const wave=ring(moving,i%2?0xf8796e:0x76ebff)
+        wave.rotation.x=-half
+        wave.position.set(x/4,1.485+(i%2)*1.279,0)
+        return wave
+      })
+      return play(1.46,(u,t,prev)=>{
+        for(const at of [0,.36,.71])if(prev<at&&t>=at){
+          sound(160,47,.45,.24);sound(384,83,.183,.22,true)
+        }
+        for(const [i,m] of waves.entries()){
+          const p=(u*2+i*.25)%1
+          m.visible=u<1
+          m.position.z=z/4-.693-(reduced.matches?0:p*.67)
+          m.scale.setScalar(reduced.matches?.33+i*.04:.115+.62*p)
+        }
+      })
+    },2.62)
+  }
+
+  function pinball(x,z){
+    let ball,lit
+    // Path is in playfield space. Contact positions follow the seven bumpers
+    // and the ball rides the slope from the plunger back to the drain.
+    const path=[[.786,1.41],[.78,-1.15],[.103,-1.2],[-.194,-.79],[-.74,-.59],[-.65,.14],
+      [.09,.346],[.38,.871],[.739,.32],[.731,-.523],[.496,-.901],[.15,-.388],[-.316,.428],[-.39,.744],[0,1.48]]
+    spot('PLAY PINBALL',x,loft+1.142,z+5.9,s=>{
+      lines(s,'I DO MY OWN BALL HANDLING.','THAT BALL HAD TWO DAYS TO RETIRE.')
+      sound(830,161,.22,.15,true)
+      ball??=bead(moving,0xc4eeff)
+      lit??=ring(moving,0xffff90)
+      ball.scale.setScalar(.091)
+      let last=-1
+      return play(2.9,u=>{
+        ball.visible=u<1
+        if(u>=1){lit.visible=false;return}
+        const progress=u*(path.length-1),j=Math.floor(progress),f=progress-j
+        const [ax,az]=path[j],[bx,bz]=path[j+1]
+        const v=reduced.matches?1.29:az+(bz-az)*f
+        ball.position.set(x/4+(reduced.matches?0:ax+(bx-ax)*f),loft+1.143-v*.068,z/4+v)
+        if(j!==last){
+          if(j%2) sound(935+j*54,688,.13,.105)
+          else sound(521,119,.081,.154,true)
+          last=j
+        }
+        lit.visible=true
+        lit.position.set(x/4+(reduced.matches?0:ax),loft+1.212-(reduced.matches?0:az)*.068,z/4+(reduced.matches?-.945:az))
+        lit.scale.setScalar(reduced.matches?.19:.119+.152*f)
+      })
+    },2.67)
+  }
+
+  // A cabinet is a one-button timing game. It never takes over the main
+  // camera or combat controls. Every machine keeps its own score for this take.
+  const frames=new Map()
+  function arcadeFrame(step,result){
+    const key=result||step
+    if(!frames.has(key))frames.set(key,art(96,64,c=>{
+      c.fillStyle='#161238';c.fillRect(0,0,96,64)
+      for(let i=0;i<34;i++){
+        c.fillStyle='#8d72bc';c.fillRect(i*17%96,i*i*13%64,1,1)
+      }
+      c.textAlign='center';c.font='900 12px monospace'
+      if(result){
+        c.fillStyle=result==='BULLSEYE!'?'#92ffb7':'#ff6579'
+        c.fillText(result,48,34)
+        return
+      }
+      c.fillStyle='#ffdd61';c.fillText('UFO HUNT',48,14)
+      c.fillRect(46,51,4,10)
+      c.fillStyle='#64f8ff'
+      for(const x of [34,61]){
+        c.fillRect(x,21,2,24);c.fillRect(x===34?x:x-4,21,6,2);c.fillRect(x===34?x:x-4,43,6,2)
+      }
+      const x=12+step*6
+      c.fillStyle='#f62e69';c.fillRect(x-9,31,18,6)
+      c.fillStyle='#ffe29e';c.fillRect(x-4,27,8,4)
+      for(const dx of [-5,0,5])c.fillRect(x+dx-1,33,2,2)
+    },1.36))
+    return frames.get(key)
+  }
+  function game(x,monitor){
+    let step,playing=false,hits=0,age=0,result=''
+    spot('PLAY ARCADE',x,loft+1.49,50.12,s=>{
+      if(playing){
+        const win=Math.abs(step-6)<=1
+        result=win?'BULLSEYE!':'MISSED'
+        if(win)hits++
+        announce(win?'BULLSEYE!   /   HITS '+hits:'DAMN. WHO THE HELL IS AAA?')
+        sound(1538,94,.137,.131)
+        sound(win?926:205,win?1480:89,.32,.122,false,.1)
+        playing=false
+        s.verb='PLAY ARCADE'
+        age=0
+        monitor.material=arcadeFrame(step,result)
+        return 1.14
+      }
+      playing=true;result='';age=0
+      s.verb='ZAP UFO'
+      sound(384,933,.18,.11)
+      announce(phone?'TAP USE WHEN CENTERED':'PRESS E WHEN CENTERED')
+      // The normal cabinet animation runs before this callback in lot.animate.
+      const run={tick:dt=>{
+        age+=dt
+        if(age>(playing?7:1.11)||s.point.distanceToSquared(camera.position)>10){
+          playing=false;s.verb='PLAY ARCADE';running.delete(run)
+          return
+        }
+        const phase=Math.floor(age*(reduced.matches?6:8))%24
+        step=12-Math.abs(phase-12)
+        monitor.material=arcadeFrame(step,result)
+      }}
+      running.add(run)
+      run.tick(0)
+      return .19
+    })
+  }
+  return {hint,focused,tick,toilet,sink,stall,horn,dumpster,ac,popcorn,speaker,pinball,ticket,poster,game}
+}
+
+;
+
 // ballsywood
 // Ballsywood. The horizontal drafting grid follows the supplied overhead
 // map (four divisions per metre). Elevations, clearances and steps use metres.
@@ -11029,7 +11497,12 @@ function ballsywood(root,makeItem){
   // City blocks, illuminated windows and setbacks along the dogleg.
   const city=ballsywoodCity({shell,moving,garbage,art,card,cap,reduced})
   const props=ballsywoodProps({city,card,label,art,moving,shell,loft,reduced})
-  const {skyline,palm,car}=city
+  const useProps=ballsywoodUse({city,props,art,card,moving,reduced,loft})
+  const {skyline,palm}=city
+  function car(x,z,coat,taxi=false){
+    useProps.horn(x,z,coat===0x318ba4?1:-1,taxi)
+    return city.car(x,z,coat,taxi)
+  }
   const stash=(id,x,z,y=0)=>makeItem(id,x,z,y,props)
   const outer=[[78,117,78,13],[78,13,247,84],[247,350,164,350],[164,350,164,217],[164,153,78,117]]
   for(const p of outer){edge(...p,0,4.9,brick);skyline(...p)}
@@ -11141,6 +11614,7 @@ function ballsywood(root,makeItem){
   else atlas.addEventListener('load',develop,{once:true})
   let print=0
   function posterAt(x,y,z,a,id=print++%6){
+    useProps.poster(x,y,z,a,id)
     props.place('LobbyCase',x,y,z,a)
     card(x+Math.sin(a)*.379,y,z+Math.cos(a)*.379,8.25,3.09,prints[id],a)
   }
@@ -11181,6 +11655,7 @@ function ballsywood(root,makeItem){
   label(246,9.73,202,64,2.51,'B A L L S Y W O O D',W,'#ffca64','#45142f')
   for(const z of [173,207]){
     solids.push(cap(244,1.53,z,7,3.06,6))
+    useProps.ticket(z)
     props.place('BoxOffice',244,0,z,W)
     label(240.16,2.63,z,5.35,.429,'TICKETS',W,'#ffde9c','#29192c')
   }
@@ -11214,11 +11689,13 @@ function ballsywood(root,makeItem){
   crate(169,191);crate(174,195);crate(90,78,roof);crate(89,84,roof)
   for(const [x,z] of [[236,91],[108,39],[170,269],[224,326],[221,92]]){
     city.dumpster(x,z)
+    useProps.dumpster(x,z)
   }
   // A/c units, intake fan and duct sides.
   for(const z of [57,70]){
     solids.push(cap(86,5.32,z,9,1.44,11))
     props.place('Condenser',86,roof,z)
+    useProps.ac(86,roof,z)
   }
   for(const s of [-1,1]){
     B(103+s*7,3.68,99,.58,2.6,17,iron,true)
@@ -11251,6 +11728,7 @@ function ballsywood(root,makeItem){
   label(272,2.94,218.37,30.32,1.14,'POPCORN    ★    99¢',N,'#ffed9c','#971742')
   label(272,2.94,219.63,30.32,1.14,'WITH FEES    ★    $6.66',0,'#ffed9c','#971742')
   const till=props.snacks()
+  for(const x of [259.692,282.976])useProps.popcorn(x,219)
   for(const x of [254,294])posterAt(x,2,247,N)
   for(const z of [180,195,232])posterAt(298.8,2.1,z,W)
   for(const z of [130,143,156])posterAt(259.2,3.75,z,E)
@@ -11266,14 +11744,17 @@ function ballsywood(root,makeItem){
     solids.push(cap(253,.46,z,4.75,.92,6))
     props.place('Basin',253,0,z,E)
     props.place('Mirror',251,1.83,z,E)
+    useProps.sink(253,z)
     const x=266+i*10
     solids.push(cap(x,.37,314,3.3,.74,4.7))
     props.place('Porcelain',x,0,314,N)
+    useProps.toilet(x,314)
     solids.push(cap(x-5,1.12,312,.5,1.98,15))
     props.place('Partition',x-5,0,312)
     if(i!==1){
-      solids.push(cap(x,1.12,304,8.8,1.98,.61))
-      props.place('Stall',x,0,304,N)
+      const door=cap(x,1.12,304,8.8,1.98,.61)
+      solids.push(door)
+      useProps.stall(x,304,door)
     }
   }
   label(276,2.24,320,10,.54,'555 • B I L L',N)
@@ -11301,10 +11782,12 @@ function ballsywood(root,makeItem){
     label(x,loft+2.14,50.61,5.65,.33,['BILL 64','GUT PUNCH','SPACE TAX','HOT SLOTS','BILL JR.','PORK COP'][i],0,'#ffed83','#952b51')
     monitors.push(card(x,loft+1.524,50.06,4.7,.78,screens[i%4],0,moving))
     props.controls(x,i)
+    if(i!==2)useProps.game(x,monitors[i])
   }
   for(const x of [301,354]){
     solids.push(cap(x,loft+.48,78,8,.96,14))
     props.place('Pinball',x,loft,78)
+    useProps.pinball(x,78)
     label(x,loft+1.63,72.84,6.82,.78,'TILT!',0,'#ffc44e','#b7353a')
   }
   label(329,6.81,44.05,47,1.18,'★   A R C A D E   ★',0,'#ff5867')
@@ -11386,6 +11869,7 @@ function ballsywood(root,makeItem){
   for(const s of [-1,1]){
     props.place('Wing',330+s*21.15,.9,279,N,s<0?0:0x60dfff)
     for(const y of [.9,2.179])props.place('BassBin',330+s*23,y,270,N)
+    useProps.speaker(330+s*23,270)
   }
   const dancers=club.performers,fixtures=[]
   club.danceTime=0
@@ -11495,9 +11979,13 @@ function ballsywood(root,makeItem){
     if(panel.visible&&near(143,152,2.5,2.55))return ['[E]  PUSH POSTER',()=>{
       panel.visible=inset.visible=push.visible=false;panelBody.makeEmpty();reward(2,'BILLBOARD SUITE')
     }]
-    if(register.visible&&near(266,219,2.5,0))return ['[E]  RING TILL',()=>{
-      register.visible=false;stash('armor',256/4,237/4,1.32);reward(3,'THE CASH STASH')
-    }]
+    // Aimed snacks at the far end of the counter overlap the till radius.
+    if(register.visible&&near(266,219,2.5,0)){
+      if(feet.x<263/4&&useProps.focused('GRAB POPCORN'))return useProps.hint()
+      return ['[E]  RING TILL',()=>{
+        register.visible=false;stash('armor',256/4,237/4,1.32);reward(3,'THE CASH STASH')
+      }]
+    }
     if(near(284,164,2.6,0))return ['[E]  HIDDEN LIFT',()=>{jumpTo(254,235,3.35,0);reward(4,'VIP BOX')}]
     if(near(293,289,2.5,0))return ['[E]  CLIMB SERVICE VENT',ventSwitch]
     if(near(374,161,1.92,loft))return ['[E]  DROP TO RESTROOMS',()=>jumpTo(282,290,0,Math.PI*.5)]
@@ -11527,6 +12015,7 @@ function ballsywood(root,makeItem){
       }
     }
     if(near(366,90,3.1,loft)&&!reader.open){
+      if(feet.x<356/4&&useProps.focused('PLAY PINBALL'))return useProps.hint()
       if(!power)return ['RUN THE PROJECTOR FIRST']
       if(!bluePass)return ['RED PASS REQUIRED']
     }
@@ -11623,6 +12112,7 @@ function ballsywood(root,makeItem){
       if(!phone)updatePerformerMeshes()
     }
     for(const [j,m] of monitors.entries())m.material=j===2&&seen.has(8)?props.high:screens[(Math.floor(age*4)+j)%4]
+    useProps.tick(dt)
     animateFire(age)
   }
   function animateFire(age){
@@ -11763,7 +12253,7 @@ function ballsywood(root,makeItem){
     }
   },radio.speak)
   animate(0,false)
-  return {shell,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
 }
 
 
@@ -12005,6 +12495,7 @@ if(midnightMode)midnight=(()=>{
   }
   const dist=(n)=>Math.hypot(feet.x-n.x,feet.z-n.z)
   function hint(){
+    if(showMap)return
     const custom=lot.hint?.(power,blue)
     if(custom)return custom
     const door=lot.doors.find(d=>!d.open&&dist(d)<3.05)
@@ -12035,6 +12526,8 @@ if(midnightMode)midnight=(()=>{
         sound(270,1070,.55,.19)
       }]
     }
+    // Mission actions, secrets and tips always get first refusal.
+    return lot.propHint?.()
   }
   function start(){
     if(!introPending)return
