@@ -2512,8 +2512,9 @@ const BillRig=(()=>{
 // Keys are stable across edits. Only recorded performances are playable.
 const BillPerformance=(()=>{
   // BEGIN TAKE 02
-  const clips={"kill0":{"text":"That's a wrap, space trash!","duration":2.35,"bank":"action"},"sequel":{"text":"You just got cut from the sequel.","duration":2.72,"bank":"action"},"oldman":{"text":"That one's for my old man!","duration":2.27,"bank":"action"},"mop":{"text":"Somebody mop up the supporting cast!","duration":2.8,"bank":"action"},"barrels":{"text":"Two barrels. One handsome devil.","duration":2.81,"bank":"action"},"zap":{"text":"Lights! Camera! Disintegration!","duration":2.9,"bank":"action"},"side":{"text":"Ah! That's my good side!","duration":2.11,"bank":"action"},"face":{"text":"Hey! This face pays the bills!","duration":2.38,"bank":"action"},"mustache":{"text":"You shot my mustache!","duration":1.93,"bank":"action"},"tip1":{"text":"Finally. A stunt I can't do.","duration":2.71,"bank":"club"},"tip2":{"text":"Keep the change. I stole it from space.","duration":3.12,"bank":"club"},"tip3":{"text":"There goes the sequel budget.","duration":2.39,"bank":"club"},"tip4":{"text":"Hey, that's my face on the other side.","duration":3.01,"bank":"club"},"rewrite":{"text":"I read the whole script. Then they printed the other side.","duration":4.01,"bank":"set"},"scream":{"text":"Who screamed? Me. Pretty good, huh?","duration":3.73,"bank":"approved","file":"bill-take-two-03.wav"},"suave":{"text":"Gimme a minute, would ya? I gotta walk past that girl like that didn't hurt.","duration":5.15,"bank":"approved","file":"bill-take-two-09.wav"},"portrait":{"text":"They used my stunt double on the poster! Handsome devil.","duration":3.51,"bank":"set"},"closeup":{"text":"It's not vanity! It's a very expensive face.","duration":3.63,"bank":"set"},"fan":{"text":"You saw that one? Did I live at the end?","duration":3.55,"bank":"set"},"entrance":{"text":"Was that my entrance?","duration":1.06,"bank":"set","file":"bill02-entrance.wav?v=0c421ce80b48"},"kill1":{"text":"Nice try. Die smaller.","duration":2.43,"bank":"action"},"kill2":{"text":"Hey, I got him! Did we get it?","duration":2.9,"bank":"action"},"kill3":{"text":"That was for my dad! He's fine.","duration":3.19,"bank":"action"},"hurt1":{"text":"Ow! Who upgraded the extras?","duration":2.58,"bank":"action"},"hurt2":{"text":"I flinched in character.","duration":2.3,"bank":"action"},"dry":{"text":"Anybody get the number of that planet?","duration":2.65,"bank":"action"},"low":{"text":"Easy, Bill. Get 'em home.","duration":2.81,"bank":"jungle"},"shotgun":{"text":"Oh, sweetheart. You're loaded.","duration":2.85,"bank":"action"},"laser":{"text":"Don't point this at the moon. Again.","duration":3.29,"bank":"action"},"power":{"text":"Lights! How's my hair?","duration":2.34,"bank":"set"},"orbit":{"text":"In space, nobody can hear my agent.","duration":3.02,"bank":"roles"},"kick":{"text":"Sign my boot!","duration":1.55,"bank":"action"},"bounty":{"text":"Bounty's mine. Y'all can split the hat.","duration":3.78,"bank":"west"},"boot":{"text":"That's how we settle a tab out west!","duration":3,"bank":"west"},"pilot":{"text":"Where's my chopper? I validated!","duration":3.04,"bank":"jungle"},"gate":{"text":"Ha! I meant to do that!","duration":2.56,"bank":"roles"},"extraPay":{"text":"Tell payroll I'm playing both parts. Me and the corpse.","duration":3.46,"bank":"set"},"smoke":{"text":"That was my big speech! Can we blow it up again?","duration":4.64,"bank":"jungle"},"sarge":{"text":"Listen up! Nobody dies on my lunch break!","duration":3.23,"bank":"jungle"},"boom":{"text":"Beautiful! We rent that?","duration":2.74,"bank":"action"},"ding":{"text":"That'll buff out. Probably.","duration":2.77,"bank":"roles"},"actor":{"text":"Wait for the smoke... There I am!","duration":3.01,"bank":"action"},"billing":{"text":"Bill Killem. Two L's. One trailer.","duration":2.98,"bank":"set"},"manifest":{"text":"Contents, one handsome bastard. That's me.","duration":3.38,"bank":"set"},"stunt":{"text":"I got a stunt double. He's directing.","duration":3.13,"bank":"roles"},"retake2":{"text":"Who wrote this crap? Oh. I did.","duration":3.54,"bank":"action"}}
+  const clips={"kill0":{"text":"That's a wrap, space trash!","duration":2.35,"bank":"action"},"sequel":{"text":"You just got cut from the sequel.","duration":2.72,"bank":"action"},"oldman":{"text":"That one's for my old man!","duration":2.27,"bank":"action"},"mop":{"text":"Somebody mop up the supporting cast!","duration":2.8,"bank":"action"},"barrels":{"text":"Two barrels. One handsome devil.","duration":2.81,"bank":"action"},"zap":{"text":"Lights! Camera! Disintegration!","duration":2.9,"bank":"action"},"side":{"text":"Ah! That's my good side!","duration":2.11,"bank":"action"},"face":{"text":"Hey! This face pays the bills!","duration":2.38,"bank":"action"},"mustache":{"text":"You shot my mustache!","duration":1.93,"bank":"action"},"tip1":{"text":"Finally. A stunt I can't do.","duration":2.71,"bank":"club"},"tip2":{"text":"Keep the change. I stole it from space.","duration":3.12,"bank":"club"},"tip3":{"text":"There goes the sequel budget.","duration":2.39,"bank":"club"},"tip4":{"text":"Hey, that's my face on the other side.","duration":3.01,"bank":"club"},"rewrite":{"text":"I read the whole script. Then they printed the other side.","duration":4.01,"bank":"set"},"scream":{"text":"Who screamed? Me. Pretty good, huh?","duration":3.73,"bank":"approved","file":"bill-take-two-03.wav"},"suave":{"text":"Gimme a minute, would ya? I gotta walk past that girl like that didn't hurt.","duration":5.15,"bank":"approved","file":"bill-take-two-09.wav"},"portrait":{"text":"They used my stunt double on the poster! Handsome devil.","duration":3.51,"bank":"set"},"closeup":{"text":"It's not vanity! It's a very expensive face.","duration":3.63,"bank":"set"},"fan":{"text":"You saw that one? Did I live at the end?","duration":3.55,"bank":"set"},"entrance":{"text":"Was that my entrance?","duration":1.06,"bank":"set","file":"bill02-entrance.wav?v=0c421ce80b48"},"sixTakes":{"text":"Hot damn! Six chances to nail this take.","duration":3.18,"bank":"action"},"sequelMess":{"text":"Aw, shit. We needed him for the sequel.","duration":3.14,"bank":"action"},"goodKnee":{"text":"Damn. That was my good knee.","duration":3.25,"bank":"action"},"hairCheck":{"text":"Damn it! How's my hair?","duration":2.53,"bank":"action"},"keepRolling":{"text":"Shit. Keep rolling.","duration":2.46,"bank":"action"},"wideShot":{"text":"Shit! Get a wide shot!","duration":2.12,"bank":"action"},"kill1":{"text":"Nice try. Die smaller.","duration":2.43,"bank":"action"},"kill2":{"text":"Hey, I got him! Did we get it?","duration":2.9,"bank":"action"},"kill3":{"text":"That was for my dad! He's fine.","duration":3.19,"bank":"action"},"hurt1":{"text":"Ow! Who upgraded the extras?","duration":2.58,"bank":"action"},"hurt2":{"text":"I flinched in character.","duration":2.3,"bank":"action"},"dry":{"text":"Anybody get the number of that planet?","duration":2.65,"bank":"action"},"low":{"text":"Easy, Bill. Get 'em home.","duration":2.81,"bank":"jungle"},"shotgun":{"text":"Oh, sweetheart. You're loaded.","duration":2.85,"bank":"action"},"laser":{"text":"Don't point this at the moon. Again.","duration":3.29,"bank":"action"},"power":{"text":"Lights! How's my hair?","duration":2.34,"bank":"set"},"orbit":{"text":"In space, nobody can hear my agent.","duration":3.02,"bank":"roles"},"kick":{"text":"Sign my boot!","duration":1.55,"bank":"action"},"bounty":{"text":"Bounty's mine. Y'all can split the hat.","duration":3.78,"bank":"west"},"boot":{"text":"That's how we settle a tab out west!","duration":3,"bank":"west"},"pilot":{"text":"Where's my chopper? I validated!","duration":3.04,"bank":"jungle"},"gate":{"text":"Ha! I meant to do that!","duration":2.56,"bank":"roles"},"extraPay":{"text":"Tell payroll I'm playing both parts. Me and the corpse.","duration":3.46,"bank":"set"},"smoke":{"text":"That was my big speech! Can we blow it up again?","duration":4.64,"bank":"jungle"},"sarge":{"text":"Listen up! Nobody dies on my lunch break!","duration":3.23,"bank":"jungle"},"boom":{"text":"Beautiful! We rent that?","duration":2.74,"bank":"action"},"ding":{"text":"That'll buff out. Probably.","duration":2.77,"bank":"roles"},"actor":{"text":"Wait for the smoke... There I am!","duration":3.01,"bank":"action"},"billing":{"text":"Bill Killem. Two L's. One trailer.","duration":2.98,"bank":"set"},"manifest":{"text":"Contents, one handsome bastard. That's me.","duration":3.38,"bank":"set"},"stunt":{"text":"I got a stunt double. He's directing.","duration":3.13,"bank":"roles"},"retake2":{"text":"Who wrote this crap? Oh. I did.","duration":3.54,"bank":"action"}}
 
+  const ballsywood={1:'sixTakes',kill:'sequelMess',kick:'goodKnee',damage:'hairCheck',low:'keepRolling',boom:'wideShot'}
   const reads={
     auto:{title:'Improvise',note:'Play the scene. Break character when it hurts.',samples:['entrance','crash','rescue2','date','retake2','manifest']},
     star:{title:'The Headliner',note:'Big entrance. Bigger ego. Check the hair.',samples:['billing','dock','power','actor','hurt2','kill1']},
@@ -2694,7 +2695,7 @@ const BillPerformance=(()=>{
     if(did('destroy')||takes.at(-1)?.story?.counts?.kill)return 'actor'
     return 'cut'
   }
-  return {clips,reads,path,partPath,roleWords,taskReply,opening,cue,finale,casting,improvise,samples,adlib,parts}
+  return {clips,ballsywood,reads,path,partPath,roleWords,taskReply,opening,cue,finale,casting,improvise,samples,adlib,parts}
 })()
 
 ;
@@ -2760,6 +2761,7 @@ let speaking=null,pendingCallout=null
 // stops on pause and leaves enough air between the setup and a reply.
 let voiceClock=0,voiceRead='auto',nextQuip=0,nextDamageLine=0,breath=0
 const bags=new Map(),recent=new Map()
+let nextBallsywoodLine=0
 function drawLine(bank,choices){
   let bag=bags.get(bank)
   if(!bag?.length||bag.some(id=>!choices.includes(id))){
@@ -2792,7 +2794,7 @@ function billEntrance(read,s,retake){
 }
 function billSays(event,dancer=null){
   if(!event||lapShow||roseVoice||production?.town?.busy?.()||production?.projecting||production?.cutting?.())return
-  const action=event==='kill'||event==='damage'
+  const action=event==='kill'||event==='damage'||(midnight?.lot?.radio&&(event==='kick'||event==='boom'))
   const tip=event==='tip'
   if(tip&&(!dancer||feet.z<24||respondent===dancer))return
   if(action&&(speaking!==null||voiceClock<nextQuip))return
@@ -2803,7 +2805,7 @@ function billSays(event,dancer=null){
   const priority=tip?6:rescue?5:action?1:event==='gate'?0:typeof event==='number'?3:4
   if(tip||rescue)window.LastCallLines?.interrupt()
   if(pendingCallout&&voiceClock<=pendingCallout.until&&pendingCallout.priority>=priority)return
-  const delay=tip?.04:action?.26:event==='boom'?.53:.16
+  const delay=tip?.04:event==='boom'?.53:action?.26:.16
   let spec=event==='damage'&&hp<=25?null:production?.spec
   const stage=spec&&production.town?.lot?.life?.styleAt?.(feet)
   if(stage)spec={...spec,style:stage==='west'&&spec.style==='leone'?'leone':stage}
@@ -2813,6 +2815,16 @@ function billSays(event,dancer=null){
 }
 function billIndex(event){
   const index=key=>lineIndex[key]
+  // Space the new takes across the whole fight, even across quick retakes.
+  // Only choose once the line has the floor so radio calls never spend a cue.
+  if(midnight?.lot?.radio&&voiceClock>=nextBallsywoodLine){
+    const cue=event==='damage'&&hp<=25?'low':event
+    const id=index(BillPerformance.ballsywood[cue])
+    if(id!=null&&voiceClock>=(recent.get(id)??-100)+60){
+      nextBallsywoodLine=voiceClock+14
+      return id
+    }
+  }
   if(event==='taunt')return drawLine('manual',['entrance','actor','billing','manifest','stunt','retake2'].map(index))
   if(event==='armory')return index('shotgun')
   if(event==='drink')return index('saloon')
@@ -5080,7 +5092,9 @@ globalThis.LastCallFX=(()=>{
     }
     production?.town?.lot?.life?.react('danger',p)
     production?.action(kind)
-    LastCallLines.react(kind)
+    if(midnight?.lot?.radio){
+      if(vol>.55)billSays('boom')
+    }else LastCallLines.react(kind)
   }
   function barrel(item){
     // The shotgun's pellets can all hit a reusable prop in one tick.
@@ -6417,7 +6431,8 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false)
       if(finish==='boots')lastScatter=time
       const quip=finish==='mess'?'gib':finish
       if(production?.duel)billSays('draw')
-      else if(!LastCallLines.react(quip))billSays(kicked?'kick':'kill')
+      // The standalone cinema has its own radio and no studio witness HUD.
+      else if(midnight?.lot?.radio||!LastCallLines.react(quip))billSays(kicked?'kick':'kill')
     }
     sound(130,24,.34,.22)
   }
