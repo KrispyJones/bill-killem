@@ -8679,21 +8679,14 @@ if(midnightMode){
 // ballsywood-cues
 // Cuts in seconds from the studio masters.
 const BallsywoodCues={
-  "star-pass": 4.776,
-  "star-lights": 4.126,
-  "star-vest": 4.629,
-  "star-sequel": 3.306,
-  "star-wire": 4.992,
-  "star-print": 4.024,
-  "star-residuals": 2.848,
-  "roxy-hair": 3.54,
-  "roxy-jam": 2.847,
+  "star-mars": 2.256,
+  "star-rent": 3.73,
+  "star-ending": 4.085,
+  "star-rewind": 3.773,
+  "star-hands": 3.651,
   "roxy-ammo": 4.705,
   "roxy-rate": 3.525,
-  "roxy-booth": 5.272,
-  "roxy-lift": 3.673,
   "roxy-planet": 3.615,
-  "star-solo": 3.634,
   "star-draw": 1.654,
   "roxy-solo": 3.676,
   "roxy-draw": 1.673
@@ -8702,130 +8695,89 @@ const BallsywoodCues={
 ;
 
 // ballsywood-story
-// Ballsywood's pirate broadcast. Star runs the booth and Roxy runs the fly
-// system. Their help is part of the main route even if Bill never tips.
+// Star sells the fantasy, Roxy counts the money. Their dialogue belongs to
+// the show and to Bill's interactions, never to the navigation system.
 const BallsywoodLines=Object.freeze({
-  'star-solo':'Get my good side, Bill. Both of them.',
+  'star-mars':'Roxy! We’re famous on Mars!',
+  'roxy-planet':'Tell the Martians, I charge by the planet.',
+  'star-rent':'Finally! Money my landlord takes.',
+  'roxy-ammo':'I brought ammo. You brought singles. We both came prepared.',
+  'star-ending':'Oh, honey. For ten bucks, I’ll fake a happy ending.',
+  'roxy-rate':'That’s my rate for pretending that was impressive.',
+  'star-rewind':'Sit tight, sugar. This is the part you rewind.',
   'roxy-solo':'Hold my earrings, Bill. This one’s live.',
   'star-draw':'Come get some!',
   'roxy-draw':'Come get some!',
-  'star-wire':'Bill! They’re beaming our show into space. We didn’t sign a thing!',
-  'star-pass':'I forged your red pass. Projection booth. I shaved ten years off.',
-  'star-lights':'Hit the projector, honey. Let’s give ’em the director’s cut.',
-  'star-print':'We’re off the air! They’re pirating your rehearsal now.',
-  'star-vest':'A vest for my leading man. Try getting shot in the back.',
-  'star-sequel':'Honey, for five bucks you get the trailer.',
-  'roxy-booth':'Up the red stairs, Bill. Or take the vent in the john. Very glamorous.',
-  'roxy-lift':'Skywalk’s down. Use the red pass in the arcade.',
-  'roxy-hair':'Your hair’s fine. I’m billing it as a stunt.',
-  'roxy-jam':'I fried their guns. Move your ass!',
-  'roxy-ammo':'I brought ammo. You brought singles. We both came prepared.',
-  'star-residuals':'Hey! Who’s getting residuals on this?',
-  'roxy-planet':'Tell the Martians, I charge by the planet.',
-  'roxy-rate':'That’s my rate for pretending that was impressive.'
+  'star-hands':'That’s what happens when you touch the talent.'
 })
 
-// One controller per level attempt. The lot applies physical changes
-// synchronously. Dialogue uses the game clock, never audio completion
-// callbacks, to avoid holding up a player on mute or a fast route.
+// Physical changes happen even on mute, on a skip or without a stage visit.
 function ballsywoodStory(emit,speak){
   let forged=false,booth=false,pass=false,bridge=false,jam=false,closed=false
-  let clock=0,until=0
+  let reply=null
   const tips={Star:0,Roxy:0}
-  const queue=[]
-  function say(...ids){
-    for(const id of ids)queue.push({id})
-  }
-  function forget(...ids){
-    for(let j=queue.length-1;j>=0;j--){
-      if(ids.includes(queue[j].id))queue.splice(j,1)
-    }
-  }
   function fan(){
     if(closed||forged)return
     forged=true
     emit('pass')
-    say('star-wire','orbit','star-pass')
   }
   function lobby(){
     if(closed||booth)return
-    // A roof skip still gets a pass at the booth. Never send Bill back up.
     fan()
     booth=true
-    if(!pass&&!bridge)say('roxy-booth')
   }
   function takePass(){
-    if(closed||pass)return
-    pass=true
-    forget('star-pass','roxy-booth')
-    if(!bridge)say('star-lights')
+    if(!closed)pass=true
   }
-  function power(screening=false){
+  function power(){
     if(closed||bridge)return
     bridge=true
     emit('bridge')
-    forget('roxy-booth','star-lights')
-    if(screening)forget('star-wire','orbit','star-pass')
-    else say('star-print')
-    say('roxy-lift','power','roxy-hair')
   }
   function gate(){
     if(closed||jam||!pass||!bridge)return
     jam=true
-    forget('roxy-lift')
-    // Prioritize the tactical call while the guards' weapons are down.
-    // The host can decline the line if both guards are already dead.
-    if(emit('jam')!==false){
-      until=clock
-      queue.unshift({id:'roxy-jam',expires:clock+2.8})
-    }
+    emit('jam')
   }
+
+  // Only the second tip has a setup and a comeback. A new interaction
+  // replaces the previous beat, so no old joke follows a solo or a draw.
   function tip(name,count){
     if(closed||!bridge||!Object.hasOwn(tips,name)||!Number.isInteger(count)||count>4||count!==tips[name]+1)return
     tips[name]=count
+    reply=null
     const star=name==='Star'
-    if(count===1){
-      emit(star?'starTip':'roxyTip')
-      if(star)say('face','star-vest')
-      else say('roxy-ammo','shotgun')
+    if(count===2){
+      const setup=star?'tip3':'tip4'
+      const wait=speak('Bill',setup,BillPerformance.clips[setup].text,true)
+      if(wait)reply={name,id:star?'star-ending':'roxy-rate',left:wait+.18}
       return
     }
-    const setup=star?'tip3':'tip1'
-    const answer=star?'star-sequel':'roxy-rate'
-    if(count===2){say(setup,answer);return}
-    // Picture and dialogue start together, even with a backlog of radio calls.
-    forget(setup,answer,star?'face':'shotgun',star?'star-vest':'roxy-ammo')
-    const action=count===3?'solo':'draw'
-    const id=name.toLowerCase()+'-'+action
-    emit(action,name)
-    const duration=speak(name,id,BallsywoodLines[id],true)
-    until=clock+(duration||2)+.12
+    let id
+    if(count===1){
+      emit(star?'starTip':'roxyTip')
+      id=star?'star-rent':'roxy-ammo'
+    }else{
+      emit(count===3?'solo':'draw',name)
+      id=count===3?(star?'star-rewind':'roxy-solo'):(star?'star-draw':'roxy-draw')
+    }
+    speak(name,id,BallsywoodLines[id],true)
   }
-  function tick(dt){
-    if(closed||!(dt>0))return
-    clock+=dt
-    if(clock<until||!queue.length)return
-    while(queue.length&&queue[0].expires<=clock)queue.shift()
-    if(!queue.length)return
-    const {id}=queue[0]
-    const who=id.startsWith('star-')?'Star':id.startsWith('roxy-')?'Roxy':'Bill'
-    const text=who==='Bill'?BillPerformance.clips[id].text:BallsywoodLines[id]
-    const duration=speak(who,id,text)
-    if(duration===false)return
-    queue.shift()
-    const length=Number.isFinite(duration)&&duration>0?duration:Math.max(1.6,text.length/16)
-    until=clock+length+.12
-  }
-  function dispose(){
-    closed=true
-    queue.length=0
+  function tick(dt,atStage=true){
+    if(!reply)return
+    if(!atStage){reply=null;return}
+    reply.left-=dt
+    if(reply.left>0)return
+    const {name,id}=reply
+    reply=null
+    speak(name,id,BallsywoodLines[id],true)
   }
   return {
-    bonus(id){if(!closed&&(id===6||id===8))say(id===6?'star-residuals':'roxy-planet')},
-    fan,lobby,pass:takePass,power,gate,tip,tick,dispose,
-    get pending(){return queue.length},
+    fan,lobby,pass:takePass,power,gate,tip,tick,
+    dispose(){closed=true;reply=null},
+    get pending(){return Number(!!reply)},
     get forged(){return forged},
-    get status(){return {forged,booth,pass,bridge,jam,tips:{...tips},pending:queue.length}}
+    get status(){return {forged,booth,pass,bridge,jam,tips:{...tips},pending:Number(!!reply)}}
   }
 }
 
@@ -8854,19 +8806,15 @@ const ballsywoodRadio=(()=>{
       if(faces[d.name])continue
       faces[d.name]=billPrints[d.name]
     }
-    let live=null,waited=0,duckUntil=0
+    let live=null,duckUntil=0
     function speak(actor,key,text,priority=false){
       const index=actor==='Bill'?lineIndex[key]:slots.get(key)
       const duration=actor==='Bill'?BillPerformance.clips[key].duration:narrator[key]?.[1]??BallsywoodCues[key]
       if(index==null||!duration)return false
-      // Give incidental chatter a chance to end, but keep a time-critical
-      // warning from being buried by a pickup line or the end of a gag.
-      if(speaking!==null&&!priority&&key!=='roxy-jam'){
-        if(!waited)waited=voiceClock
-        if(voiceClock-waited<(live?.index===speaking ? .6 : 1.6))return false
-      }
+      // Incidental one-liners can wait for another kill. Only deliberate
+      // interactions and cinematic dialogue can take over an active voice.
+      if(!priority&&(speaking!==null||live||pendingCallout))return false
       silenceBill()
-      waited=0
       live={actor,key,text,index,start:voiceClock,duration}
       duckUntil=voiceClock+duration+.12
       respondent=dancers.find(d=>d.name===actor)??null
@@ -8904,13 +8852,10 @@ const ballsywoodRadio=(()=>{
       clear(){
         silenceBill()
         live=null
-        waited=0
-      },stopSolo(){
-      if(live?.key.endsWith('-solo')){
-        if(speaking===live.index)silenceBill()
-        live=null
-      }
-    },get live(){return live},dispose(){live=null;waited=0}}
+      },
+      get live(){return live},
+      dispose(){live=null}
+    }
   }
   return channel
 })()
@@ -9858,7 +9803,7 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
       return
     }
     nextTip=Math.min(nextTip,time+.12)
-    radio.stopSolo()
+    radio.clear()
     d.gesture=null
     d.heldTime=club.danceTime-performerLead(d.side)
     d.springTime=undefined
@@ -9989,7 +9934,7 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     const p=d.root.position
     return {d,star,p,pistol,muzzle,flash,accent,age:0,travel:0,speed:0,
       trail:[p.clone(),feet.clone()],lag:star?1.32:2.62,shot:0,fire:1.45,scan:0,
-      aim:null,pitch:0,burst:0,kills:0,shots:0}
+      aim:null,pitch:0,burst:0,kills:0,shots:0,taunted:false}
   }
 
   // Follow Bill's actual route, including every stair, jump and moving
@@ -10083,6 +10028,9 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     damage(a.aim,star?29:17,target,false,0,false,true)
     if(a.aim.health<=0){
       a.kills++
+      if(star&&!a.taunted&&distance<10&&p.distanceToSquared(target)<49){
+        a.taunted=!!radio.speak('Star','star-hands',BallsywoodLines['star-hands'])
+      }
       announce(d.name.toUpperCase()+'   ★   +100')
       a.aim=null
     }
@@ -10425,7 +10373,7 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const nameCue=12,entrance=5.55,asideCue=13.32
   const wreck=15.18,blast=17.65,marquee=20.31,land=26.76
-  const length={intro:27.65,showtime:6.5,exit:10.2,death:4.7}
+  const length={intro:27.65,showtime:7.45,exit:10.2,death:4.7}
   const retake=ballsywoodRetake(reduced)
   const captions=[
     [.19,1.66,'Ballsywood.'],[1.93,3.28,'Opening night.'],[3.38,5.83,'The aliens stole the show.'],
@@ -10614,8 +10562,9 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
     }else if(kind==='showtime'){
       if(passed(.33))sound(2300,240,.16,.28,true)
       if(passed(.95)){sound(260,69,.94,.23,true);sound(82,320,.57,.17)}
-      if(passed(1.83))radio.speak('Star','star-print',BallsywoodLines['star-print'],true)
-      if(passed(2.77)||passed(4.14))sound(1900,315,.18,.13,true)
+      if(passed(.96))radio.speak('Star','star-mars',BallsywoodLines['star-mars'],true)
+      if(passed(3.43))radio.speak('Roxy','roxy-planet',BallsywoodLines['roxy-planet'],true)
+      if(passed(2.37)||passed(3.43))sound(1900,315,.18,.08,true)
       reveal(t,dt)
     }else{
       if(passed(.32)){finalCut.set(true);sound(951,98,.33,.23)}
@@ -10698,16 +10647,16 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
       if(t<1){
         const u=pan(0,1)
         shot(84.91+.52*u,5.32,40.25+.47*u,85.5,5.24,43.16,48+narrow*13)
-      }else if(t<2.77){
-        const u=pan(1,2.77)
+      }else if(t<2.37){
+        const u=pan(1,2.37)
         shot(82.5,2.76-.9*u,51.7+7*u,82.5,2.48,66,43+narrow*48)
-      }else if(t<5.51){
-        const s=t<4.14?-1:1
-        const u=s===-1?pan(2.77,4.14):pan(4.14,5.51)
+      }else if(t<5.91){
+        const s=t<3.43?-1:1
+        const u=s===-1?pan(2.37,3.43):pan(3.43,5.91)
         const x=82.5+s*3
         shot(x+s*(1.73-u),2.19+.61*u,63.4+.68*u,x,2.13,66.5,44+narrow*10)
       }else{
-        const u=pan(5.51,6.5)
+        const u=pan(5.91,length.showtime)
         shot(82.5,1.96+1.05*u,60.4-1.7*u,82.5,2.62,66.5,42+narrow*64)
       }
     }else if(t<.86){
@@ -10845,8 +10794,8 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
     }
     if(last)title(w,h,t-5.7)
     if(!reduced.matches&&kind==='exit'&&t>=1.3&&t<1.55)rect(0,0,w,h,'rgba(255,199,101,'+(.5*(1-(t-1.3)*4))+')')
-    if(kind==='showtime'&&t>=2.77&&t<5.51){
-      const star=t<4.14
+    if(kind==='showtime'&&t>=2.37&&t<5.91){
+      const star=t<3.43
       const color=star?'#62eeff':'#ff78a1'
       const x=star?w*.23:w*.77
       const width=Math.min(109,w*.36)
@@ -11405,7 +11354,7 @@ function ballsywood(root,stash){
   const near=(x,z,r=2.7,y=feet.y)=>Math.hypot(feet.x-x/4,feet.z-z/4)<r&&Math.abs(feet.y-y)<1.6
   function reward(id,txt){
     if(seen.has(id))return
-    seen.add(id);story.bonus(id);score+=500
+    seen.add(id);score+=500
     announce('SECRET '+seen.size+'/8   •   '+txt)
     sound(520,1100,.28,.2);sound(760,1370,.28,.16,false,.09)
   }
@@ -11534,7 +11483,7 @@ function ballsywood(root,stash){
   function showtime(){
     if(cleared)return
     cleared=true
-    story.power(true)
+    story.power()
     cast.roll('showtime')
   }
   function deployBridge(dt){
@@ -11590,7 +11539,7 @@ function ballsywood(root,stash){
     finalCut.set(power&&reader.open&&exitCrew.every(f=>f.health<=0))
     scan(reader.open,age)
     radio.tick()
-    story.tick(dt)
+    story.tick(dt,stage)
     projection.visible=power&&screen.visible
     if(projection.visible){
       const pulse=reduced.matches?0:Math.floor(age*6)
