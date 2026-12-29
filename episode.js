@@ -10987,14 +10987,15 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
       <button data-pad="use">USE</button>
       <button data-pad="kick">KICK</button>
       <button data-pad="jump">JUMP</button>
-      <button data-pad="fire">FIRE</button>`
+      <button data-pad="fire" aria-label="Fire, drag to look around"><span>FIRE</span></button>`
     document.body.append(overlay)
     const stick=overlay.querySelector('#stick'),knob=stick.firstElementChild
     const use=overlay.querySelector('[data-pad=use]')
+    const fireCap=overlay.querySelector('[data-pad=fire] span')
     const held=new Map(),contacts=new Set()
     let look=null,fire=null,canUse=false
     const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,
-      get isAiming(){return !!look||!!fire?.steering}}
+      get isAiming(){return !!look||!!fire}}
     function offer(ready){
       if(canUse===ready)return
       canUse=ready
@@ -11037,12 +11038,17 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
       for(const t of held.values())t.button?.classList.remove('down')
       held.clear()
       contacts.clear()
-      look=fire=null
+      look=null
+      releaseFire()
       center()
       offer(false)
       state.lastLook=-Infinity
       PhoneAim.reset()
+    }
+    function releaseFire(){
+      fire=null
       trigger=false
+      fireCap.style.transform=''
     }
     function moveStick(t,x,y){
       const dx=x-t.x,dy=y-t.y,r=t.r,len=Math.hypot(dx,dy)||.001
@@ -11109,11 +11115,14 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
           moveStick(t,x,y);break
         }
         case 'aim':look=t;break
+        case 'fire':
+          fire=t
+          t.startX=x;t.startY=y;t.radius=button.offsetWidth*.19
+          press(action)
+          break
         case 'pause':
         case 'map':t.bounds=button.getBoundingClientRect();break
-        default:
-          if(action==='fire')fire=t
-          press(action)
+        default:press(action)
       }
       if(held.has(e.pointerId))button?.classList.add('down')
     })
@@ -11126,18 +11135,19 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
         if(!t.cancelled&&dx*dx+dy*dy>slop*slop)cancelTap(t)
         return
       }
-      if(t!==look&&t!==fire)return
-      if(t===fire&&look){
-        // When a third finger steers, don't add movement from both hands.
-        t.x=e.clientX;t.y=e.clientY;t.at=e.timeStamp;t.steering=false
-        return
+      if((t!==look&&t!==fire)||(!dx&&!dy))return
+      // Both surfaces use relative motion from their own last touch point.
+      // Only the visual cap stops at the rim. Keep tracking outside FIRE.
+      if(t===fire){
+        const x=e.clientX-t.startX,y=e.clientY-t.startY
+        const scale=t.radius/Math.max(t.radius,Math.hypot(x,y))
+        fireCap.style.transform='translate('+x*scale+'px,'+y*scale+'px)'
       }
-      if((!dx&&!dy)||(t===fire&&!t.steering&&dx*dx+dy*dy<9))return
       // Small deliberate movements give finer control. A quick sweep can
       // still turn Bill around. Speed is measured in CSS pixels per ms.
       const speed=Math.hypot(dx,dy)/Math.max(4,e.timeStamp-t.at)
       const gain=(1.92+Math.min(1.65,speed*1.2))/Math.max(320,Math.min(550,innerWidth,innerHeight))
-      t.x=e.clientX;t.y=e.clientY;t.at=e.timeStamp;t.steering=true
+      t.x=e.clientX;t.y=e.clientY;t.at=e.timeStamp
       state.lastLook=performance.now()
       PhoneAim.drag(dx*gain,dy*gain*.76)
     })
@@ -11149,7 +11159,7 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
       held.delete(e.pointerId)
       if(t.action==='move')center()
       if(t===look)look=null
-      if(t===fire){fire=null;trigger=false}
+      if(t===fire)releaseFire()
       t.button?.classList.remove('down')
       if(t.bounds&&e.type==='pointerup'&&!t.cancelled&&active){
         const {left,right,top,bottom}=t.bounds,x=e.clientX,y=e.clientY

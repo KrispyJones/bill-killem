@@ -28,7 +28,11 @@ html:has(.handheld){overscroll-behavior:none}
 #controls .tools{display:flex;gap:10px;position:absolute;top:var(--t);left:50%;transform:translateX(-50%);pointer-events:none}
 #controls .tools button{position:static;border-radius:9px;width:48px;height:42px;background:#140f22da;pointer-events:auto}
 #controls [data-pad=pause] i{width:14px;height:17px;border-inline:5px solid currentColor;pointer-events:none}
-#controls [data-pad=fire]{right:calc(var(--r) + .74 * var(--unit));bottom:calc(var(--lift) + .32 * var(--unit));width:calc(1.68 * var(--unit));height:calc(1.68 * var(--unit));font-size:clamp(16px,4.5vh,22px);color:#fff6cc;background:#ae242bda;border:2px solid #ffce62}
+#controls [data-pad=fire]{right:calc(var(--r) + .74 * var(--unit));bottom:calc(var(--lift) + .32 * var(--unit));width:calc(1.68 * var(--unit));height:calc(1.68 * var(--unit));font-size:clamp(15px,calc(var(--unit) * .34),21px);color:#fff6cc;background:#ae242bda;border:2px solid #ffce62}
+/* The rim stays put for a stable hit target while the cap follows the thumb. */
+#controls [data-pad=fire]::before{content:"";position:absolute;inset:4%;pointer-events:none;background:linear-gradient(currentColor,currentColor) center top/2px 9% no-repeat,linear-gradient(currentColor,currentColor) center bottom/2px 9% no-repeat,linear-gradient(currentColor,currentColor) left center/9% 2px no-repeat,linear-gradient(currentColor,currentColor) right center/9% 2px no-repeat;opacity:.8}
+#controls [data-pad=fire] span{pointer-events:none;display:grid;place-items:center;width:66%;aspect-ratio:1;border-radius:50%;background:#8b101ab3;border:1px solid #ffda9e99}
+#controls [data-pad=fire].down span{background:#fff1b8;border-color:#ad4717;box-shadow:0 2px 4px #6e271a88}
 #controls [data-pad=jump]{bottom:calc(var(--lift) + 1.74 * var(--unit));right:var(--r)}
 #controls [data-pad=kick]{bottom:var(--lift);right:calc(var(--r) + 2.64 * var(--unit))}
 #controls [data-pad=use]{bottom:calc(var(--lift) + 2.1 * var(--unit));right:calc(var(--r) + 1.46 * var(--unit));color:#ffe290;border-color:#ffcf63}
