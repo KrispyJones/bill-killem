@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-episode>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bill Killem • Midnight Massacre</title>
+<meta name="theme-color" content="#100e18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23171821'/%3E%3Cpath fill='%23ffd269' d='M16 1l4 11h11l-9 7 4 11-10-7-10 7 4-11-9-7h11z'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100e18;color:#fff7da;overflow:hidden;font:bold 16px monospace;text-align:center;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#hud{pointer-events:none}
+#menu{position:fixed;inset:0;cursor:pointer;background:linear-gradient(#140e2199,transparent 44%,transparent 66%,#0f0a19eb);text-shadow:2px 3px #130e1c}
+header{margin:6vh auto 0;transform:skew(-8deg);width:fit-content}
+#deskLink{display:inline-block;color:#fff5da;font:bold clamp(12px,1.5vw,16px) monospace;text-decoration:underline;text-underline-offset:4px;text-shadow:1px 2px #211424}
+#midnightLink{display:block;width:fit-content;margin:.7em auto;padding:.4em 1em;border:1px solid #ee9970;background:#1b1029e8;color:#ffdf79;text-decoration:none;font:bold clamp(12px,1.2vw,16px) monospace}
+#midnightLink:hover{color:white;border-color:white}
+body.shoot #midnightLink{display:none}
+#deskLink:hover{color:#ffca47}
+h1{margin:0;font:1000 clamp(44px,7.7vw,12vh)/1 Impact,'Arial Black',sans-serif;letter-spacing:-.025em;color:#ff4936;-webkit-text-stroke:.022em #fff5d4;text-shadow:0 .055em #8b1b26,0 .105em #190f21,.045em .1em #190f21}
+h2{font:bold clamp(15px,1.65vw,3vh) monospace;letter-spacing:.22em;color:#ffdf79;margin:.65em 0}
+footer{position:absolute;bottom:5%;width:100%;font-size:clamp(11px,1.1vw,18px)}
+button{font:900 clamp(16px,1.6vw,25px) monospace;letter-spacing:.06em;background:#ffcc4a;color:#22182a;border:3px solid #fff1a1;box-shadow:0 5px #a54928,0 8px #191220;padding:.5em 1.4em;transform:skew(-6deg);margin-bottom:1.25em;cursor:pointer}
+button:hover{background:#ffe38c}
+b{color:#ffdd77}
+#summary{margin:0 0 1em;font-size:1.2em}
+#mix{display:flex;align-items:center;justify-content:center;gap:1.4em;margin:0 auto 1em;width:fit-content;padding:.45em 1em;background:#151124db;color:#ffdc75;cursor:auto}
+#mix input{vertical-align:middle;accent-color:#ffbf36;width:clamp(60px,10vw,145px);cursor:pointer}
+@media(max-width:560px){
+  footer{padding:0 12px;line-height:1.65}
+  #mix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;max-width:360px;gap:10px}
+  #mix input{display:block;margin:3px auto;width:100%;max-width:90px}
+  h1{font-size:min(12vw,10vh)}
+  h2{font-size:min(4vw,3vh)}
+  #summary{line-height:1.35}
+}
+@media(max-height:430px){
+  header{margin-top:2vh}
+  footer{bottom:2vh}
+  #summary,#mix,button{margin-bottom:.65em}
+  #summary{font-size:1em}
+}
+body.shoot h1{font-size:clamp(24px,5vw,8vh);max-width:94vw;overflow-wrap:anywhere}
+body.shoot h2{letter-spacing:.1em}
+body.shoot #excerpt{font:italic bold clamp(13px,1.2vw,19px)/1.4 Georgia,serif;color:#fff1d9;background:#171125cc;max-width:min(780px,85vw);margin:.3em auto;padding:.38em .75em;overflow-wrap:anywhere}
+@media(max-height:680px){body.shoot #excerpt{display:none}}
+body.shoot #summary{background:#151123d9;margin:0 auto 1em;padding:.6em .9em;max-width:min(95%,55em);width:fit-content;line-height:1.35}
+body.shoot #deskLink{background:#161221aa;padding:.5em}
+#retake{font-size:1em;color:#ffce60;background:#26192a;box-shadow:none;border:1px solid;margin-left:1em}
+@media(max-height:550px){body.shoot #mix{display:none}body.shoot footer{bottom:2%}}
+#fxOptions{display:flex;gap:1.4em;align-items:center;justify-content:center;width:fit-content;margin:0 auto .8em;padding:.34em .88em;background:#151124ed;color:#ffdc75;font-size:clamp(11px,1vw,15px)}
+#fxOptions select{background:#241831;color:#fff1cd;border:1px solid #99613b;font:inherit;padding:2px 5px}
+#fxOptions input{accent-color:#ffbf36;vertical-align:middle}
+#fxOptions label,#fxOptions select{cursor:pointer}
+@media(max-height:520px){#menu{overflow:auto}footer{position:static;margin:1em auto}#fxOptions{margin-bottom:.3em}}
+#midnightLink,[hidden]{display:none!important}</style>
+<link rel="stylesheet" href="phone.css">
+<canvas id="world"></canvas><canvas id="hud"></canvas>
+<audio id="theme" loop preload="auto"></audio>
+<audio id="clubTrack" loop preload="auto"></audio>
+<div id="menu">
+<header><h1>BILL KILLEM</h1><h2>★ ONE MORE TAKE ★</h2></header>
+<footer>
+<div id="summary">Loading Ballsywood…</div>
+<button id="play">▶ START LEVEL 1</button>
+<div id="mix">
+<label hidden><input id="musicLevel" type="range" min="0" max="100" value="32"></label>
+<label>SFX <input id="fxLevel" type="range" min="0" max="100" value="80"></label>
+<label>VOICE <input id="voiceLevel" type="range" min="0" max="100" value="95"></label>
+</div>
+<div id="fxOptions">
+<label><input type="checkbox" id="bloodyMess" checked> BLOODY MESS</label>
+<label hidden>DRUNK FX <select id="drunkFX"><option value="1">FULL</option><option value="0.45">LIGHT</option><option value="0">OFF</option></select></label>
+</div>
+<div><b>WASD</b> Move　 <b>SPACE</b> Jump　 <b>MOUSE</b> Aim / Fire　 <b>1–3</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>V</b> Quip　 <b>E</b> Use　 <b>X</b> After hours　 <b>Z</b> Improv　 <b>C</b> Camera　 <b>ESC</b> Pause</div>
+</footer></div>
+<script src="episode.js"></script>
+</html>

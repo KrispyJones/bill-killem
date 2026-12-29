@@ -1,0 +1,59 @@
+/* Handheld edition. Leave the HUD outside both thumbs in landscape and
+   use the lower part of the screen as a controller in portrait. */
+.handheld{
+  --l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right));
+  --b:max(8px,env(safe-area-inset-bottom));--t:max(6px,env(safe-area-inset-top));
+  --unit:clamp(44px,13vh,60px);--lift:max(13vh,var(--b));--pad:clamp(102px,33vh,142px);
+  overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;
+  -webkit-text-size-adjust:100%;background:#110d1a
+}
+.handheld #menu{z-index:4;padding:var(--t) var(--r) var(--b) var(--l);touch-action:pan-y;overflow:auto;background:linear-gradient(#130d25cc,#19102a33 39%,#100b1bd9 82%)}
+.handheld #menu:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px}
+.handheld #menu header{margin:2vh auto 0}
+.handheld h1{font-family:Impact,'Arial Black',system-ui,sans-serif;font-weight:1000;font-size:clamp(34px,min(11vw,14vh),84px)}
+.handheld h2{font-size:clamp(12px,2.7vh,18px);margin:7px 0 0}
+.handheld #deskLink,.handheld #midnightLink,.handheld #fxOptions{display:none}
+.handheld footer{position:static;margin:0 auto;padding:0;width:100%;font-size:12px;line-height:1.35}
+.handheld #summary{background:#160e20dc;width:fit-content;margin:0 auto 10px;padding:5px 10px;font-size:clamp(11px,2.6vh,16px)}
+.handheld #play{margin:0 auto 15px;min-height:44px;touch-action:manipulation}
+.handheld #mix{display:flex;gap:12px;flex-wrap:wrap;padding:5px 10px;margin:0 auto 6px;justify-content:center;line-height:1.15}
+.handheld #mix input{height:26px;display:inline-block;width:clamp(64px,15vw,105px);vertical-align:middle;margin:0 3px}
+.handheld #expand{transform:none;background:#271933cc;border:1px solid #f0bf68;color:#ffe5a6;font-size:11px;box-shadow:none;margin:0 auto 7px;padding:7px 14px}
+.handheld #menu[hidden]~#controls{display:block}
+#controls{display:none;position:fixed;inset:0;z-index:2;touch-action:none;user-select:none;overflow:hidden}
+#controls button,#stick{position:absolute;-webkit-tap-highlight-color:transparent;touch-action:none;display:grid;place-items:center;margin:0;transform:none;padding:0;border-radius:50%;border:1.5px solid #ffedc49c;background:#100b20a8;color:#fff3d9;text-shadow:0 1px 3px black;box-shadow:inset 0 -3px #1006214d;font:bold clamp(10px,2.85vh,13px) monospace;letter-spacing:.02em;width:var(--unit);height:var(--unit)}
+#stick{width:var(--pad);height:var(--pad);left:calc(var(--l) + 2vw);bottom:calc(var(--lift) + 2vh);pointer-events:none;background:radial-gradient(circle,#1b102d80 48%,#10091c8c 49%,#10091c8c 51%,#17102155 52%)}
+#stick i{display:block;width:42%;height:42%;border-radius:50%;background:#ffcd68b8;border:2px solid #ffeba3;box-shadow:0 3px 9px #260f26aa}
+#controls .tools{display:flex;gap:6px;position:absolute;top:var(--t);left:50%;transform:translateX(-50%)}
+#controls .tools button{position:static;border-radius:8px;width:46px;height:36px;background:#140f22d9}
+#controls [data-pad=pause]{font-size:19px}
+#controls [data-pad=fire]{right:calc(var(--r) + .84 * var(--unit));bottom:calc(var(--lift) + .32 * var(--unit));width:calc(1.55 * var(--unit));height:calc(1.55 * var(--unit));font-size:clamp(14px,4.4vh,22px);color:#fff6cc;background:#a42427ce;border:2px solid #ffce62}
+#controls [data-pad=jump]{bottom:calc(var(--lift) + 1.63 * var(--unit));right:var(--r)}
+#controls [data-pad=kick]{bottom:var(--lift);right:calc(var(--r) + 2.64 * var(--unit))}
+#controls [data-pad=use]{bottom:calc(var(--lift) + 1.96 * var(--unit));right:calc(var(--r) + 1.37 * var(--unit));color:#ffe290;border-color:#ffcf63}
+#controls [data-pad=reload]{bottom:calc(var(--lift) + 1.22 * var(--unit));right:calc(var(--r) + 2.56 * var(--unit))}
+#controls [data-pad=cycle]{bottom:calc(var(--lift) + 3vh);left:calc(var(--l) + var(--pad) + 3.4vw);color:#ffda80}
+#controls button.down{background:#ffcc55;color:#22101b;text-shadow:none;border-color:#fff6cc}
+@media(orientation:portrait){
+  .handheld{--unit:clamp(44px,12vw,58px);--lift:calc(var(--b) + 8px);--pad:clamp(100px,28vw,142px);--deck:calc(3.45 * var(--unit) + var(--b) + 30px)}
+  .handheld canvas{height:calc(100% - var(--deck));max-height:120vw}
+  #controls{background:linear-gradient(180deg,transparent 0 var(--edge),#51405b var(--edge),#241b32 calc(var(--edge) + 2px),#120f1c 97%);--edge:min(100% - var(--deck),120vw)}
+  #controls:before{content:'‹   DRAG TO AIM   ›';position:absolute;right:8%;top:calc(var(--edge) + 60px);font:bold 11px monospace;color:#beabc9;letter-spacing:1px}
+  #controls [data-pad=fire]{background:#b92936}
+  @media(max-aspect-ratio:10/19){#controls:before{top:calc((var(--edge) + 100% - var(--deck)) / 2 + 10px)}}
+  .handheld #menu header{margin-top:7vh}
+  .handheld #menu footer{padding-bottom:4vh}
+  .handheld #mix input{display:block;width:25vw;height:35px}
+  #controls .tools{top:calc(min(100% - var(--deck),120vw) + 9px)}
+  #controls [data-pad=cycle]{bottom:calc(var(--lift) + var(--pad) + 19px);left:calc(var(--l) + 3vw)}
+  @media(min-aspect-ratio:10/19){#controls:before{display:none}}
+  #stick{bottom:calc(var(--lift) + 10px)}
+}
+@media(orientation:landscape) and (max-height:345px){
+  .handheld #menu header{margin-top:0}
+  .handheld #expand{display:none}
+  .handheld #summary{margin-bottom:5px}
+}
+@media(orientation:landscape) and (max-aspect-ratio:8/5){
+  #controls .tools{top:calc(var(--t) + 11vh)}
+}
