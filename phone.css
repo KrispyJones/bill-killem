@@ -35,6 +35,7 @@ html:has(.handheld){overscroll-behavior:none}
 #controls [data-pad=fire].down span{background:#fff1b8;border-color:#ad4717;box-shadow:0 2px 4px #6e271a88}
 #controls [data-pad=jump]{bottom:calc(var(--lift) + 1.74 * var(--unit));right:var(--r)}
 #controls [data-pad=kick]{bottom:var(--lift);right:calc(var(--r) + 2.64 * var(--unit))}
+#controls [data-pad=kick].counter{background:#7fffea;color:#141227;text-shadow:none;border-color:#effffc;box-shadow:0 0 0 3px #23d8cb80}
 #controls [data-pad=use]{bottom:calc(var(--lift) + 2.1 * var(--unit));right:calc(var(--r) + 1.46 * var(--unit));color:#ffe290;border-color:#ffcf63}
 #controls [data-pad=use].ready{color:#28161e;background:#ffce59;text-shadow:none;border-color:#fff4d3;outline:2px solid #ff9534;outline-offset:2px}
 #controls [data-pad=reload]{bottom:calc(var(--lift) + 1.28 * var(--unit));right:calc(var(--r) + 2.54 * var(--unit))}

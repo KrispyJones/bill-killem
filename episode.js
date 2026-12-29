@@ -6302,6 +6302,7 @@ function shoot(){
   lastScatter=null
   clips[gun]--
   cooldown=w.delay
+  if(midnight)MidnightAI.gunshot()
   if(gun>=3)return MidnightGuns.fire()
   recoil=w.name==='LEVER RIFLE'?.91:[.78,1.35,.26][gun]
   production?.action("shot")
@@ -6366,6 +6367,7 @@ function doKick(){
     range=distance
     victim=foe
   }
+  if(midnight&&!victim&&MidnightAttacks.parry(dir))return
   kickSound(!!victim||range<2.45)
   if(victim){
     damage(victim,85,point,false,gun,true)
@@ -6562,6 +6564,13 @@ function updateEnemies(dt){
   bodyTarget.set(feet.x,feet.y+.75,feet.z)
   for(let i=bolts.length-1;i>=0;i--){
     const b=bolts[i],p=b.part.position
+    if(b.pattern){
+      if(!MidnightAttacks.stepBolt(b,dt)){
+        b.part.removeFromParent()
+        bolts.splice(i,1)
+      }
+      continue
+    }
     p.addScaledVector(b.v,dt)
     b.life-=dt
     if(p.distanceTo(camera.position)<.53 || p.distanceTo(bodyTarget)<.57){
@@ -7376,6 +7385,873 @@ const midnightProp=(()=>{
 
 ;
 
+// midnight-tactics
+// Horizontal steering for the Midnight cast. The behaviour tree supplies
+// the goal. Only physical separation uses Bill's current position in search.
+const MidnightTactics=(()=>{
+  const radius=f=>f.kind==='tank'?.65:.49
+  function local(f,n,p){
+    // Keep references to shutters and the folding bridge as their boxes
+    // change. Rebuild the short list only after leaving its inner square.
+    if(n.count===solids.length&&Math.abs(n.x-p.x)<1.5&&Math.abs(n.z-p.z)<1.5)return
+    n.x=p.x;n.z=p.z;n.count=solids.length
+    n.boxes.length=0
+    for(const box of solids){
+      const {min,max}=box
+      if(max.x>=min.x&&(max.x<p.x-4||min.x>p.x+4||max.z<p.z-4||min.z>p.z+4||
+        max.y<f.base-.04||min.y>f.base+1.95))continue
+      n.boxes.push(box)
+      if(Math.abs(max.y-f.base)<.04&&p.x>=min.x&&p.x<=max.x&&p.z>=min.z&&p.z<=max.z)n.floor=true
+    }
+  }
+  function free(f,n,x,z){
+    const y=f.base,r=n.r
+    if(f.patrol&&(x-f.patrol.x)**2+(z-f.patrol.z)**2>f.patrol.r**2)return false
+    let supported=!n.floor
+    for(const {min,max} of n.boxes){
+      if(x+r<=min.x||x-r>=max.x||z+r<=min.z||z-r>=max.z)continue
+      if(max.y>y+.04&&min.y<y+1.95)return false
+      if(Math.abs(max.y-y)<.04&&x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z)supported=true
+    }
+    if(!supported)return false
+    const p=f.root.position
+    if(feet.y<y+1.95&&feet.y+1.8>y){
+      const d=(x-feet.x)**2+(z-feet.z)**2
+      // Bill can walk into the cast. Always allow a step out of an overlap.
+      if(d<(r+.34)**2&&d<=(p.x-feet.x)**2+(p.z-feet.z)**2)return false
+    }
+    for(const other of enemies){
+      if(other===f||other.health<=0||other.waiting||Math.abs(other.base-y)>=1.95)continue
+      const q=other.root.position
+      if(Math.abs(x-q.x)>1.31||Math.abs(z-q.z)>1.31)continue
+      const d=(x-q.x)**2+(z-q.z)**2
+      if(d<(r+radius(other))**2&&d<=(p.x-q.x)**2+(p.z-q.z)**2)return false
+    }
+    return true
+  }
+
+  // Prefer a clear step in the chosen direction. Probe both shoulders
+  // before committing to a turn and keep the chosen side round a corner.
+  const angles=[0,1,2,-1,-2,3,-3]
+  const sin=angles.map(i=>Math.sin(i*Math.PI/4)),cos=angles.map(i=>Math.cos(i*Math.PI/4))
+  function steer(f,n,x,z,speed){
+    const p=f.root.position
+    const reach=Math.min(.98,.35+speed*.22,f.patrol?f.patrol.r*.55:1)
+    const bias=n.bias
+    for(let i=0;i<angles.length;i++){
+      let dx=x*cos[i]+z*sin[i]*bias,dz=z*cos[i]-x*sin[i]*bias
+      if(Math.abs(angles[i])===2){
+        // Level collision is axis aligned. A tangent along the wall keeps
+        // the next probe from turning back into the same obstruction.
+        if(Math.abs(dx)>Math.abs(dz)){dx=Math.sign(dx);dz=0}
+        else{dz=Math.sign(dz);dx=0}
+      }
+      if(!free(f,n,p.x+dx*reach,p.z+dz*reach)||
+         !free(f,n,p.x+dx*reach*.45,p.z+dz*reach*.45))continue
+      if(i)n.bias=Math.sign(angles[i])*bias
+      n.vx=dx*speed;n.vz=dz*speed
+      return
+    }
+    n.vx=n.vz=0
+  }
+  // A rear gunner steps off the nearest ally's shoulder instead of joining
+  // a single-file firing line. An exact tie uses the squad's assigned side.
+  function flank(f,dx,dz,range){
+    const p=f.root.position
+    let nearest=Math.min(range-.45,6),side=0
+    for(const ally of enemies){
+      if(ally===f||ally.health<=0||ally.waiting||Math.abs(ally.base-f.base)>1)continue
+      const x=ally.root.position.x-p.x,z=ally.root.position.z-p.z
+      const along=x*dx+z*dz,across=x*dz-z*dx
+      if(along<.36||along>=nearest||Math.abs(across)>radius(ally)+.49)continue
+      nearest=along
+      side=Math.abs(across)<.09?f.brain.side:-Math.sign(across)
+    }
+    return side
+  }
+  function plan(f,n,mode,target){
+    const {age,slot,home,side}=f.brain,p=f.root.position,s=f.midnight
+    const clock=age+slot*1.73
+    n.vx=n.vz=0
+    if(mode==='patrol'){
+      // Guard a short beat around the authored spawn, with a pause at
+      // either end. Returning after a chase takes priority over pacing.
+      const phase=clock%7.4
+      const offset=phase>2&&phase<5?.69:0
+      const x=home.x-p.x+offset*Math.cos(slot*2.4)
+      const z=home.z-p.z+offset*Math.sin(slot*2.4)
+      const d=Math.hypot(x,z)
+      if(d>.12)steer(f,n,x/d,z/d,Math.min(d*2,d>2?s.speed*.8:.62))
+      return
+    }
+    const x=target.x-p.x,z=target.z-p.z,d=Math.hypot(x,z)
+    if(d<.001)return
+    const dx=x/d,dz=z/d
+    if(mode==='search'){
+      if(d>.46)steer(f,n,dx,dz,Math.min(s.speed*.93,d*1.6))
+      return
+    }
+    // The attack tree owns the timing of a dodge. Keep its direction
+    // through recovery so a stagger doesn't send the actor into a spin.
+    let radial=0,lateral=0
+    const gap=d-s.hold
+    if(mode==='evade'){
+      radial=f.kind==='demon'?-.81:gap<.8?-.65:-.25
+      lateral=f.kind==='tank'?.24:f.kind==='reaper'?1.62:1.12
+    }else{
+      radial=Math.max(-.68,Math.min(1,gap*.62))
+      switch(f.kind){
+        case 'alien':
+          // Pair up on opposite shoulders. Move in bounds, then plant.
+          lateral=clock%2.6<1.55?.79:.12
+          break
+        case 'spitter':
+          // Back off to keep all five lanes of the spray open.
+          radial=Math.max(-1,Math.min(.86,(gap-.75)*.85))
+          lateral=clock%3.35<1.87?.73:-.43
+          break
+        case 'demon':
+          radial=Math.max(0,Math.min(1,(d-1.12)*1.8))
+          lateral=d>3.4?.38:0
+          break
+        case 'reaper':
+          // Cross the sightline at speed, switching wings every few beats.
+          lateral=(clock%4.6<2.3?1:-1)*(d<8?1.26:.69)
+          break
+        case 'robot':
+          lateral=clock%2.8<.83?.86:0
+          break
+        case 'tank':
+          // Hold ground and force Bill to give up space.
+          radial=Math.max(0,Math.min(1,gap))
+          lateral=0
+          break
+      }
+    }
+    const wing=mode==='hunt'&&f.kind!=='demon'?flank(f,dx,dz,d):0
+    if(wing){
+      radial=Math.min(.35,radial)
+      lateral=wing*(f.kind==='tank'?.69:1)
+    }else lateral*=side
+    const size=Math.hypot(radial,lateral)
+    if(size<.085)return
+    const speed=s.speed*Math.min(mode==='evade'?1.65:f.kind==='reaper'?1.28:1.08,size)
+    steer(f,n,(dx*radial+dz*lateral)/size,(dz*radial-dx*lateral)/size,speed)
+  }
+  function move(f,dt,mode,target){
+    const b=f.brain,p=f.root.position
+    const n=b.nav??={r:radius(f),boxes:[],bias:b.side,vx:0,vz:0,xSpeed:0,zSpeed:0}
+    const x=p.x,z=p.z
+    local(f,n,p)
+    if(mode==='rush'){
+      // A committed rush never steers around cover or reacquires Bill.
+      const dx=target.x-x,dz=target.z-z,d=Math.hypot(dx,dz)
+      if(!d)return 0
+      const step=Math.min(1,9.6*dt/d)
+      if(!free(f,n,x+dx*step,z+dz*step))return 0
+      p.x+=dx*step;p.z+=dz*step
+      n.mode=mode;n.xSpeed=n.zSpeed=0
+    }else{
+      // Decouple steering decisions from the 120 Hz simulation.
+      if(n.mode!==mode||b.age>=n.next){
+        if(n.mode!==mode||b.age-n.next>.18)n.xSpeed=n.zSpeed=0
+        n.mode=mode
+        n.next=b.age+(mode==='patrol'?.33:.112)+(b.slot%5)*.009
+        plan(f,n,mode,target)
+      }
+      const blend=Math.min(1,dt*(mode==='evade'?25:14))
+      n.xSpeed+=(n.vx-n.xSpeed)*blend
+      n.zSpeed+=(n.vz-n.zSpeed)*blend
+      const nx=x+n.xSpeed*dt,nz=z+n.zSpeed*dt
+      if(Math.abs(n.xSpeed)>.01&&free(f,n,nx,z))p.x=nx
+      if(Math.abs(n.zSpeed)>.01&&free(f,n,p.x,nz))p.z=nz
+    }
+    if(p.x===x&&p.z===z)return 0
+    f.shadow.position.set(p.x,f.base+.012,p.z)
+    return Math.hypot(p.x-x,p.z-z)
+  }
+  return {move}
+})()
+
+;
+
+// midnight-signals
+// Attack tells share the rig's +Z forward axis. The marks are built once
+// from paired quads so the low-detail renderer can read both faces too.
+const MidnightSignals=(()=>{
+  function mark(lines){
+    const points=[],indices=[]
+    for(const [x,y,u,v,w] of lines){
+      const k=w*.5/Math.hypot(u-x,v-y),a=(y-v)*k,b=(u-x)*k
+      for(const sign of [-1,1]){
+        const i=points.length/3,h=sign*a,j=sign*b
+        points.push(x-h,y-j,0,x+h,y+j,0,u-h,v-j,0,u+h,v+j,0)
+        indices.push(i,i+2,i+1,i+2,i+3,i+1)
+      }
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(points.length/3*2),2))
+    g.setIndex(indices)
+    g.computeVertexNormals()
+    return g
+  }
+  const signs={
+    alien:mark([[-.83,-.61,-.35,.61,.32],[.35,-.61,.83,.61,.32]]),
+    spitter:mark([[-1,.39,-.4,-.05,.27],[0,1,0,.35,.31],[1,.39,.4,-.05,.27]]),
+    demon:mark([[-.67,-.65,-.16,.82,.22],[-.17,-.86,.42,.85,.25],[.36,-.75,.83,.56,.2]]),
+    reaper:mark([[-.88,.7,-.58,-.18,.26],[-.64,-.08,0,-.51,.28],
+      [0,-.51,.64,-.08,.28],[.58,-.18,.88,.7,.26]]),
+    robot:mark([[-1,0,-.34,0,.23],[.34,0,1,0,.23],[0,-1,0,-.34,.23],[0,.34,0,1,.23]]),
+    tank:mark([[-.64,.71,-1,0,.3],[-1,0,-.64,-.71,.3],[.64,.71,1,0,.3],[1,0,.64,-.71,.3]])
+  }
+  const radius={alien:.34,spitter:.48,demon:.37,reaper:.44,robot:.3,tank:.46}
+  function init(f){
+    const {kind,rig}=f
+    rig.signalsActive=false
+    const lights=rig.signals=[]
+    function mount(parent,z,side){
+      const pivot=group(parent,0,kind==='spitter'?-.04:0,z)
+      const motif=new T.Mesh(signs[kind],f.midnight.glow)
+      pivot.add(motif)
+      const spark=box(pivot,0,0,.08,.54,.54,.54,hotCore)
+      spark.geometry=shellGeometry
+      pivot.visible=false
+      lights.push({pivot,motif,spark,side})
+    }
+    if(kind==='spitter')mount(rig.jaw,.34,0)
+    else for(const arm of rig.sides){
+      if(kind==='alien'&&arm.side===1)continue
+      mount(arm.muzzle,kind==='reaper'?.49:kind==='demon'?.11:.06,arm.side)
+    }
+  }
+  function cancel(f){
+    if(!f.rig.signalsActive)return
+    f.rig.signalsActive=false
+    for(const s of f.rig.signals)s.pivot.visible=false
+    f.rig.jaw.scale.setScalar(1)
+    f.rig.chest.rotation.z=0
+    for(const side of f.rig.sides)side.arm.rotation.y=0
+  }
+  // animate() supplies fresh stride, recoil and pitch immediately before
+  // this layer. Channels outside that pose are written absolutely each tick.
+  function pose(f,dt,phase,t,pattern){
+    const {kind,rig}=f
+    const {hips,chest,head,jaw,sides,signals}=rig
+    const winding=phase==='windup',rushing=phase==='rush',firing=phase==='volley'
+    if(!(winding||rushing||firing||phase==='recover'))return cancel(f)
+    rig.signalsActive=true
+    const spent=phase==='recover'?1-T.MathUtils.smoothstep(t,0,1):0
+    const sweep=firing?T.MathUtils.smoothstep(t,0,1):spent
+    const load=winding?T.MathUtils.smoothstep(t,0,.83):0
+    const snap=firing||phase==='recover'?f.recoil:0
+    const cock=firing?1:load
+    const lunge=pattern==='rush'
+    chest.rotation.z=0
+    if(kind==='demon'){
+      // Haunches sink, shoulders twist, then the horned head leads the dash.
+      hips.position.y-=.16*load+.08*spent
+      chest.rotation.x+=(lunge?.31:-.22)*load+(rushing?.52:.31*spent)
+      chest.rotation.z=(lunge?0:.22*load)-.18*spent
+      head.rotation.x-=.19*load+(rushing?.41:0)
+      jaw.position.y-=rushing?.12:.074*load
+    }else if(kind==='spitter'){
+      // A swelling throat makes the five-way spit readable above cover.
+      jaw.scale.set(1+.58*load,1+1.04*load,1+.27*load)
+      chest.rotation.x+=-.23*load+.35*snap
+      head.rotation.x+=-.12*load+.19*snap
+      hips.position.y-=.1*load
+    }else if(kind==='tank'){
+      hips.position.y-=.12*cock+.056*spent
+      chest.rotation.x+=.15*cock-.18*snap
+      head.rotation.x-=.12*cock
+    }else if(kind==='robot'){
+      chest.rotation.y+=(f.hand?1:-1)*(.15*snap-.1*cock)
+      head.rotation.y-=chest.rotation.y*.64
+    }else if(kind==='reaper'){
+      chest.rotation.y+=-.46*load+.63*sweep
+      head.rotation.y-=chest.rotation.y*.71
+      hips.position.y+=.088*load-.1*sweep
+    }else{
+      chest.rotation.y+=.23*cock-.18*snap
+      chest.rotation.z=-.16*cock+.15*snap
+      head.rotation.y-=.22*cock
+    }
+    for(const {arm,side,knee,thigh} of sides){
+      arm.rotation.y=0
+      if(kind==='demon'){
+        arm.rotation.y=side*((lunge?.79:.43)*load+(rushing?.85:-.48*spent))
+        arm.rotation.x+=lunge?1.21*load+(rushing?.52:0):.35*spent
+        knee.rotation.x+=.56*load
+        thigh.rotation.x-=.3*load
+      }else if(kind==='reaper'){
+        // Fold both blades into an X before the outward sweep.
+        arm.rotation.y=side*(-.71*load+.69*sweep)
+        arm.rotation.z-=side*.82*load
+        arm.rotation.x+=.52*load+.27*side*sweep
+      }else if(kind==='tank'){
+        knee.rotation.x+=.66*cock
+        thigh.rotation.x-=.33*cock
+        arm.rotation.x-=.15*cock
+        arm.rotation.z+=side*.36*cock
+      }else if(kind==='alien'){
+        if(side>0){arm.rotation.z+=.64*cock;arm.rotation.x+=.78*cock}
+        else arm.rotation.y-=.17*cock
+      }else if(kind==='spitter'){
+        arm.rotation.z+=side*.87*load
+        arm.rotation.x+=.39*load
+      }else arm.rotation.y=-chest.rotation.y
+    }
+    const flash=snap>.36
+    const melee=kind==='demon'||kind==='reaper'
+    for(const {pivot,motif,spark,side} of signals){
+      const lit=winding||rushing||flash||firing
+      pivot.visible=lit
+      if(!lit)continue
+      const pulse=.5+.5*Math.sin(t*15)
+      const flare=flash&&(kind!=='robot'||side===(f.hand?1:-1))
+      const size=flare?1.29*snap:rushing?.83:winding?.34+.57*load+.09*pulse:.7
+      pivot.scale.setScalar(radius[kind]*size)
+      motif.rotation.z=kind==='robot'?t*3.14:kind==='demon'?side*.28:kind==='reaper'?side*t*1.5:0
+      // The Spitter's jaw already expands, so keep its eye visible above
+      // the fan. Claw and blade swings stay thin enough to read as slashes.
+      const sizeCore=melee?.21:kind==='spitter'?.23:.43
+      spark.scale.setScalar(sizeCore*(flare?1.48:.61+.39*load))
+    }
+  }
+  // Keep all art parented to the actual projectile. Removing a bolt clears
+  // its glint and trail, even during a checkpoint restart or a map change.
+  function launch(f,part,pattern){
+    const kind=f.kind
+    part.geometry=shellGeometry
+    const fins=new T.Mesh(signs[kind],f.midnight.glow)
+    fins.scale.setScalar(kind==='reaper'?2.28:kind==='alien'?1.31:.96)
+    part.add(fins)
+    const cap=box(part,0,0,.49,.59,.59,.22,hotCore)
+    cap.geometry=shellGeometry
+    const trail=box(part,0,0,-.83,.33,.33,1.11,f.midnight.glow)
+    if(kind==='tank'){
+      part.material=material(0x412936)
+      cap.scale.set(.81,.81,.42)
+      trail.scale.set(.68,.68,1.26)
+    }else if(kind==='robot'){
+      trail.position.z=-1.36
+      trail.scale.set(.21,.21,1.92)
+    }else if(kind==='spitter'){
+      trail.geometry=shellGeometry
+      trail.scale.set(.64,.64,.56)
+    }
+    part.userData.signal={kind,fins,trail,age:0}
+  }
+  function fly(b,dt){
+    const fx=b.part.userData.signal
+    if(!fx)return
+    const age=fx.age+=dt
+    if(fx.kind==='spitter'){
+      fx.trail.position.y=.21*Math.sin(17*age)
+      fx.fins.rotation.z=.39*Math.sin(13*age)
+    }else if(fx.kind==='tank'){
+      fx.trail.scale.z=1.15+.21*Math.sin(33*age)
+      fx.fins.rotation.z=3*age
+    }else fx.fins.rotation.z=age*(fx.kind==='reaper'?11:fx.kind==='robot'?4:-7)
+  }
+  return {init,pose,cancel,launch,fly}
+})()
+
+;
+
+// midnight-attacks
+// Attacks use a committed world point. Nothing in flight tracks the player.
+// All sounds use the existing SFX bus and all hits use normal armor and scoring.
+const MidnightAttacks=(()=>{
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const aim=new V(),right=new V(),origin=new V(),tip=new V(),target=new V(),dir=new V(),step=new V()
+  const normal=new V(0,1,0),rayTest=new T.Ray(),hitPoint=new V(),toTarget=new V(),face=new V()
+  const tones={
+    alien:[410,1250,890,176],spitter:[128,470,437,55],demon:[242,68,176,45],
+    robot:[1100,430,1750,324],tank:[58,220,185,31],reaper:[1510,395,2220,155]
+  }
+  let struckAt=-Infinity
+  const danger=new V()
+  function stereo(p){
+    const x=p.x-camera.position.x,z=p.z-camera.position.z
+    return (x*Math.cos(camera.rotation.y)-z*Math.sin(camera.rotation.y))/Math.max(1,Math.hypot(x,z))
+  }
+  function cue(f){
+    const [a,b]=tones[f.kind],span=f.brain.span
+    const pan=stereo(f.root.position),v=.107/(1+f.brain.range*.06)
+    sound(a,b,span,v,f.kind==='spitter',0,pan)
+    if(f.kind==='robot'){
+      sound(1480,1420,.07,v,false,.12,pan)
+      sound(1870,1830,.065,v,false,.25,pan)
+    }else if(f.kind==='tank'||f.kind==='demon')sound(710,92,.46,v*1.8,true,.05,pan)
+    else sound(a*.53,b*1.3,span*.62,v*.7,false,.1,pan)
+  }
+  function snarl(f){
+    const pan=stereo(f.root.position)
+    sound(194,48,.47,.18,false,0,pan)
+    sound(1120,251,.32,.16,true,0,pan)
+  }
+  function miss(f){
+    origin.copy(f.root.position);origin.y+=.16
+    burst(origin,amber,5)
+    sound(490,93,.19,.14,true,0,stereo(origin))
+  }
+  function wound(amount,from){
+    if(hp<=0)return
+    midnight.wound(amount)
+    danger.copy(from);struckAt=time
+    if(!hurt&&hp>0)billSays('damage')
+    hurt=.32
+    sound(130,36,.22,.2,false,0,stereo(from))
+  }
+  function clear(a,b){
+    const length=toTarget.subVectors(b,a).length()
+    return length<.001||wallDistance(a,toTarget.multiplyScalar(1/length),length)>=length-.001
+  }
+  function strike(f,radius){
+    const p=f.root.position
+    const x=feet.x-p.x,z=feet.z-p.z,d=Math.hypot(x,z)
+    const rush=f.brain.pattern==='rush'
+    if(!rush){f.recoil=1;snarl(f)}
+    if(d>radius||Math.abs(feet.y-f.base)>1.07)return false
+    const yaw=f.root.rotation.y
+    if(x*Math.sin(yaw)+z*Math.cos(yaw)<d*(rush?.06:.52))return false
+    origin.copy(p);origin.y+=1.05
+    target.copy(feet);target.y+=1
+    if(!clear(origin,target))return false
+    wound(f.midnight.damage+(rush?3:0),p)
+    f.recoil=1
+    return true
+  }
+  function muzzle(f,hand){
+    if(f.kind==='spitter')f.rig.jaw.localToWorld(tip.set(0,-.04,.34))
+    else f.rig.sides[hand].muzzle.getWorldPosition(tip)
+    origin.copy(f.root.position);origin.y+=1.13
+    if(f.brain.range<1.6||!clear(origin,tip))tip.copy(origin)
+  }
+  function launch(f,hand,angle,bend,group){
+    const {kind,midnight:s,brain:b}=f
+    muzzle(f,hand)
+    const d=aim.subVectors(b.mark,tip).length()
+    if(d<.01)return
+    aim.multiplyScalar(1/d)
+    if(angle)aim.applyAxisAngle(normal,angle)
+    const width=kind==='tank'?.395:kind==='spitter'?.243:.176
+    const part=box(scene,tip.x,tip.y,tip.z,width,width,.428,s.glow)
+    part.lookAt(target.copy(tip).add(aim))
+    MidnightSignals.launch(f,part,b.pattern)
+    const travel=d/s.shot
+    // A shallow ballistic arc lifts a tank shell above Bill's viewmodel.
+    // The reaper pair sweeps out on either side of its locked center line.
+    const bender=kind==='tank'?new V(0,Math.min(1.35,d*.16),0):
+      bend?new V(aim.z,0,-aim.x).normalize().multiplyScalar(bend*Math.min(1.8,.215*d)):null
+    bolts.push({part,owner:f,kind,pattern:b.pattern,damage:s.damage,age:0,travel,
+      life:kind==='tank'?travel:4,v:aim.clone().multiplyScalar(s.shot),bender,group})
+  }
+  function release(f,round){
+    const b=f.brain,s=f.midnight
+    const group={hit:false}
+    f.recoil=1
+    switch(b.pattern){
+      case 'double':
+        // Bracket a moving player with a second shot a step ahead.
+        if(round)b.mark.addScaledVector(b.motion,.14)
+        launch(f,0,0,0,group)
+        break
+      case 'fan':
+        for(let i=-2;i<=2;i++)launch(f,0,i*.214,0,group)
+        break
+      case 'cross':
+        launch(f,0,0,-1,group);launch(f,1,0,1,group)
+        break
+      case 'burst':
+        launch(f,f.hand,(round-1)*.088*b.side,0,group)
+        break
+      case 'shell':launch(f,f.hand,0,0,group);break
+    }
+    const [,,a,z]=tones[f.kind],pan=stereo(f.root.position),v=.16/(1+b.range*.071)
+    const heavy=f.kind==='tank'
+    sound(a,z,heavy?.49:.21,v*(heavy?2:1),false,0,pan)
+    sound(heavy?2600:a*2,heavy?110:253,heavy?.41:.13,v*1.22,true,.01,pan)
+    if(!reduced.matches)burst(tip,s.glow,heavy?6:2)
+  }
+  // Contact is tested against the entire swept step, even for a frame that
+  // crosses a thin gate. A wall between the projectile and Bill also protects
+  // him when his damage radius reaches through the other side of the wall.
+  function body(p){
+    target.copy(feet)
+    target.y=T.MathUtils.clamp(p.y,feet.y+.51,feet.y+1.55)
+    return p.distanceTo(target)
+  }
+  function stepBolt(b,dt){
+    const p=b.part.position
+    const span=Math.min(dt,b.life)
+    step.copy(b.v).multiplyScalar(span)
+    if(b.bender&&b.age<b.travel){
+      const u=b.age/b.travel,v=Math.min(1,(b.age+span)/b.travel)
+      const bend=b.pattern==='shell'?4*(v*(1-v)-u*(1-u)):Math.sin(v*Math.PI)-Math.sin(u*Math.PI)
+      step.addScaledVector(b.bender,bend)
+      b.part.lookAt(target.copy(p).add(step))
+    }
+    MidnightSignals.fly(b,dt)
+    b.age+=span;b.life-=span
+    const length=step.length()
+    dir.copy(step).normalize()
+    let limit=wallDistance(p,dir,length)
+    let blocked=limit<length,foe=null
+    if(b.returned){
+      rayTest.set(p,dir)
+      for(const f of enemies){
+        if(f.health<=0||f.waiting||!rayTest.intersectBox(f.bounds,hitPoint))continue
+        const d=hitPoint.distanceTo(p)
+        if(d<limit){limit=d;foe=f}
+      }
+    }
+    p.addScaledVector(dir,Math.max(0,limit-(blocked?.015:0)))
+    const shell=b.pattern==='shell'
+    const d=body(p)
+    const contact=!b.returned&&d<(shell?.62:.48)&&clear(p,target)
+    if(!contact&&!foe&&!blocked&&b.life>0)return true
+    if(b.returned){
+      if(shell)LastCallFX.detonate(p,'boom',3.9)
+      else if(foe)damage(foe,64,p.clone(),true)
+    }else{
+      if(shell){
+        LastCallGore.explode(p)
+        sound(162,29,.51,.29,false,0,stereo(p))
+        sound(2110,95,.47,.31,true,0,stereo(p))
+      }
+      // One hit per simultaneous fan or blade pair. A close-range blast
+      // cannot charge Bill five times for standing on the same spot.
+      if(!b.group.hit&&(contact||(shell&&d<2.9&&clear(p,target)))){
+        b.group.hit=true
+        wound(contact?b.damage:Math.ceil(b.damage*(1-d/2.9)),b.owner.root.position)
+      }
+    }
+    burst(p,b.returned?cyan:b.owner.midnight.glow,shell?9:3)
+    return false
+  }
+  function incoming(forward){
+    let nearest=3.8,pick=null
+    for(const b of bolts){
+      if(!b.pattern||b.returned)continue
+      const p=b.part.position,d=right.subVectors(p,camera.position).length()
+      if(d>=nearest||right.dot(forward)<d*.64||right.dot(b.v)>=0||!clear(camera.position,p))continue
+      nearest=d;pick=b
+    }
+    return pick
+  }
+  function parry(forward){
+    const b=incoming(forward)
+    if(!b)return false
+    const p=b.part.position
+    target.copy(b.owner.root.position);target.y+=1.13
+    if(b.owner.health<=0)target.copy(p).addScaledVector(forward,24)
+    b.v.subVectors(target,p).normalize().multiplyScalar(23)
+    b.bender=null;b.returned=true;b.life=1.45
+    b.part.lookAt(target);b.part.material=cyan
+    burst(p,cyan,7)
+    kickSound(true);sound(570,1820,.17,.18)
+    announce('RETURN TO SENDER!')
+    return true
+  }
+  function arrow(x,y,p,r,color){
+    const dx=p.x-camera.position.x,dz=p.z-camera.position.z
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.rotate(camera.rotation.y+Math.atan2(dx,-dz))
+    ctx.fillStyle=color
+    ctx.beginPath()
+    ctx.moveTo(0,-r-6);ctx.lineTo(7,-r+2);ctx.lineTo(0,-r)
+    ctx.lineTo(-7,-r+2);ctx.closePath()
+    ctx.strokeStyle='#231326';ctx.lineWidth=2
+    ctx.stroke();ctx.fill();ctx.restore()
+  }
+  function hud(x,y,text){
+    camera.getWorldDirection(face)
+    for(const f of enemies){
+      const b=f.brain
+      if(!b||b.phase!=='windup'||f.health<=0||f.waiting)continue
+      const p=f.root.position
+      if(right.subVectors(p,camera.position).normalize().dot(face)<.56)
+        arrow(x,y,p,53,b.pattern==='rush'||b.pattern==='shell'?'#ff6039':'#ffce56')
+    }
+    if(time>=struckAt&&time-struckAt<.42)arrow(x,y,danger,40,'#ff593b')
+    const ready=!!bolts.length&&!!incoming(face)
+    phone?.counter(ready)
+    if(ready)text(phone?'KICK BACK':'F  KICK BACK',x,y+29,10,'#7effee')
+  }
+  return {cue,release,strike,miss,snarl,stepBolt,parry,hud,reset(){struckAt=-Infinity}}
+})()
+
+;
+
+// midnight-ai
+// A priority selector revisits interrupts before continuing a committed action.
+// Each enemy owns its blackboard. Nodes and scratch vectors are shared, so
+// selecting a branch never allocates on the 120 Hz simulation clock.
+const MidnightAI=(()=>{
+  const tmp=new V(),eye=new V(),delta=new V()
+  const select=(...nodes)=>f=>{for(const node of nodes)if(node(f))return true;return false}
+  const sequence=(...nodes)=>f=>{for(const node of nodes)if(!node(f))return false;return true}
+  const attacks={
+    alien:{pattern:'double',count:2,interval:.25,lead:.095},
+    spitter:{pattern:'fan',count:1,lead:.08},
+    reaper:{pattern:'cross',count:1,lead:.14},
+    robot:{pattern:'burst',count:3,interval:.145,lead:.17},
+    tank:{pattern:'shell',count:1,lead:.2}
+  }
+  function create(f){
+    const home=f.root.position.clone(),slot=enemies.length
+    f.brain={
+      slot,home,age:0,phase:'idle',mode:'',pattern:'',side:slot%2?-1:1,
+      lastSeen:home.clone(),mark:new V(),motion:new V(),visible:false,
+      memory:0,sense:0,dt:0,started:0,span:0,evadeUntil:0,staggerUntil:0,
+      range:Infinity,locked:false,began:-Infinity,serial:0
+    }
+    f.fire*=.56
+    MidnightSignals.init(f)
+  }
+  function phase(b,name,span=0){
+    b.phase=name;b.started=b.age;b.span=span;b.mode=''
+  }
+  function progress(b){
+    return b.span?Math.min(1,(b.age-b.started)/b.span):0
+  }
+  function attacking(b){
+    return b.phase==='windup'||b.phase==='volley'||b.phase==='rush'
+  }
+  function cancel(f){
+    const b=f.brain
+    b.pattern='';b.locked=false;f.volley=0
+    MidnightSignals.cancel(f)
+  }
+  function jam(f,seconds){
+    cancel(f)
+    phase(f.brain,'move')
+    f.fire=Math.max(f.fire,seconds)
+  }
+  function sight(f){
+    eye.copy(f.root.position);eye.y+=1.13
+    const d=delta.subVectors(camera.position,eye).length()
+    return d<24&&(d<.001||wallDistance(eye,delta.multiplyScalar(1/d),d)>=d-.001)
+  }
+  // Only share a sighting with nearby guards who can actually see the scout.
+  // They investigate the reported spot, never a live pointer to the player.
+  function alert(f){
+    const p=f.root.position
+    for(const ally of enemies){
+      const b=ally.brain
+      if(!b||ally===f||ally.health<=0||ally.waiting||b.memory>0)continue
+      const q=ally.root.position
+      if(Math.abs(q.y-p.y)>1.5||q.distanceToSquared(p)>81)continue
+      eye.copy(p);eye.y+=1
+      const d=delta.subVectors(q,p).length()
+      if(d>.001&&wallDistance(eye,delta.multiplyScalar(1/d),d)<d-.001)continue
+      b.lastSeen.copy(camera.position);b.memory=2.45;b.sense=0
+    }
+  }
+  function gunshot(){
+    // A nearby shot can turn a guard facing the other way. Never give
+    // enemies behind solid cover a live position from this sound.
+    for(const f of enemies){
+      const b=f.brain
+      if(!b||f.health<=0||f.waiting||b.memory>0||f.root.position.distanceToSquared(camera.position)>196)continue
+      if(!sight(f))continue
+      b.memory=1.6;b.sense=0;b.lastSeen.copy(camera.position)
+      alert(f)
+    }
+  }
+  function sense(f){
+    const b=f.brain
+    b.range=Math.hypot(f.root.position.x-feet.x,f.root.position.z-feet.z)
+    b.memory=Math.max(0,b.memory-b.dt)
+    b.sense-=b.dt
+    if(b.sense>0)return
+    // Poll inactive guards less often. Releases always recheck the exact ray.
+    b.sense=(b.memory>0?.052:.126)+.007*(b.slot%7)
+    const p=f.root.position,heading=f.root.rotation.y
+    const ahead=(camera.position.x-p.x)*Math.sin(heading)+(camera.position.z-p.z)*Math.cos(heading)
+    const see=(b.memory>0||b.range<6.8||ahead>-.21*b.range)&&sight(f)
+    if(see){
+      if(!b.memory)alert(f)
+      b.lastSeen.copy(camera.position)
+      if(!b.locked)b.motion.set(velocity.x,0,velocity.z).clampLength(0,7.2)
+      b.memory=3.2+(b.slot%3)*.33
+    }
+    b.visible=see
+  }
+  function turn(f,target){
+    const p=f.root.position,yaw=f.root.rotation.y
+    const a=Math.atan2(target.x-p.x,target.z-p.z)-yaw
+    const angle=Math.atan2(Math.sin(a),Math.cos(a))
+    const speed=f.kind==='tank'?2.8:f.midnight.machine?4.8:7.4
+    f.root.rotation.y+=T.MathUtils.clamp(angle,-speed*f.brain.dt,speed*f.brain.dt)
+    return Math.abs(angle)
+  }
+  function walk(f,mode,target){
+    const b=f.brain
+    b.mode=mode
+    if(b.phase!=='rush')b.phase=mode==='patrol'?'idle':'move'
+    MidnightTactics.move(f,b.dt,mode,target)
+    return true
+  }
+  function stagger(f){
+    const b=f.brain
+    if(b.phase!=='hurt'){
+      cancel(f)
+      phase(b,'hurt')
+      b.side*=-1
+      b.evadeUntil=b.age+(f.kind==='demon'?.22:.62)
+      b.sense=0
+      f.fire=Math.max(f.fire,.28)
+      // Being hit alerts a sentry, but doesn't reveal a hidden shooter's position.
+      if(!b.memory&&sight(f)){b.memory=3;b.lastSeen.copy(camera.position)}
+    }
+    return true
+  }
+  // Reserve at most two live attacks. Offset the windups and allow only one
+  // charging demon, so audio cues and dodge windows do not stack together.
+  function opening(f){
+    const b=f.brain
+    if(f.fire>0||b.age<b.evadeUntil||b.age<b.staggerUntil)return false
+    if(f.kind==='demon'&&(b.range>6.6||Math.abs(feet.y-f.base)>1.14))return false
+    b.staggerUntil=b.age+.093
+    let busy=0
+    for(const other of enemies){
+      if(other===f||!other.brain||other.health<=0||other.waiting)continue
+      const a=other.brain
+      if(!attacking(a))continue
+      if(++busy===2||a.age-a.began<.23||(f.kind==='demon'&&other.kind==='demon'))return false
+    }
+    return sight(f)
+  }
+  function begin(f){
+    const b=f.brain
+    b.pattern=f.kind==='demon'?(b.range>1.9?'rush':'claw'):attacks[f.kind].pattern
+    b.locked=false;b.serial++;b.began=b.age
+    f.hand=f.kind==='robot'||f.kind==='tank'?b.serial%2:0
+    f.volley=0
+    phase(b,'windup',b.pattern==='rush'?.56:f.midnight.wind)
+    MidnightAttacks.cue(f)
+    return true
+  }
+  function recover(f,whiff=false){
+    const b=f.brain
+    const spent=b.pattern==='rush'||b.pattern==='shell'
+    phase(b,'recover',whiff?.76:spent?.62:.32)
+    b.side*=-1
+    f.fire=Math.max(f.fire,whiff?.95:f.midnight.delay*.73+.07*((b.slot+b.serial)%4))
+    f.volley=0
+    return true
+  }
+  function lock(f){
+    const b=f.brain,p=f.root.position
+    b.locked=true
+    b.mark.copy(b.lastSeen)
+    if(b.pattern==='rush'){
+      b.mark.y=f.base
+      b.mark.addScaledVector(tmp.subVectors(b.mark,p).normalize(),1.5)
+    }else{
+      b.mark.y-=b.pattern==='shell'?1.12:.26
+      const lead=attacks[f.kind]?.lead||0
+      b.mark.addScaledVector(b.motion,Math.min(lead,b.range*.018))
+    }
+  }
+  function windup(f){
+    const b=f.brain
+    if(!b.visible)return recover(f,true)
+    if(!b.locked&&progress(b)>=(b.pattern==='rush'?.46:.61))lock(f)
+    turn(f,b.locked?b.mark:b.lastSeen)
+    if(progress(b)<1)return true
+    if(!sight(f))return recover(f,true)
+    if(b.pattern==='rush'){
+      phase(b,'rush',Math.min(.88,b.mark.distanceTo(f.root.position)/9.6+.04))
+      MidnightAttacks.snarl(f)
+      return true
+    }
+    if(b.pattern==='claw'){
+      const contact=MidnightAttacks.strike(f,2.15)
+      return recover(f,!contact)
+    }
+    phase(b,'volley',.09)
+    return volley(f)
+  }
+  function rush(f){
+    const b=f.brain
+    b.mode='rush'
+    const travel=MidnightTactics.move(f,b.dt,'rush',b.mark)
+    if(MidnightAttacks.strike(f,1.36))return recover(f)
+    if(travel<.001||progress(b)>=1){
+      MidnightAttacks.miss(f)
+      return recover(f,true)
+    }
+    return true
+  }
+  function volley(f){
+    const b=f.brain,a=attacks[f.kind]
+    if(f.volley&&progress(b)<1)return true
+    if(f.volley>=a.count)return recover(f)
+    if(!b.visible||!sight(f))return recover(f,true)
+    if(f.kind==='robot')f.hand=(b.serial+f.volley)%2
+    // Start a fresh pulse for each shot. The pose is evaluated just before
+    // reading the animated muzzle in update(), after this node has run.
+    phase(b,'volley',f.volley+1===a.count?.105:a.interval)
+    b.release=true
+    return true
+  }
+  function rest(f){
+    const b=f.brain
+    if(progress(b)<1)return true
+    cancel(f)
+    phase(b,'move')
+    return false
+  }
+  const fight=sequence(f=>f.brain.visible,select(
+    sequence(f=>turn(f,f.brain.lastSeen)<.28,opening,begin),
+    f=>walk(f,f.brain.age<f.brain.evadeUntil?'evade':'hunt',f.brain.lastSeen)
+  ))
+  const investigate=sequence(f=>f.brain.memory>0,f=>{
+    turn(f,f.brain.lastSeen)
+    return walk(f,'search',f.brain.lastSeen)
+  })
+  function guard(f){
+    const b=f.brain
+    if(b.range>16){b.phase='idle';b.mode='';return true}
+    const scan=Math.sin(b.age*1.28+b.slot*2.7)
+    const yaw=b.postYaw+scan*.61,p=f.root.position
+    turn(f,tmp.set(p.x+Math.sin(yaw),p.y,p.z+Math.cos(yaw)))
+    return walk(f,'patrol',b.home)
+  }
+  const tree=select(
+    sequence(f=>f.stun>0,stagger),
+    sequence(f=>f.brain.phase==='rush',rush),
+    sequence(f=>f.brain.phase==='windup',windup),
+    sequence(f=>f.brain.phase==='volley',volley),
+    sequence(f=>f.brain.phase==='recover',rest),
+    fight,investigate,guard
+  )
+  function update(f,dt,animate){
+    const b=f.brain,p=f.root.position,x=p.x,z=p.z
+    if(!b.age)b.postYaw=f.root.rotation.y
+    b.dt=dt;b.age+=dt;b.release=false
+    f.stun=Math.max(0,f.stun-dt)
+    f.fire=Math.max(0,f.fire-dt)
+    sense(f)
+    tree(f)
+    const t=progress(b)
+    const target=b.locked?b.mark:b.lastSeen
+    const pitch=(b.visible||attacking(b))?-Math.atan2(target.y-p.y-1.13,Math.max(.1,Math.hypot(target.x-p.x,target.z-p.z))):0
+    animate(f,dt,Math.hypot(p.x-x,p.z-z),pitch,b.phase==='windup'?T.MathUtils.smoothstep(t,0,1):0)
+    MidnightSignals.pose(f,dt,b.phase,t,b.pattern)
+    if(b.release)MidnightAttacks.release(f,f.volley++)
+  }
+  return {create,update,jam,cancel,gunshot}
+})()
+
+;
+
 // midnight-foes
 // Midnight Matinee cast. All joints face +Z and pivot around the soles at y=0.
 // The campaign owns encounter lifetimes. Kills still run through damage().
@@ -7383,9 +8259,9 @@ const MidnightFoes=(()=>{
   const ink=0x15162b,bone=0xffe7b5,steel=0x51617c
   const acid=bright(0x9dfa24),flame=bright(0xff7428),pink=bright(0xff4288)
   const types={
-    alien:  {name:'The Usher',  hp:54, speed:1.95,hold:5,delay:1.9, wind:.39,shot:10,damage:6,glow:acid,  blood:0xa5f348,skin:0x98db4a,coat:0x703ec8},
+    alien:  {name:'The Usher',  hp:54, speed:1.95,hold:5,delay:1.9, wind:.44,shot:10,damage:6,glow:acid,  blood:0xa5f348,skin:0x98db4a,coat:0x703ec8},
     spitter:{name:'Phlegm Star',hp:82, speed:1.17,hold:7,delay:2.55,wind:.66,shot:7, damage:5,glow:cyan,  blood:0x33eedd,skin:0x36bdac,coat:0xc34546},
-    demon:  {name:'Hot Date',   hp:78, speed:2.92,hold:1,delay:1.32,wind:.38,shot:0, damage:11,glow:flame,blood:0xee2233,skin:0xed3932,coat:0x992338},
+    demon:  {name:'Hot Date',   hp:78, speed:2.92,hold:1,delay:1.32,wind:.43,shot:0, damage:11,glow:flame,blood:0xee2233,skin:0xed3932,coat:0x992338},
     reaper: {name:'Soul Agent', hp:99, speed:2.24,hold:4,delay:2.29,wind:.54,shot:11,damage:7,glow:pink,  blood:0xdc3583,skin:bone,coat:0x6f2855},
     robot:  {name:'Grip 9000',  hp:92, speed:1.37,hold:6,delay:2.31,wind:.44,shot:14,damage:5,glow:red,   blood:0xffb657,skin:0xffb326,coat:0xdb622a,machine:true},
     tank:   {name:'Union Rep', hp:198, speed:.82, hold:3,delay:2.76,wind:.76,shot:8, damage:14,glow:amber,blood:0xffb657,skin:0x8ba5bd,coat:0x3d5b86,machine:true}
@@ -7554,6 +8430,7 @@ const MidnightFoes=(()=>{
       health:spec.hp,bounds:new T.Box3(),phase:random()*6.28,
       stun:0,recoil:0,stride:0,pace:0,fire:.92+random()*.92,
       volley:0,hand:0,deathTime:0,deathHeight:0}
+    MidnightAI.create(f)
     enemies.push(f)
     bounds(f)
     return f
@@ -7563,7 +8440,7 @@ const MidnightFoes=(()=>{
     const {hips,chest,head,jaw,sides,core}=f.rig
     const {machine}=f.midnight
     f.recoil=Math.max(0,f.recoil-dt*4.8)
-    const hit=f.stun/.14,breath=Math.sin(3.5*time+f.phase)
+    const hit=Math.min(1,f.stun/.14),breath=Math.sin(3.5*time+f.phase)
     f.pace+=(Math.min(1,travel/Math.max(.001,dt)) - f.pace)*Math.min(1,dt*14)
     f.stride+=travel*(machine?5.4:4.65)
     const step=f.pace*Math.sin(f.stride)
@@ -7608,89 +8485,18 @@ const MidnightFoes=(()=>{
     f.shadow.removeFromParent()
   }
 
-  const origin=new V(),aim=new V(),tip=new V(),offset=new V(),up=new V(0,1,0)
-  function fire(f,distance){
-    const s=f.midnight
-    f.fire=s.delay+random()*.34
-    f.recoil=1
-    if(f.kind==='demon'){
-      if(distance<=2.05)midnight.wound(s.damage)
-      sound(172,38,.248,.21,true)
-      return
-    }
-    // The paired bursts refocus between rounds, giving Bill time to dodge.
-    if(f.kind==='robot'||f.kind==='reaper'){
-      f.hand=f.volley
-      f.volley=1-f.volley
-      if(f.volley)f.fire=f.kind==='robot'?.175:.29
-    }
-    f.rig.sides[f.hand].muzzle.getWorldPosition(tip)
-    const reach=offset.subVectors(tip,origin).length()
-    if(distance<1.6||wallDistance(origin,offset.normalize(),reach)<reach)tip.copy(origin)
-    aim.subVectors(camera.position,tip).normalize()
-    const fan=f.kind==='spitter'?1:0
-    const width=f.kind==='tank'?.395:fan?.268:.176
-    for(let i=-fan;i<=fan;i++){
-      const v=aim.clone().applyAxisAngle(up,i*.195)
-      const part=box(scene,tip.x,tip.y,tip.z,width,width,.428,s.glow)
-      part.lookAt(offset.copy(tip).add(v))
-      bolts.push({part,v:v.multiplyScalar(s.shot),life:4,damage:s.damage})
-    }
-    const pan=-aim.x*Math.cos(camera.rotation.y)+aim.z*Math.sin(camera.rotation.y)
-    sound(s.shot*57,f.kind==='tank'?29:109,.29,.19/(1+distance*.07),false,0,pan)
-  }
-  function clear(f,x,z,r){
-    const y=f.base
-    if(f.patrol&&Math.hypot(x-f.patrol.x,z-f.patrol.z)>f.patrol.r)return false
-    for(const {min,max} of solids){
-      if(max.y>y+.04&&min.y<y+1.95&&x+r>min.x&&x-r<max.x&&z+r>min.z&&z-r<max.z)return false
-    }
-    for(const other of enemies){
-      if(other===f||other.health<=0)continue
-      const p=other.root.position
-      if((x-p.x)**2+(z-p.z)**2<(r+.41)**2)return false
-    }
-    return true
-  }
+  const extra=new V(.145,0,.041)
   function update(f,dt){
-    if(f.health<=0)return fall(f,dt)
-    if(f.waiting)return
-    const s=f.midnight,p=f.root.position
-    const x=p.x,z=p.z
-    f.stun=Math.max(0,f.stun-dt)
-    origin.copy(p)
-    origin.y+=1.13
-    const d=aim.subVectors(camera.position,origin).length()
-    aim.normalize()
-    const visible=d<24&&wallDistance(origin,aim,d)>=d
-    if(visible){
-      f.root.rotation.y=Math.atan2(aim.x,aim.z)
-      const claw=f.kind==='demon'
-      if(!f.stun){
-        if(!claw||d<=1.87||f.fire<s.wind)f.fire-=dt
-        else f.fire=Math.max(s.wind,f.fire-dt)
-        if(d>1.12&&f.fire>(claw?.14:s.wind*.58)){
-          const advance=d>s.hold?s.speed:d<s.hold-1.4?-s.speed*.46:0
-          const sidestep=s.machine||claw?0:Math.sin(time*1.79+f.phase)*(f.kind==='reaper'?2.67:1.14)
-          const nx=x+dt*(aim.x*advance+aim.z*sidestep)
-          const nz=z+dt*(aim.z*advance-aim.x*sidestep)
-          const r=f.kind==='tank'?.65:.49
-          if(clear(f,nx,z,r))p.x=nx
-          if(clear(f,p.x,nz,r))p.z=nz
-          f.shadow.position.set(p.x,f.base+.012,p.z)
-        }
-      }
-    }else{
-      f.volley=0
-      f.fire=Math.max(s.wind+.136,f.fire)
+    if(f.health<=0){
+      if(!f.deathTime)MidnightAI.cancel(f)
+      return fall(f,dt)
     }
-    const charge=visible?1-T.MathUtils.smoothstep(f.fire,0,s.wind):0
-    animate(f,dt,Math.hypot(p.x-x,p.z-z),visible?-Math.asin(aim.y):0,charge)
-    if(visible&&!f.stun&&f.fire<=0)fire(f,d)
+    if(f.waiting)return
+    MidnightAI.update(f,dt,animate)
     bounds(f)
-    if(f.kind==='tank')f.bounds.expandByVector(offset.set(.145,0,.041))
+    if(f.kind==='tank')f.bounds.expandByVector(extra)
   }
-  return {spawn,update,types}
+  return {spawn,update,types,jam:MidnightAI.jam}
 })()
 
 ;
@@ -9966,7 +10772,7 @@ function ballsywood(root,stash){
     text((phone?'MAP':'TAB')+' TO CLOSE    •    ACTION CONTINUES',w/2,345,9,'#fff0d4')
   }
   const roster=[
-    [0,141,92],[0,198,121],[1,212,172],[4,201,245],[0,174,291],[1,232,319],
+    [0,141,92],['reaper',198,121],[1,212,172],[4,201,245],[0,174,291],[1,232,319],
     [0,151,158,2.55],[4,270,182],[0,290,233],[0,261,274],[2,279,297],
     [1,306,201],[0,332,228],[4,353,235],[0,270,105,loft],
     [4,304,94,loft],[1,344,74,loft],[2,330,61,loft],[0,313,157,loft],
@@ -10038,8 +10844,7 @@ function ballsywood(root,stash){
       if(!guards.length)return false
       jamEnd=age+7
       for(const f of guards){
-        f.fire=Math.max(f.fire,7)
-        f.volley=0
+        MidnightFoes.jam(f,7)
         if(!reduced.matches)burst(f.root.position.clone().add(new V(0,1.5,0)),cyan,10)
       }
       sound(1660,125,.38,.18)
@@ -10172,6 +10977,7 @@ if(midnightMode)midnight=(()=>{
   }
   function clear(){
     MidnightGuns.reset()
+    MidnightAttacks.reset()
     LastCallFX.reset()
     silenceBill()
     phoneVideo?.release()
@@ -10362,7 +11168,7 @@ if(midnightMode)midnight=(()=>{
     text((phone?'MAP':'TAB')+'  /  CLOSE MAP     •     ACTION CONTINUES',w/2,322,10,white)
   }
   function hud(w,h,rect,text){
-    if(showMap)phone?.offer?.(false)
+    if(showMap){phone?.offer?.(false);phone?.counter(false)}
     if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power)
     if(showMap)return floorPlan(w,h,rect,text)
     const mid=w/2
@@ -10397,6 +11203,7 @@ if(midnightMode)midnight=(()=>{
       text(notice,mid,74,12,gold,'center',w-28)
     }
     else if(time-started<6&&!phone)text('TAB   /   FLOOR PLAN',mid,74,10,teal)
+    MidnightAttacks.hud(mid,180,text)
     MidnightGuns.reticle(mid,180,rect)
     const color=hit?'#ff3a26':white
     for(const s of [-1,1]){
@@ -10991,10 +11798,12 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
     document.body.append(overlay)
     const stick=overlay.querySelector('#stick'),knob=stick.firstElementChild
     const use=overlay.querySelector('[data-pad=use]')
+    const kickButton=overlay.querySelector('[data-pad=kick]')
+    function counter(ready){kickButton.classList.toggle('counter',ready)}
     const fireCap=overlay.querySelector('[data-pad=fire] span')
     const held=new Map(),contacts=new Set()
     let look=null,fire=null,canUse=false
-    const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,
+    const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,counter,
       get isAiming(){return !!look||!!fire}}
     function offer(ready){
       if(canUse===ready)return
@@ -11042,6 +11851,7 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
       releaseFire()
       center()
       offer(false)
+      counter(false)
       state.lastLook=-Infinity
       PhoneAim.reset()
     }
