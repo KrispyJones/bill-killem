@@ -47,6 +47,9 @@ html:has(.handheld){overscroll-behavior:none}
 @media(orientation:portrait){
   .handheld{--unit:clamp(44px,12vw,58px);--lift:calc(var(--b) + 8px);--pad:clamp(100px,28vw,142px);--deck:calc(3.4 * var(--unit) + var(--b) + 56px)}
   .handheld canvas{height:calc(100% - var(--deck));max-height:120vw}
+  .handheld.solo canvas{top:50%;bottom:auto;transform:translateY(-50%)}
+  .handheld.solo #controls{background:none}
+  .handheld.solo #controls .tools{top:var(--t)}
   #controls{background:linear-gradient(180deg,transparent 0 var(--edge),#51405b var(--edge),#241b32 calc(var(--edge) + 2px),#120f1c 97%);--edge:min(100% - var(--deck),120vw)}
   #controls:before{content:'‹   DRAG TO AIM   ›';position:absolute;right:8%;top:calc(var(--edge) + 60px);font:bold 11px monospace;color:#beabc9;letter-spacing:1px}
   #controls [data-pad=fire]:not(.down){background:#b92936}
