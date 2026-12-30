@@ -2956,7 +2956,10 @@ function applyMix(){
   window.StudioSpeech?.mix()
   const talking=(window.StudioSpeech?.talking() || speaking!==null || roseVoice || (lapVoice && !lapVoice.ended)) && voiceLevel.valueAsNumber>0
   if(lapVoice) lapVoice.volume=voiceLevel.valueAsNumber/100
-  if(speaking!==null) voices[speaking].volume=voiceLevel.valueAsNumber/100
+  if(speaking!==null){
+    const level=midnightMode&&midnight?.lot.radio?.live?.guest?.instrumental?musicLevel:voiceLevel
+    voices[speaking].volume=level.valueAsNumber/100
+  }
   const volume=musicLevel.valueAsNumber/100*(talking && !lapVoice ? .42 : lapDuck)
   gameplayAudio?.mix(volume)
   theme.volume=volume*(1-clubMix)
@@ -8029,7 +8032,7 @@ const BallsywoodAudio=(()=>{
     if(!music)return
     // Hold position during a menu pause via the shared AudioContext. Let
     // the song run quietly under a stage insert and mute it for the director.
-    const target=volume*.75*(mode==='game'?1:mode==='death'?0:.23)
+    const target=volume*.75*(mode==='game'?1:(mode==='death'||mode==='karaoke')?0:.23)
     if(target===music.target)return
     const down=target<music.target
     music.target=target
@@ -9486,14 +9489,6 @@ const ballsywoodRadio=(()=>{
       startLine()
       return duration
     }
-    // A timed subtitle has no audio slot. Clear the previous reply chain
-    // just as we do for a deliberate voiced interaction.
-    function caption(actor,text,duration){
-      silenceBill()
-      waiting=invoice=null
-      live={actor,text,duration,start:voiceClock}
-      duckUntil=voiceClock+duration
-    }
     function exchange(setup,reply,tag){
       const actor=setup.startsWith('synth-sphere-')?'Sphere':'Penny'
       if(!speak(actor,setup,SynthDialogue[setup].text))return false
@@ -9606,7 +9601,7 @@ const ballsywoodRadio=(()=>{
         await voices[slots.get(key)].load().catch(()=>{})
       }
     }
-    return {speak,caption,agent,prop,damage,exchange,tick,draw,preload,
+    return {speak,agent,prop,damage,exchange,tick,draw,preload,
       recording(key){return voices[slots.get(key)??lineIndex[key]]},
       narrate(key){speak('Announcer',key,narrator[key][0],true)},
       clear(){
@@ -15630,6 +15625,8 @@ function synthFinale(root,radio,sphere,reduced){
 // synth-film
 // All three actors use Ballsywood's radio, pause controller and voice mixer.
 const SynthDialogue={
+  // The karaoke band shares the cinematic pause/skip channel, with music gain.
+  'synth-band-jackpot':{duration:18,instrumental:true,text:'Mrs. Jackpot'},
   // BEGIN SYNTH TAKES
   'synth-penny-suite':{"duration":3.86,"text":"I got you the presidential suite. At the Has-Been.","mouth":"13233233221332221111112201000000002322131011100"},
   'synth-penny-strip':{"duration":3.02,"text":"The casino’s using facial recognition.","mouth":"0322233332322220232222323121221111100"},
@@ -15742,6 +15739,10 @@ const SynthDialogue={
   'synth-bill-winnings':{"duration":2.73,"text":"Wait a minute. What’d I win?","mouth":"013221221000000000000023323331100"},
   'synth-bill-street':{"duration":2.45,"text":"Aw, hell. Which one?","mouth":"023322221333200000000211333100"},
   // END MERCY TAKES
+  // BEGIN LOUNGE TAKES
+  'synth-sphere-lounge':{"duration":4.09,"text":"I can make that ten thousand. Please.","mouth":"13222221220221221100000000000000000000000012211000"},
+  'synth-penny-lounge':{"duration":4.63,"text":"Bill, the audience is offering five grand if you stop singing.","mouth":"03331000002123322111202112101333203321101111022012111100"},
+  // END LOUNGE TAKES
   'synth-bill':{
     duration:7.99,revision:'everything',
     cues:[
@@ -15755,6 +15756,7 @@ for(const line of Object.values(SynthDialogue))if(line.cues)line.text=line.cues.
 // Keep the caption from giving away a punchline during the actor's pause.
 // These marks follow the exported takes, including the pocket before each tag.
 for(const [part,at] of Object.entries({
+  'sphere-lounge':3.39,
   'sphere-hat':2.27,'bill-spare':1.81,'bill-mercy':2.27,'bill-hat':1.41,'bill-room':1.56,'bill-winnings':1.75,
   'bill-street':1.61,'penny-spotless':1.88,'penny-mortgage':1.96,'penny-rubble':1.8,
   'sphere-mess':1.43,'sphere-quarter':1.32,'sphere-broom':2.08,'sphere-view':3.47,'penny-view':1.56,'penny-lobby':.8,
@@ -15766,6 +15768,9 @@ for(const [part,at] of Object.entries({
   line.cues=[[at,line.text.slice(0,end)],[Infinity,line.text.slice(end+1)]]
 }
 
+SynthDialogue['synth-penny-lounge'].cues=[
+  [3.04,'Bill, the audience is offering five grand'],[Infinity,'if you stop singing.']
+]
 SynthDialogue['synth-sphere-stay'].cues=[
   [2.08,'What can I do to make you leave?'],[3.64,'Stay!'],[Infinity,'I meant stay.']
 ]
@@ -15875,7 +15880,98 @@ function synthBanter(radio,boss){
   return {cue,host,tick,damage,heard:markHeard}
 }
 
-function synthFilm(root,radio,neon,sphere,banter,report){
+// The open mic borrows the real cabaret and pauses combat on the film clock.
+function synthKaraoke(root,reduced){
+  const lyrics=[
+    'I married a slot machine!',
+    'Prettiest bride you’ve ever seen!',
+    'She took my house, she took my truck…',
+    'Then she winked and said, GOOD LUCK!'
+  ]
+  const band='synth-band-jackpot',start=.1,bar=4,verse=start+1
+  const stop=start+SynthDialogue[band].duration
+  const penny=stop+.13,host=penny+SynthDialogue['synth-penny-lounge'].duration+.16
+  const reply=host+SynthDialogue['synth-sphere-lounge'].duration+.18
+  const cues=[[start,'Band',band],[penny,'Penny','synth-penny-lounge'],[host,'Sphere','synth-sphere-lounge'],[reply,'Bill','synth-bill-mic']]
+  const duration=reply+SynthDialogue['synth-bill-mic'].duration+.34
+  const {smoothstep:ease}=T.MathUtils
+  const bill=group(root,26.27,.302,6.43),body=group(bill),head=group(body)
+  const arms=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
+  const move=BillRig.attach(bill,body,head,arms,false)
+  bill.rotation.y=Math.PI/2
+  function pose(t){
+    const singing=t>=verse&&t<stop-.42,line=T.MathUtils.clamp(Math.floor((t-verse)/bar),0,3)
+    const beat=(t-verse)*Math.PI
+    const raise=ease(t,verse,verse+.65),big=ease(t,verse+3*bar+1.64,verse+3*bar+2.4)
+    const cut=ease(t,stop,stop+.38),shrug=ease(t,reply-.32,reply+.43)*(1-ease(t,reply+1.6,reply+2.1))
+    const step=ease(t,stop,stop+.58),wink=ease(t,reply+2.37,reply+2.78)
+    const sway=reduced.matches?0:Math.sin(beat)*(1-cut)
+    const vibrato=reduced.matches?0:Math.sin(t*26)*big*(1-cut)
+    bill.position.set(26.27+.14*step,.302+.04*Math.sin(step*Math.PI),6.43+.35*step+.09*sway)
+    const talking=t>reply&&t<duration-.5&&(t<reply+1.73||t>reply+2.65)
+    const voice=singing||talking ? .57+.34*Math.sin(14*t)+.15*vibrato : 0
+    const winkCue=ease(t,verse+12,verse+12.69)*(1-ease(t,verse+12.8,verse+13.32))
+    move('Idle',t*.38,false,voice)
+    bill.userData.trailerVoice=voice
+    body.rotation.set(-.16*raise+.37*big-.25*cut,.13*sway,.09*sway)
+    head.rotation.set(.07+.21*big+.05*vibrato-.22*cut-.15*wink-.12*winkCue,.18*sway+.54*shrug-.22*wink,-.15*big+.18*step+.22*wink+.3*winkCue)
+    for(const {d,arm,elbow} of arms){
+      const lead=line%2===0?d>0:d<0
+      const flair=((lead ? .59 : .2)*raise+(lead ? .5 : .78)*big+.13*sway)*(1-cut)
+      arm.rotation.set(.61*flair,0,d*(.08+1.65*flair+.68*shrug))
+      elbow.rotation.x=-.72*flair-.65*shrug
+    }
+  }
+  function frame(t,shot,pan,narrow){
+    if(t<verse+bar){
+      const u=pan(0,verse+bar)
+      shot(24.35+.45*u,1.62,3.28+.5*u,26,1.57,6.44,42-5*u+23*narrow)
+    }else if(t<verse+2*bar){
+      const u=pan(verse+bar,verse+2*bar)
+      shot(24.41+.44*u,1.64,9.15-.18*u,26,1.58,6.44,40-4*u+23*narrow)
+    }else if(t<verse+3*bar){
+      shot(24.76,2.18,4.26,26.1,1.72,6.44,37+18*narrow)
+    }else if(t<stop){
+      const u=pan(verse+3*bar,stop)
+      shot(24.54+.27*u,1.62,4.97+.13*u,26.02,1.86,6.44,39+12*narrow)
+    }else if(t>=host&&t<reply){
+      const u=pan(host,reply)
+      shot(-4+4*u,3.7,-19-3*u,0,6,-51,46-9*u+25*narrow)
+    }else{
+      const u=pan(reply,reply+3.1)
+      shot(23.89+.57*u,1.82,8.15-.37*u,26.07,1.68+.12*u,6.62,37-6*u+14*narrow)
+    }
+  }
+  function singalong(t,w,h,rect,text){
+    if(t>=stop)return
+    const n=Math.max(0,(t-verse)/bar),i=Math.min(3,Math.floor(n)),line=lyrics[i]
+    // Hold the end of the last line for the trombone's answer.
+    const u=Math.min(1,(n-i)*(i===3?1.36:1.12))
+    const mid=w/2,y=h-75,span=Math.min(356,w-20)
+    rect(mid-span/2,y,span,46,'#10091ef5')
+    rect(mid-span/2,y,span,2,'#43fbe1')
+    text('BILL KILLEM   /   SING ALONG',mid,y+15,10,'#ffda66','center',span-12)
+    const size=Math.min(17,Math.floor((span-18)/(line.length*.63)))
+    const paint=color=>text(line,mid,y+36,size,color,'center',span-12)
+    paint('#fff4cc')
+    if(!reduced.matches){
+      const width=line.length*size*.61
+      ctx.save()
+      ctx.beginPath();ctx.rect(0,y+17,mid+width*(u-.5),26);ctx.clip()
+      paint('#ff529b')
+      ctx.restore()
+    }
+  }
+  function dispose(){
+    bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
+    bill.removeFromParent()
+  }
+  pose(0)
+  return {pose,frame,singalong,dispose,cues,duration}
+}
+
+
+function synthFilm(root,radio,neon,sphere,banter,show,report){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
@@ -15918,7 +16014,13 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     cut={kind,age:0,onEnd,hold:0}
     for(const item of items){hide(item.root);hide(item.pad)}
     for(const e of [...effects,...bolts])hide(e.part)
-    if(kind==='death'){
+    if(kind==='karaoke'){
+      for(const f of enemies){hide(f.root);hide(f.shadow)}
+      const scene=cut
+      cut.act=synthKaraoke(root,reduced)
+      length.karaoke=cut.act.duration
+      radio.preload(cut.act.cues.map(m=>m[2]),()=>cut===scene)
+    }else if(kind==='death'){
       hurt=0
       cut.clock=ReelSound.start('death')
     }else if(kind==='intro'){
@@ -15943,6 +16045,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     if(!cut)return
     const ended=cut
     cut=null
+    ended.act?.dispose()
     if(ended.kind==='death')ReelSound.stop()
     if(ended.kind==='exit')finale.end()
     radio.clear()
@@ -15950,7 +16053,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     hidden.length=0
     controls(false)
     if(abort)return
-    if(ended.kind==='intro')gameplayAudio.scene('game')
+    if(ended.kind==='intro'||ended.kind==='karaoke')gameplayAudio.scene('game')
     ended.onEnd?.(ended)
   }
   function film(dt){
@@ -15961,7 +16064,30 @@ function synthFilm(root,radio,neon,sphere,banter,report){
       if(kind==='intro')sphere.tick(dt)
     }
     const passed=t=>age<t&&age+dt>=t
-    if(kind==='exit'){
+    if(kind==='karaoke'){
+      const {act}=cut,live=radio.live,playing=live&&speaking===live.index
+      // The band's downbeat follows the playback cursor even if a phone
+      // spends the first few seconds fetching or decoding the file.
+      if(playing&&live.guest.instrumental&&cut.hold<6){
+        const cursor=act.cues[0][0]+voices[live.index].currentTime
+        if(age>cursor+.04){cut.hold+=dt;return}
+        if(cursor>age+dt)dt=cursor-age
+      }
+      const mark=act.cues.find(([t])=>passed(t))
+      if((mark||age+dt>=act.duration)&&playing&&cut.hold<6){
+        cut.hold+=dt
+        return
+      }
+      if(mark){
+        const [,actor,key]=mark
+        radio.speak(actor,key,SynthDialogue[key].text,true)
+        cut.hold=0
+      }
+      const lips=playing&&live.actor==='Sphere'?live.guest.mouth[Math.floor(voices[live.index].currentTime*12)]:0
+      sphere.tick(dt,lips)
+      show.tick(dt)
+      act.pose(age+dt)
+    }else if(kind==='exit'){
       // The lethal shot can still emit its tracer after roll() hides the
       // combat pass. Retire it before drawing the first camera move.
       if(!age)for(const e of [...effects,...bolts])hide(e.part)
@@ -16021,7 +16147,8 @@ function synthFilm(root,radio,neon,sphere,banter,report){
       camera.lookAt(tx,ty,tz)
       camera.fov=angle
     }
-    if(kind==='intro'){
+    if(kind==='karaoke')cut.act.frame(t,shot,pan,narrow)
+    else if(kind==='intro'){
       if(t<suite){
         const u=pan(0,suite)
         shot(-1+u*2,7-2*u,18-6*u,0,5,-51,60+18*narrow)
@@ -16089,7 +16216,8 @@ function synthFilm(root,radio,neon,sphere,banter,report){
   function hud(w,h,rect,text){
     const {kind,age:t}=cut
     const duration=length[kind]
-    const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:sphere.spared?'LATE CHECKOUT':'FINAL CUT'}[kind]
+    if(kind==='karaoke')cut.act.singalong(t,w,h,rect,text)
+    const slate={karaoke:'MRS. JACKPOT  /  LIVE',intro:'SYNTH CITY',death:'BACK TO ONE',exit:sphere.spared?'LATE CHECKOUT':'FINAL CUT'}[kind]
     // Introduce the new management in sync with the Sphere reveal.
     // Keep the eyes and the lower third clear, including on narrow phones.
     if(kind==='intro'&&t>=eye&&t<comeback+2.12){
@@ -16117,7 +16245,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     rect(0,h-18,w,18,'#0b0711')
     text('★  '+slate,10,15,10,'#ffdc82','left',w*.61)
     if(!phone)text('E   /   SKIP',w-10,15,10,'#ffdf7b','right',w*.32)
-    radio.draw(w,h,rect,text,true)
+    if(!radio.live?.guest?.instrumental)radio.draw(w,h,rect,text,true)
     rect(0,h-3,w*clamp(t/duration,0,1),3,'#64ffe2')
   }
   return {roll,skip,film,frame,hud,prepareFinale(){stage.prepare();stage.preview(report())},badges(){},get cut(){return cut},dispose(){skip(true);stage.dispose()}}
@@ -16362,7 +16490,7 @@ function synthCity(root,stash,wrap){
   const practical=PracticalFX.ledger()
   // Revisit the most expensive loss during Penny's checkout shot.
   let loss
-  const cast=synthFilm(root,radio,neon,boss,banter,()=>({...practical.report(),focus:loss?.center}))
+  const cast=synthFilm(root,radio,neon,boss,banter,show,()=>({...practical.report(),focus:loss?.center}))
   // All grounded props share a single soft contact pass. A removed prop
   // retires its own instance when its gameplay volume is destroyed.
   const shadows=[]
@@ -16728,11 +16856,10 @@ function synthCity(root,stash,wrap){
   }
   function hint(){
     if(bike.riding)return bike.hint()
-    if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  USE MICROPHONE',()=>{
+    if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  SING KARAOKE',()=>{
       micUsed=true
       banter.heard('show')
-      radio.caption('Bill','I did it my way.',2.1)
-      announce('CLUB GUNS JAMMED  5s')
+      cast.roll('karaoke',()=>announce('CLUB GUNS JAMMED  5s'))
       for(const foe of enemies){
         const p=foe.root.position
         if(!foe.waiting&&foe.health>0&&p.x>11&&p.z> -2)MidnightFoes.jam(foe,5)
