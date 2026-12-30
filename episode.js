@@ -15222,6 +15222,7 @@ const SynthDialogue={
   'synth-bill-gate':{"duration":3.64,"text":"That’s not an opening act, baby. That’s a warm-up."},
   'synth-bill-boss':{"duration":2.63,"text":"Good. That makes one of us."},
   'synth-bill-screen':{"duration":2.74,"text":"Then why the hell is my name so small?"},
+  'synth-penny-vegas':{"duration":3.81,"text":"Vegas is now operated by Artificial Intelligence.","mouth":"0133231122233121121111221211011111211111001100"},
   // END SYNTH TAKES
   'synth-bill':{
     duration:6.13,
@@ -15279,14 +15280,13 @@ function synthFilm(radio,neon,sphere,banter){
   const sign=reaction+SynthDialogue['synth-bill-suite'].duration+.28
   const match=sign+SynthDialogue['synth-penny-strip'].duration+.14
   const eye=match+SynthDialogue['synth-bill-strip'].duration+.17
-  const scripts=eye+SynthDialogue['synth-penny-boss'].duration+.14
-  const takeover=scripts+SynthDialogue['synth-bill-boss'].duration+.12
-  const comeback=takeover+.65
+  const takeover=eye+SynthDialogue['synth-penny-vegas'].duration
+  const comeback=takeover+.16
   const marks=[
     [opening,'Penny','penny-call'],[suite,'Penny','synth-penny-suite'],
     [reaction,'Bill','synth-bill-suite'],[sign,'Penny','synth-penny-strip'],
-    [match,'Bill','synth-bill-strip'],[eye,'Penny','synth-penny-boss'],
-    [scripts,'Bill','synth-bill-boss'],[comeback,'Bill','synth-bill']
+    [match,'Bill','synth-bill-strip'],[eye,'Penny','synth-penny-vegas'],
+    [comeback,'Bill','synth-bill']
   ]
   const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
   const length={intro:finalBeat+2.5,exit:4.5,death:2.4}
@@ -15356,13 +15356,11 @@ function synthFilm(radio,neon,sphere,banter){
         const [,actor,key]=mark
         // Early skips leave the unplayed exchanges available during combat.
         if(key==='synth-bill-strip')banter.heard('strip')
-        if(key==='synth-bill-boss')banter.heard('boss')
         radio.speak(actor,key,SynthDialogue[key]?.text??BallsywoodLines[key],true)
         cut.hold=0
       }
       if(passed(takeover)){
-        sound(175,55,.48,.18)
-        sound(1190,395,.19,.07,false,.08)
+        sound(175,55,.14,.074)
       }
       if(passed(finalBeat)){
         radio.clear()
