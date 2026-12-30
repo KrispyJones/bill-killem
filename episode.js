@@ -9525,7 +9525,16 @@ const ballsywoodRadio=(()=>{
       rect(x+3,y+height-2,(size-3)*T.MathUtils.clamp(1-at/duration,0,1),2,color)
       return true
     }
-    return {speak,agent,prop,damage,exchange,tick,draw,
+    // Start one speculative mobile request per reel at a time. Playing a
+    // line directly can still bypass the queue or reuse the in-flight load.
+    async function preload(keys,needed){
+      if(!webAudioVoices)return
+      for(const key of keys){
+        if(!needed())break
+        await voices[slots.get(key)].load().catch(()=>{})
+      }
+    }
+    return {speak,agent,prop,damage,exchange,tick,draw,preload,
       recording(key){return voices[slots.get(key)??lineIndex[key]]},
       narrate(key){speak('Announcer',key,narrator[key][0],true)},
       clear(){
@@ -15235,8 +15244,8 @@ function synthFinale(root,radio,sphere,reduced){
   // Let a slow phone fetch both sides of the conversation during the approach.
   function prepare(){
     if(rig)return
-    for(const [,,key] of cues)radio.recording(key)?.load?.()?.catch(()=>{})
     rig=group(root);rig.visible=false
+    radio.preload(cues.map(c=>c[2]),()=>!!rig&&!sphere.spared&&!sphere.dead)
     bill=group(rig);body=group(bill);head=group(body)
     arms=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
     motion=BillRig.attach(bill,body,head,arms,false)
@@ -15266,6 +15275,7 @@ function synthFinale(root,radio,sphere,reduced){
   function start(){
     prepare()
     rig.visible=true
+    radio.preload(cues.map(c=>c[2]),()=>rig?.visible)
     bill.visible=false
     flash=0
     for(const f of flares)f.lit=false
@@ -15316,14 +15326,12 @@ function synthFinale(root,radio,sphere,reduced){
   }
   function preview(report){
     const parts=checkout(report)
-    for(const part of [...parts,'bill-mercy',...(!report.count?['penny-scuff']:[])]){
-      radio.recording('synth-'+part)?.load?.()?.catch(()=>{})
-    }
+    const keys=new Set([...parts,'bill-mercy',...(!report.count?['penny-scuff']:[])])
+    radio.preload([...keys].map(part=>'synth-'+part),()=>!!rig&&!sphere.dead&&!sphere.spared)
   }
   let hat
   function mercy(report){
     prepare()
-    preview(report)
     rig.visible=bill.visible=true
     const parts=checkout(report)
     let at=.24
@@ -15333,6 +15341,7 @@ function synthFinale(root,radio,sphere,reduced){
       at+=SynthDialogue[key].duration+[.27,.21,.19,.5,.49][i]
       return cue
     })
+    radio.preload(cues.map(c=>c[2]),()=>rig?.visible)
     const [, [audit],[host],[answer],[tag]]=cues
     const title=at,duration=title+3.15
     const clean=report.count===0
@@ -15488,6 +15497,7 @@ function synthFinale(root,radio,sphere,reduced){
     shape.geometry.dispose()
     for(const mat of palette)mat.dispose()
     rig.removeFromParent()
+    rig=null
   }
   return {prepare,preview,mercy,start,tick,cameraShot,cues,duration,title,blackout,end,dispose}
 }
@@ -15785,7 +15795,8 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     }else if(kind==='intro'){
       sound(520,1240,.13,.075)
       sound(1240,1820,.09,.045,false,.13)
-      for(const [,,key] of marks)radio.recording(key)?.load?.()?.catch(()=>{})
+      const intro=cut
+      radio.preload(marks.map(m=>m[2]),()=>cut===intro)
     }else{
       for(const f of enemies){hide(f.root);hide(f.shadow)}
       if(sphere.spared){
@@ -18076,6 +18087,12 @@ if(phone){
   phone.primeVoices=()=>{
     if(!webAudioVoices||primed)return
     primed=true
+    // Synth City warms its own cast in scene order. Don't compete with
+    // Penny's opening call by downloading Ballsywood clips on this tap.
+    if(midnight?.level===2){
+      midnight.lot.radio.recording('penny-call').load().catch(()=>{})
+      return
+    }
     for(const clip of voices){
       if(/\/(?:lot-penny-(?:call|exposure)|bill02-(?:sixTakes|shotgun)|synth-bill)\.wav(?:\?v=[\w-]+)?$/.test(clip.src))
         clip.load().catch(()=>{})
