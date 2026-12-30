@@ -5138,7 +5138,7 @@ globalThis.LastCallFX=(()=>{
   // Frangible crates on the original club floor and pier. They do not modify
   // the navigation mesh or add invisible colliders when blown apart.
   let decal
-  function charge(x,z,parent=scene,dress){
+  function charge(x,z,parent=scene,dress,register){
     if(!decal)decal=backlit(paint(64,32,c=>{
       c.fillStyle='#ffd778';c.fillRect(0,0,64,32)
       c.fillStyle='#41101b';c.font='bold 28px Impact, sans-serif'
@@ -5159,7 +5159,8 @@ globalThis.LastCallFX=(()=>{
       box(root,0,.541,0,.28,.084,.28,red)
     }
     const bounds=new T.Box3().setFromCenterAndSize(root.position,new V(1.08,1.12,1.08))
-    powder.push({root,bounds})
+    if(register)register(root,bounds)
+    else powder.push({root,bounds})
   }
   function init(){
     settings()
@@ -6490,14 +6491,15 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false)
     foe.stun=.14
     hit=.14
   }
-  burst(point,foe.midnight?.blood??0xb3f142,3)
+  if(!kicked||!foe.kickFlight)burst(point,foe.midnight?.blood??0xb3f142,3)
   if(foe.health<=0){
     kills++
     production?.action("kill")
     score+=100
     foe.deathHeight=foe.root.position.y-foe.base
     LastCallEncore.mess()
-    const finish=foe.midnight?.machine?'mess':LastCallGore.kill(foe,point,blast?-1:weapon,kicked)
+    // Score the hit now. The launched body owns its death effects until contact.
+    const finish=foe.kickFlight||foe.midnight?.machine?'mess':LastCallGore.kill(foe,point,blast?-1:weapon,kicked)
     if(!blast&&!ally){
       if(finish==='boots')lastScatter=time
       const quip=finish==='mess'?'gib':finish
@@ -6608,6 +6610,7 @@ function doKick(){
   if(midnight&&!victim&&MidnightAttacks.parry(dir))return
   kickSound(!!victim||range<2.45)
   if(victim){
+    if(victim.midnight)midnight?.lot?.kicks?.launch(victim,dir,point)
     damage(victim,85,point,false,gun,true)
     if(victim.health>0)victim.stun=.32
   }else if(prop){
@@ -8373,7 +8376,7 @@ const MidnightAI=(()=>{
     MidnightSignals.pose(f,dt,b.phase,t,b.pattern)
     if(b.release)MidnightAttacks.release(f,f.volley++)
   }
-  return {create,update,jam,cancel,gunshot}
+  return {create,update,jam,cancel,gunshot,stagger}
 })()
 
 ;
@@ -8613,12 +8616,15 @@ const MidnightFoes=(()=>{
 
   const extra=new V(.145,0,.041)
   function update(f,dt){
-    if(f.health<=0){
+    if(f.kickFlight){
+      midnight.lot.kicks.step(f,dt)
+    }else if(f.health<=0){
       if(!f.deathTime)MidnightAI.cancel(f)
       return fall(f,dt)
+    }else{
+      if(f.waiting)return
+      MidnightAI.update(f,dt,animate)
     }
-    if(f.waiting)return
-    MidnightAI.update(f,dt,animate)
     bounds(f)
     if(f.kind==='tank')f.bounds.expandByVector(extra)
   }
@@ -8714,8 +8720,8 @@ return api;
 
 globalThis.EverFeel.startFeedback=function(THREE,scope,options={}){
  const fx=globalThis.EverFeel(THREE).connectGame({"version":1,"bindings":{"scene":"scene","camera":"camera","renderer":"renderer"},"routes":{}},scope,options)
- for(const [event,preset] of [["ballsywood.collect",{"format":"EverFeel","version":1,"name":"Marquee flecks","length":320,"clips":[{"id":69,"start":0,"duration":320,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.fan",{"format":"EverFeel","version":1,"name":"Short circuit","length":410,"clips":[{"id":69,"start":0,"duration":410,"value":13,"ease":"Linear","muted":false}]}]])fx.bind(event,preset)
  const probe=globalThis.__everfeelTest
+ for(const [event,preset] of [["ballsywood.collect",{"format":"EverFeel","version":1,"name":"Marquee flecks","length":320,"clips":[{"id":69,"start":0,"duration":320,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.kick",{"format":"EverFeel","version":1,"name":"Stunt boot","length":216,"clips":[{"id":69,"start":0,"duration":216,"value":9,"ease":"Linear","muted":false}]}],["ballsywood.fan",{"format":"EverFeel","version":1,"name":"Short circuit","length":410,"clips":[{"id":69,"start":0,"duration":410,"value":13,"ease":"Linear","muted":false}]}]])fx.bind(event,probe?.select?.(event,preset)??preset)
  if(probe?.record){
   const {play,render,setEnabled}=fx
   fx.setEnabled=enabled=>setEnabled(enabled&&!probe.off)
@@ -8726,8 +8732,9 @@ globalThis.EverFeel.startFeedback=function(THREE,scope,options={}){
    return result
   }
   fx.render=(...args)=>{
+   const start=probe.now?.()
    const result=render(...args)
-   probe.record('frame',null,fx.activeCount)
+   probe.record('frame',null,fx.activeCount,start===undefined?null:probe.now()-start)
    return result
   }
   probe.record('ready')
@@ -10314,7 +10321,7 @@ const PracticalFX=(()=>{
     Stanchion:['Brass post',320],Velvet:['Velvet rope',620],Popcorn:['Popcorn display',90],
     LightBar:['Neon light bar',480],Orchestra:['Theater seat',400],Sconce:['Wall sconce',280],
     BassBin:['Bass speaker',2400],Footlights:['Footlights',750],
-    Fan:['Roof fan',850],Screen:['Cinema screen',7500],Vent:['Vent cover',150]
+    Charge:['Stunt TNT',500],Fan:['Roof fan',850],Screen:['Cinema screen',7500],Vent:['Vent cover',150]
   }
   const tiers=[
     [0,'Clean','One clean take'],[1,'Change','Shoestring'],[1000,'Grand','Matinee magic'],
@@ -10499,7 +10506,7 @@ function ballsywoodBreakables(city,moving,reduced,onDestroyed){
     velvet:[9,0xb32047,0xff6573],brass:[24,0xffac43,0x8f5333],
     glass:[10,0x6ae7ff,0xffdfab],metal:[58,0x41747e,0xbcb7b2],
     trash:[10,0x443b59,0xc9b99f],paper:[10,0xffbd4e,0xffefbb],
-    speaker:[44,0x34283d,0xe06848],car:[112,0x433749,0x9bdfff]
+    charge:[1],speaker:[44,0x34283d,0xe06848],car:[112,0x433749,0x9bdfff]
   }
   function add(code,kind,boxes,parts,hulls=[],floor=0){
     const [hp]=types[kind]
@@ -10620,6 +10627,7 @@ function ballsywoodBreakables(city,moving,reduced,onDestroyed){
     }
     for(const body of item.hulls)body.makeEmpty()
     item.onBreak?.()
+    if(item.kind==='charge')return
     const car=item.kind==='car',glass=item.kind==='glass',metal=item.kind==='metal'||item.kind==='brass'
     scatter(item,car?item.center:p)
     if(car){
@@ -12213,6 +12221,181 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
 
 ;
 
+// ballsywood-kick
+// A kicked foe stays in the normal combat update until it lands. A lethal
+// hit has already counted as a kill, so this never awards points directly.
+function ballsywoodKicks(breakables,reduced,impact,cue){
+  const dressing=new Set(breakables.pieces.flatMap(item=>item.hulls))
+  const pos=new V(),point=new V(),contacts=[]
+  const stepTime=1/120
+  function launch(f,aim,hitPoint){
+    const dir=new V(aim.x,0,aim.z)
+    if(dir.lengthSq()<.001)dir.subVectors(f.root.position,feet).setY(0)
+    if(dir.lengthSq()<.001)dir.set(0,0,-1)
+    dir.normalize()
+    MidnightAI.stagger(f)
+    const tank=f.kind==='tank',machine=f.midnight.machine
+    f.kickFlight={dir,speed:tank?12:machine?16:21,vy:(tank?3.9:machine?4.7:5.5)+Math.max(0,aim.y)*2,
+      radius:tank?.65:.49,age:0,carry:0,wall:false}
+    f.root.rotation.y=Math.atan2(-dir.x,-dir.z)
+    f.pace=f.recoil=0
+    cue(f,hitPoint)
+  }
+
+  // Sweep the actor's footprint along the whole step, including thin ropes
+  // and glass. The Y interval is tested separately against the ballistic arc.
+  function entry(box,p,k,length,low,high,solid){
+    const {min,max}=box,r=k.radius,{x,z}=k.dir
+    if(max.y<=low||min.y>=high)return Infinity
+    const left=min.x-r-p.x,right=max.x+r-p.x,near=min.z-r-p.z,far=max.z+r-p.z
+    if(left>length||right< -length||near>length||far< -length)return Infinity
+    if(left<=0&&right>=0&&near<=0&&far>=0){
+      // A sentry flush against cover can be kicked away from it.
+      if(solid){
+        const escape=Math.min(-left,right,-near,far)
+        if((escape===-left&&x<=0)||(escape===right&&x>=0)||
+           (escape===-near&&z<=0)||(escape===far&&z>=0))return Infinity
+      }
+      return 0
+    }
+    let start=0,end=length
+    if(Math.abs(x)<1e-7){if(left>0||right<0)return Infinity}
+    else{
+      start=Math.max(start,(x>0?left:right)/x)
+      end=Math.min(end,(x>0?right:left)/x)
+    }
+    if(Math.abs(z)<1e-7){if(near>0||far<0)return Infinity}
+    else{
+      start=Math.max(start,(z>0?near:far)/z)
+      end=Math.min(end,(z>0?far:near)/z)
+    }
+    return start<=end?start:Infinity
+  }
+  function pose(f,k){
+    const {hips,chest,head,sides,core}=f.rig
+    const swing=Math.min(1,k.age*10)*(reduced.matches?.42:1)
+    const roll=Math.sin(f.phase+6*k.age)*swing
+    hips.position.y=.59
+    hips.rotation.x=-(k.wall?.21:.87)*swing
+    hips.rotation.z=.28*roll
+    chest.rotation.x=-.19*swing
+    head.rotation.x=-.32*swing
+    core.scale.setScalar(.076)
+    for(const {side,arm,thigh,knee} of sides){
+      arm.rotation.z=side*(.32+1.04*swing)+.24*roll
+      arm.rotation.x=-.51*swing+side*.43*roll
+      thigh.rotation.x=(-.65+side*.34)*swing
+      knee.rotation.x=(.79-side*.44)*swing
+    }
+    flashAlien(f,!reduced.matches&&k.age<.025)
+  }
+  function slam(p){
+    const volume=Math.min(1,6/Math.max(1,camera.position.distanceTo(p)))
+    sound(148,33,.24,.32*volume)
+    sound(640,76,.13,.16*volume,true)
+  }
+  function finish(f){
+    const p=f.root.position
+    f.kickFlight=null
+    flashAlien(f,false)
+    if(f.health<=0){
+      if(!f.midnight.machine)LastCallGore.kill(f,p,-1,true)
+      else f.deathTime=.54 // reuse the machine's terminal metal burst next tick
+      return
+    }
+    p.y=f.base
+    f.rig.hips.rotation.x=f.rig.hips.rotation.z=0
+    f.brain.home.copy(p)
+    f.brain.nav=null
+    if(f.patrol){f.patrol.x=p.x;f.patrol.z=p.z}
+    f.stun=.22
+    f.fire=Math.max(.42,f.fire)
+  }
+  function advance(f,k){
+    const p=f.root.position,r=k.radius
+    k.age+=stepTime
+    k.vy-=18*stepTime
+    let y=p.y+k.vy*stepTime
+    const length=k.speed*stepTime,low=Math.min(p.y,y),high=Math.max(p.y,y)+1.95
+    const stepHeight=f.base+.04
+    let distance=length,wall=null
+    for(const b of solids){
+      if(dressing.has(b)||b.isEmpty())continue
+      // Step-height seat risers can pass under the tumbling body.
+      if(b.max.y<=stepHeight||b.max.y<=.46)continue
+      if(b.min.y>=p.y+1.95&&b.min.y<high&&p.x+r>b.min.x&&p.x-r<b.max.x&&
+        p.z+r>b.min.z&&p.z-r<b.max.z){
+        y=b.min.y-1.95
+        k.vy=0
+        continue
+      }
+      if(k.wall)continue
+      const d=entry(b,p,k,distance,low,high,true)
+      if(d<distance){wall=b;distance=d}
+    }
+    // Stop just short of permanent cover. Its far side must never receive a
+    // hit, even if the prop is registered before the door or wall.
+    if(wall)distance=Math.max(0,distance-.002)
+    pos.copy(p).addScaledVector(k.dir,distance)
+    let floor=-Infinity
+    for(const b of solids){
+      if(b.max.y>Math.max(.46,stepHeight)||b.max.y<=floor||dressing.has(b))continue
+      if(pos.x>=b.min.x&&pos.x<=b.max.x&&pos.z>=b.min.z&&pos.z<=b.max.z)floor=b.max.y
+    }
+    // Keep living sentries on their traversable deck if it ends over a void.
+    if(floor!==-Infinity&&floor>p.y&&k.vy>0)floor=f.base
+    if(floor===-Infinity){
+      if(f.base>.46&&f.health>0){
+        distance=0;pos.copy(p);k.speed=0
+        floor=f.base
+      }else floor=Math.min(f.base,0)
+    }
+    f.base=floor
+    pos.y=Math.max(floor,y)
+    contacts.length=0
+    for(const item of breakables.pieces){
+      if(item.gone||entry(item.bounds,p,k,distance,low,high,false)===Infinity)continue
+      let first=Infinity,face
+      for(const box of item.boxes){
+        const d=entry(box,p,k,distance,low,high,false)
+        if(d<first){first=d;face=box}
+      }
+      if(face&&(!wall||first<distance))contacts.push({item,face,first})
+    }
+    if(contacts.length>1)contacts.sort((a,b)=>a.first-b.first)
+    p.copy(pos)
+    f.shadow.position.set(p.x,floor+.012,p.z)
+    for(const {item,face} of contacts){
+      if(item.gone)continue // linked rope or blast from an earlier contact
+      face.clampPoint(p,point)
+      breakables.strike(item,point,item.hp)
+      k.speed*=.97
+    }
+    pose(f,k)
+    if(wall){
+      wall.clampPoint(p,point)
+      impact(point)
+      slam(p)
+      k.wall=true;k.speed=0;k.vy=Math.min(k.vy,0)
+    }
+    if((wall&&f.health<=0)||y<=floor||k.age>1.25){
+      if(!k.wall)slam(p)
+      finish(f)
+    }
+  }
+  function step(f,dt){
+    const k=f.kickFlight
+    k.carry+=dt
+    while(f.kickFlight&&k.carry>=stepTime-1e-9){
+      k.carry-=stepTime
+      advance(f,k)
+    }
+  }
+  return {launch,step}
+}
+
+;
+
 // ballsywood
 // Ballsywood. The horizontal drafting grid follows the supplied overhead
 // map (four divisions per metre). Elevations, clearances and steps use metres.
@@ -13036,7 +13219,13 @@ function ballsywood(root,makeItem){
     ['health',355,141,loft],['armor',402,137,loft],['ammo',389,93,loft]]){
     stash(id,x/4,z/4,y)
   }
-  for(const [x,z] of [[142,88],[217,176],[190,278],[283,237],[352,203]])LastCallFX.charge(x/4,z/4,root,props.charge)
+  // Register each practical charge once so bullets, kicks and collateral
+  // damage share the same fuse, price and one-shot destruction state.
+  function stageCharge(mesh,bounds){
+    const prop=breakables.add('Charge','charge',[bounds],[mesh])
+    prop.onBreak=()=>LastCallFX.detonate(mesh.position,'boom',5.1)
+  }
+  for(const [x,z] of [[142,88],[217,176],[190,278],[283,237],[352,203]])LastCallFX.charge(x/4,z/4,root,props.charge,stageCharge)
   props.install()
   flushBatches(shell)
   shell.updateMatrixWorld(true)
@@ -13044,7 +13233,7 @@ function ballsywood(root,makeItem){
   // One visual-only player per visit. Keep the host clock, audio and compositor.
   let elapsed=0
   const fx=new URLSearchParams(location.search).get('feel')==='off'?null:
-    window.EverFeel?.startFeedback(T,{scene,camera,renderer},{muted:true,reducedMotion:reduced.matches})
+    window.EverFeel?.startFeedback(T,{scene,camera,renderer},{muted:true,reducedMotion:reduced.matches,maxActive:4})
   function motion(){fx?.setReducedMotion(reduced.matches)}
   reduced.addEventListener('change',motion)
   function cue(name,target,accentColor,unit){
@@ -13052,6 +13241,12 @@ function ballsywood(root,makeItem){
     return fx.play('ballsywood.'+name,{target,position:target.position.clone(),accentColor,
       eventId:name+':'+target.uuid,unit})
   }
+  let stunt=0
+  const kicks=ballsywoodKicks(breakables,reduced,impact,(f,point)=>{
+    if(!fx||reduced.matches)return
+    fx.play('ballsywood.kick',{target:f.root,position:point.clone(),accentColor:0xffc366,
+      eventId:'kick:'+(++stunt),unit:T.MathUtils.clamp(.21*camera.position.distanceTo(point),.05,.28)})
+  })
   function collected(item){
     if(item.id==='pass')story.pass()
     const tint={health:0xff4c63,armor:0x50dcff,pass:0xff335a}
@@ -13102,7 +13297,7 @@ function ballsywood(root,makeItem){
     }
   },radio.speak)
   animate(0,false)
-  return {shell,breakables,practical,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,breakables,practical,kicks,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
 }
 
 
