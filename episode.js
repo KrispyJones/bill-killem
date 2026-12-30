@@ -6285,16 +6285,52 @@ const models=weapons.map((weapon,id)=>{
   return root
 })
 const boot=group(hands),bootTime=.29
-// The leather toe projects towards the reticle on contact. The shaft, laces,
-// steel toe and segmented sole remain readable throughout the snap-back.
-stagePiece(boot,0x343449,[[-.56,.127,.117,.117],[-.16,.102,.108,.089],[-.035,.102,.093,.07]])
-stagePiece(boot,0x493942,[[-.12,.109,.223,-.048],[-.05,.12,.24,-.049],[.029,.111,.229,-.041],[.077,.101,.139,.019],[.106,.087,.082,.051]])
-stagePiece(boot,0x704336,[[-.144,.122,.256,-.05],[-.10,.122,.25,-.047]])
-stagePiece(boot,0x54586c,[[-.091,.114,.105,-.189],[.008,.107,.106,-.187],[.056,.069,.062,-.165],[.065,.002,.002,-.155]])
-for(let j=0;j<4;j++){
-  box(boot,0,-.151,-.235+.121*j,.196,.021,.082,0x191620)
-  box(boot,0,.073+.008*j,-.111+.05*j,.135,.016,.017,0xb77d49).rotation.y=j%2?.12:-.12
+// View from Bill's left hip. The toe points up (+Y) and the shin runs back
+// toward the camera (+Z), so the player sees the laces and the cuff together.
+const shin=group(boot,0,-.054,.016)
+function buildKick(){
+  const rubber=0x241827,leather=0x91452b,welt=0xde832e,stitch=0xffcf73
+  const denim=0x435dad
+  // Tread, welt and upper share the same rounded toe silhouette. Close the
+  // ends of each profile so looking down the ankle never exposes the world.
+  function shoe(color,z,depth,width,top){
+    stagePiece(boot,color,[[-.122,.002,.002,z],[-.108,width*.84,depth*.84,z],
+      [-.064,width*.92,depth,z],[.027,width*.87,depth,z],[.125,width,depth,z],
+      [top-.04,width*.98,depth*.91,z],[top-.012,width*.72,depth*.65,z],[top,.002,.002,z]])
+  }
+  shoe(rubber,-.066,.034,.106,.232)
+  shoe(welt,-.034,.018,.105,.225)
+  shoe(leather,.011,.06,.099,.218)
+  // Steel toe, contrast piping and the padded tongue.
+  stagePiece(boot,0x38252a,[[.124,.1,.061,.014],[.14,.102,.063,.014]])
+  stagePiece(boot,0x8293aa,[[.137,.102,.064,.015],[.17,.102,.063,.014],
+    [.204,.091,.055,.01],[.218,.071,.044,.006],[.226,.044,.034,0],[.228,.001,.001,0]])
+  stagePiece(boot,0xb6c9d3,[[.198,.094,.059,.01],[.205,.092,.056,.01]])
+  stagePiece(boot,0x482532,[[-.039,.06,.025,.055],[.114,.054,.025,.056],[.124,.039,.015,.05]])
+  for(const s of [-1,1]){
+    for(let j=0;j<5;j++)box(boot,s*(j===1?.095:.101),-.073+j*.062,-.067,.018,.033,.059,rubber)
+    box(boot,s*.069,.152,.06,.013,.013,.012,0x4a4043)
+    box(boot,s*.057,.054,.059,.029,.149,.024,0xb15b2f).rotation.z=s*.085
+    for(let i=0;i<3;i++)box(boot,s*.05,.004+.053*i,.074,.021,.021,.014,welt)
+    for(let i=0;i<2;i++){
+      box(boot,0,.03+i*.053,.083+s*.003,.119,.011,.008,stitch).rotation.z=s*.49
+    }
+  }
+  // A wide blue pants leg behind the brown leather cuff. These rings are
+  // perpendicular to the shin, so the ankle can hinge during recovery.
+  shin.rotation.x=Math.PI/2
+  stagePiece(shin,0x603226,[[0,.073,.084],[.086,.096,.089],[.146,.095,.092]])
+  stagePiece(shin,rubber,[[.083,.097,.094],[.091,.102,.098],[.14,.102,.1],[.146,.091,.089]])
+  stagePiece(shin,welt,[[.094,.104,.1],[.108,.104,.101]])
+  stagePiece(shin,denim,[[.124,.088,.086],[.158,.115,.113],[.19,.116,.108],
+    [.214,.1,.104],[.259,.115,.117],[.294,.106,.111],[.39,.132,.143],[.66,.145,.154]])
+  stagePiece(shin,0x688ed3,[[.139,.102,.096],[.15,.12,.116],[.174,.119,.116],[.182,.113,.111]])
+  stagePiece(shin,0x293761,[[.182,.115,.11],[.195,.116,.111],[.209,.105,.108]])
+  // Run a double seam along the outside fold of the denim.
+  for(const x of [-.046,-.032])
+    box(shin,x,.307,-.116,.006,.218,.008,0x7995d4).rotation.x=-.193
 }
+buildKick()
 const flash=group(hands)
 for(let i=0;i<4;i++) box(flash,0,0,0,.06,.37,.04,i%2?amber:light).rotation.z=i*.78
 function drawGun(id=gun,ready=1){
@@ -6306,7 +6342,12 @@ function drawGun(id=gun,ready=1){
   const attitude=production?.spec?.style
   const squint=attitude==='leone'||attitude==='west'
   const lower=Math.sin(reloading/.95*Math.PI)
-  model.position.set(.18+Math.sin(walk)*.023*bob,-.225+Math.cos(2*walk)*.013*bob-lower*.25-kick*.32,-.66+recoil*.085)
+  // Only the held model scales. Keep world FOV, pickups and firing rays intact.
+  const narrow=1-T.MathUtils.smoothstep(handsCamera.aspect,.84,1.46)
+  const size=(id===0?.81:.74)-.11*narrow
+  model.scale.setScalar(size)
+  model.position.set(.174-.062*narrow+Math.sin(walk)*.018*bob,
+    -.25+.01*narrow+Math.cos(2*walk)*.011*bob-lower*.25,-.66+recoil*.085*size)
   // Ease the barrel out of the way for the punchline. A fresh shot cancels it.
   if(lastScatter!=null){
     const t=time-lastScatter
@@ -6325,18 +6366,29 @@ function drawGun(id=gun,ready=1){
   if(attitude==='spy')model.rotation.z+=.177
   if(attitude==='jungle')model.position.x+=.009*Math.sin(walk*2)
   flash.visible=recoil>.61 && (id!==2||weapons[id].name==='LEVER RIFLE')
-  flash.position.set(id?.055:.12,-.136+recoil*.115,id?-1.28:-.97)
+  if(flash.visible&&id<3){
+    // The other six guns have their own muzzle meshes.
+    flash.position.set(0,.022,id===0?-.29:-.665).multiplyScalar(size).applyQuaternion(model.quaternion).add(model.position)
+    flash.scale.setScalar(size)
+  }
   flash.rotation.z=time*31
   boot.visible=kick>0
   if(boot.visible){
-    const out=T.MathUtils.smoothstep(kick/bootTime,0,.83)
-    // The boot takes the centre instantly, even on a same-frame shotgun blast.
-    model.position.x+=.29*out
-    model.position.y-=.14*out
+    // Damage lands on the key press. Hold the silhouette through impact,
+    // then flex the ankle and drop the knee as the weapon comes back up.
+    const age=1-kick/bootTime
+    const out=1-T.MathUtils.smoothstep(age,.37,.98)
+    const snap=Math.sin(Math.min(1,age/.35)*Math.PI)
+    model.position.x+=.19*out
+    model.position.y-=.58*out
+    model.rotation.x-=.17*out
     model.rotation.z-=.32*out
     flash.visible=false
-    boot.position.set(-.29+.213*out,-.69+.493*out,-.467-.141*out)
-    boot.rotation.set(.16+.294*out,-.28+.171*out,.31-.214*out)
+    boot.scale.setScalar(1-.12*narrow)
+    boot.position.set(-.187+.028*narrow-.114*(1-out),
+      -.153+.014*snap-.52*(1-out),-.845-.027*snap+.175*(1-out))
+    boot.rotation.set(.29+.16*(1-out)-.055*snap,-.303+.17*narrow,-.22-.27*(1-out),'ZYX')
+    shin.rotation.x=Math.PI/2+.152+.18*(1-out)
   }
   if(id>=3)MidnightGuns.pose(model)
   renderer.clearDepth()
