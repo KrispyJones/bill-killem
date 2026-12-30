@@ -9130,6 +9130,8 @@ function ballsywoodStory(emit,speak){
 const pennyPortrait=(()=>{
   const frames=new Map()
   const asides={
+    'synth-penny-suite':2.48,'synth-penny-show':2.18,'synth-penny-mic':.64,
+    'synth-penny-loss':.48,'synth-penny-boss':1.81,'synth-penny-screen':1.84,
     'penny-exposure':1.72,'penny-receipt':.99,'penny-trilogy':.65,
     'penny-star':1.02,'penny-commission':.64,'penny-face':.37,
     'penny-direction':1.77,'penny-roxy':2.34,'penny-bin':.89,
@@ -9272,7 +9274,8 @@ const pennyPortrait=(()=>{
     return canvas
   }
   return function draw(ctx,x,y,size,key,t,still){
-    const mouth=still?0:Number(PennyMouth[key][Math.floor(t*12)]||0)
+    const lips=PennyMouth[key]??(typeof SynthDialogue!=='undefined'&&SynthDialogue[key]?.mouth)
+    const mouth=still?0:Number(lips?.[Math.floor(t*12)]||0)
     // Save the eye roll for Bill. Scouting a new client has her full attention.
     const aside=asides[key]??-2
     const eyes=still?0:t>=aside&&t<aside+.13?2:t>=aside+.13&&t<aside+.72?1:0
@@ -9408,6 +9411,12 @@ const ballsywoodRadio=(()=>{
       }
       return duration
     }
+    function exchange(setup,reply){
+      if(!speak('Penny',setup,SynthDialogue[setup].text))return false
+      live.comeback=reply
+      voices[slots.get(reply)].load?.()?.catch(()=>{})
+      return true
+    }
     // A fast second click (notably an arcade result) gets a single reply
     // slot. Don't cut a sentence in half or build a backlog during combat.
     function prop(kind,film){
@@ -9428,7 +9437,10 @@ const ballsywoodRadio=(()=>{
         const {key,comeback}=live
         live=null
         if(!waiting&&!midnight.lot.story.pending&&!midnight.lot.cast.cut){
-          if(comeback)speak('Bill',comeback,BillPerformance.clips[comeback].text)
+          if(comeback){
+            const line=BillPerformance.clips[comeback]??SynthDialogue[comeback]
+            speak('Bill',comeback,line.text,true)
+          }
           else if(key==='propBin2')agent('penny-bin')
         }
       }
@@ -9469,17 +9481,17 @@ const ballsywoodRadio=(()=>{
         // Follow the clip, including its breaths, network buffering and pauses.
         pennyPortrait(ctx,x+5,y+Math.floor((height-portrait)/2)-1,portrait,live.key,at,reduced.matches||guest?.textOnly)
       }
-      const header=agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
+      const header=guest?.textOnly?'PENNY  /  MESSAGE':agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
       const label=tip&&width<header.length*6.3+tip.length*6.3+6?actor.toUpperCase():header
       const headWidth=Math.ceil(label.length*6.2)
       const top=y+Math.floor((height-23-rows.length*13)/2)
       text(label,left,top+13,10,color,'left',width)
       if(tip)text(tip,x+size-8,top+13,10,'#ffdf78','right',width-headWidth-4)
       for(let i=0;i<rows.length;i++)text(rows[i],left,top+27+13*i,11,'#fff8e6','left',width)
-      rect(x+3,y+height-2,(size-3)*T.MathUtils.clamp(1-(voiceClock-start)/duration,0,1),2,color)
+      rect(x+3,y+height-2,(size-3)*T.MathUtils.clamp(1-at/duration,0,1),2,color)
       return true
     }
-    return {speak,agent,prop,damage,tick,draw,
+    return {speak,agent,prop,damage,exchange,tick,draw,
       recording(key){return voices[slots.get(key)??lineIndex[key]]},
       narrate(key){speak('Announcer',key,narrator[key][0],true)},
       clear(){
@@ -15185,14 +15197,39 @@ function synthBike(root){
 ;
 
 // synth-film
-// Penny opens on the text channel. Bill's recorded reply uses the same
-// radio, pause controller and voice-volume path as the first level.
+// Both actors use Ballsywood's radio, pause controller and voice mixer.
 const SynthDialogue={
-  'synth-penny':{
-    duration:10.01,textOnly:true,
+  // BEGIN SYNTH TAKES
+  'synth-penny-suite':{"duration":3.86,"text":"I got you the presidential suite. At the Has-Been.","mouth":"13233233221332221111112201000000002322131011100"},
+  'synth-penny-strip':{"duration":3.02,"text":"The casino’s using facial recognition.","mouth":"0322233332322220232222323121221111100"},
+  'synth-penny-bike':{"duration":3.08,"text":"Bill, that motorbike belongs to the groom.","mouth":"0221000001331232112212232111102221110"},
+  'synth-penny-casino':{"duration":3.0,"text":"Darling, you promised me you’d stop gambling.","mouth":"033221000001311332122111112202111110"},
+  'synth-penny-show':{"duration":3.71,"text":"They’ve offered you a job here. As a lookalike.","mouth":"122312223133111110000000000000122333111111000"},
+  'synth-penny-loss':{"duration":2.6,"text":"Well, you’ve just lost your shirt.","mouth":"12222100000013123123212212211100"},
+  'synth-penny-win':{"duration":2.63,"text":"Lovely. I’ll take my ten per cent.","mouth":"03311110000001321313212111111100"},
+  'synth-penny-mic':{"duration":2.83,"text":"Bill. That microphone was on.","mouth":"1332100000013323311112211111221110"},
+  'synth-penny-feed':{"duration":2.97,"text":"You’ve taken half the city off the air.","mouth":"023122223211331222222233310211222100"},
+  'synth-penny-gate':{"duration":3.48,"text":"Oh, look. You’ve opened for a bigger act.","mouth":"023233301000000012312201101232121333200000"},
+  'synth-penny-boss':{"duration":3.21,"text":"That thing’s read every script you’ve ever done.","mouth":"013301212123333321221122001112111211000"},
+  'synth-penny-screen':{"duration":3.03,"text":"That’s a two billion dollar screen, Bill.","mouth":"0231230133213322322321111222221222100"},
+  'synth-bill-suite':{"duration":3.13,"text":"Oh, very nice. Wait a minute."},
+  'synth-bill-strip':{"duration":4.01,"text":"Finally. Somebody in this town recognises me."},
+  'synth-bill-bike':{"duration":3.39,"text":"Then I’ve saved him from a terrible mistake."},
+  'synth-bill-casino':{"duration":3.56,"text":"I did! Who wants to bet I can do it again?"},
+  'synth-bill-show':{"duration":3.71,"text":"They couldn’t afford the real me? Smart."},
+  'synth-bill-loss':{"duration":3.6,"text":"Good! That’s when my movies start making money."},
+  'synth-bill-win':{"duration":3.43,"text":"Penny, we could retire. For lunch."},
+  'synth-bill-mic':{"duration":3.49,"text":"My public deserves to hear me. Both of ’em."},
+  'synth-bill-feed':{"duration":2.86,"text":"Best cancellation I’ve had all year."},
+  'synth-bill-gate':{"duration":3.64,"text":"That’s not an opening act, baby. That’s a warm-up."},
+  'synth-bill-boss':{"duration":2.63,"text":"Good. That makes one of us."},
+  'synth-bill-screen':{"duration":2.74,"text":"Then why the hell is my name so small?"},
+  // END SYNTH TAKES
+  'synth-briefing':{
+    duration:7.92,textOnly:true,
     cues:[
-      [2.65,"Bill, you've been gone a long time."],
-      [5.41,"This is not the same Vegas you know."],
+      [2.32,"Bill, you've been gone a long time."],
+      [4.70,"This is not the same Vegas you know."],
       [Infinity,"It's completely controlled by Artificial Intelligence."]
     ]
   },
@@ -15204,14 +15241,58 @@ const SynthDialogue={
     ]
   }
 }
-for(const line of Object.values(SynthDialogue))line.text=line.cues.map(c=>c[1]).join(' ')
+for(const line of Object.values(SynthDialogue))if(line.cues)line.text=line.cues.map(c=>c[1]).join(' ')
+// Keep the caption from giving away a punchline during the actor's pause.
+// These marks follow the exported takes, including the pocket before each tag.
+for(const [part,at] of Object.entries({
+  'penny-suite':2.79,'penny-show':2.47,'penny-gate':1.28,'penny-win':1.04,
+  'bill-suite':2.26,'bill-strip':1.33,'bill-casino':1.59,'bill-show':2.71,
+  'bill-loss':1.22,'bill-win':2.18,'bill-mic':2.68,'bill-gate':2.13,'bill-boss':1.13
+})){
+  const line=SynthDialogue['synth-'+part],end=line.text.search(/[.!?] /)+1
+  line.cues=[[at,line.text.slice(0,end)],[Infinity,line.text.slice(end+1)]]
+}
+
+// A single expiring opportunity, never a queue of cutaways. Discard incidental
+// chatter when a player interacts or the Pit Boss wakes up. The shared radio
+// owns the reply, so a skip, retake or wrap cancels both halves together.
+function synthBanter(radio){
+  const offered=new Set()
+  let pending=null,next=0
+  function cue(beat,priority=1,delay=.22){
+    if(offered.has(beat))return
+    offered.add(beat)
+    if(pending&&pending.priority>priority&&voiceClock<pending.until)return
+    pending={beat,priority,at:voiceClock+delay,until:voiceClock+(priority===1?4.5:8.5)}
+  }
+  function tick(){
+    if(!pending)return
+    if(voiceClock>pending.until){pending=null;return}
+    if(voiceClock<pending.at||radio.live||radio.budgeting||speaking!==null)return
+    const {beat,priority}=pending
+    if(voiceClock<next-(priority>=3?2.3:0))return
+    const setup='synth-penny-'+beat,reply='synth-bill-'+beat
+    if(!radio.exchange(setup,reply))return
+    next=voiceClock+SynthDialogue[setup].duration+SynthDialogue[reply].duration+3.6
+    pending=null
+  }
+  return {cue,tick}
+}
 
 function synthFilm(radio,neon,sphere){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
   const opening=.42
-  const comeback=opening+SynthDialogue['synth-penny'].duration+.22
+  const suite=opening+BallsywoodCues['penny-call']+.12
+  const reaction=suite+SynthDialogue['synth-penny-suite'].duration+.16
+  const message=reaction+SynthDialogue['synth-bill-suite'].duration+.28
+  const comeback=message+SynthDialogue['synth-briefing'].duration+.16
+  const marks=[
+    [opening,'Penny','penny-call'],[suite,'Penny','synth-penny-suite'],
+    [reaction,'Bill','synth-bill-suite'],[message,'Penny','synth-briefing'],
+    [comeback,'Bill','synth-bill']
+  ]
   const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
   const length={intro:finalBeat+2.5,exit:4.5,death:2.4}
   let cut=null
@@ -15241,7 +15322,7 @@ function synthFilm(radio,neon,sphere){
     }else if(kind==='intro'){
       sound(520,1240,.13,.075)
       sound(1240,1820,.09,.045,false,.13)
-      radio.recording('synth-bill')?.load?.()?.catch(()=>{})
+      for(const [,,key] of marks)radio.recording(key)?.load?.()?.catch(()=>{})
     }else{
       for(const f of enemies){hide(f.root);hide(f.shadow)}
       sound(330,43,.84,.3)
@@ -15270,16 +15351,19 @@ function synthFilm(radio,neon,sphere){
     }
     const passed=t=>age<t&&age+dt>=t
     if(kind==='intro'){
-      const first=passed(opening),reply=passed(comeback)
-      // Wait out real network/decode latency before revealing the title.
-      // Let subtitles and the cut finish even on a stalled audio device.
-      if((reply||passed(finalBeat))&&radio.live&&speaking===radio.live.index&&cut.hold<2){
+      const mark=marks.find(([at])=>passed(at))
+      // Only hold at shot boundaries. A missing clip mustn't strand the film.
+      if((mark||passed(finalBeat))&&radio.live&&speaking===radio.live.index&&cut.hold<2){
         cut.hold+=dt
         return
       }
-      if(first||reply){
-        const key=first?'synth-penny':'synth-bill'
-        radio.speak(first?'Penny':'Bill',key,SynthDialogue[key].text,true)
+      if(mark){
+        const [,actor,key]=mark
+        if(key==='synth-briefing'){
+          sound(810,1180,.11,.062)
+          sound(1180,1450,.09,.04,false,.11)
+        }
+        radio.speak(actor,key,SynthDialogue[key]?.text??BallsywoodLines[key],true)
         cut.hold=0
       }
       if(passed(finalBeat)){
@@ -15306,11 +15390,21 @@ function synthFilm(radio,neon,sphere){
       camera.fov=angle
     }
     if(kind==='intro'){
-      const sign=opening+SynthDialogue['synth-penny'].cues[0][0]
-      const eye=opening+SynthDialogue['synth-penny'].cues[1][0]
-      if(t<sign){
-        const u=pan(0,sign)
+      const sign=message+SynthDialogue['synth-briefing'].cues[0][0]
+      const eye=message+SynthDialogue['synth-briefing'].cues[1][0]
+      if(t<suite){
+        const u=pan(0,suite)
         shot(-1+u*2,7-2*u,18-6*u,0,5,-51,60+18*narrow)
+      }else if(t<suite+2.77){
+        // Save the hotel's name for the punchline.
+        const u=pan(suite,suite+2.77)
+        shot(-1+u,5.7+.4*u,36.7,5,7.27,35,52+28*narrow)
+      }else if(t<message){
+        const u=pan(suite+2.77,message)
+        shot(-.8+.9*u,5.8+.1*u,29.3+1.9*u,0,6.31,39.26,52-7*u+46*narrow)
+      }else if(t<sign){
+        const u=pan(message,sign)
+        shot(1-u,5-2*u,12-4*u,0,3,-38,65+18*narrow)
       }else if(t<eye){
         const u=pan(sign,eye)
         shot(1-3*u,2+1.6*u,15-1.4*u,-11,7.5,7,40+27*narrow)
@@ -15431,6 +15525,7 @@ function synthCity(root,stash,wrap){
   neon.skyline()
   const boss=synthSphere(root),bike=synthBike(root)
   const radio=ballsywoodRadio(reduced),cast=synthFilm(radio,neon,boss)
+  const banter=synthBanter(radio)
   const practical=PracticalFX.ledger()
   const breakables=ballsywoodBreakables(city,moving,reduced,item=>{
     score+=practical.record(item.code,time)
@@ -15464,7 +15559,8 @@ function synthCity(root,stash,wrap){
   floor(0,34.5,20,11,plum,3.61)
   solid(0,6.45,39.6,22,6,.6,wall)
   solid(0,9.3,35,22,.4,10,ink)
-  sign(0,6.6,39.26,10,1.65,'THE HAS-BEEN   ★   PRESIDENTIAL SUITE',PI)
+  sign(0,6.87,39.26,8.9,1.48,'★  THE HAS-BEEN  ★',PI,'#ff759b')
+  sign(0,5.69,39.26,6.5,.68,'PRESIDENTIAL SUITE',PI,'#f9c758')
   for(let n=0;n<12;n++){
     const h=.3*(n+1),z=22.4+.55*(n+.5)
     solid(0,h/2,z,7,h,.55,ink)
@@ -15699,6 +15795,7 @@ function synthCity(root,stash,wrap){
     score+=350
     sound(1160,310,.42,.15)
     burst(n.led.position,cyan,9)
+    banter.cue(unlockedGate()?'gate':'feed',2)
     if(unlockedGate()){
       gateBody.makeEmpty()
       sound(45,153,1.25,.24)
@@ -15709,6 +15806,7 @@ function synthCity(root,stash,wrap){
     if(bike.riding)return bike.hint()
     if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  BOMB AT OPEN MIC',()=>{
       micUsed=true
+      banter.cue('mic',3)
       sound(1560,1480,.26,.096);sound(360,73,.38,.24,true,.29)
       for(const foe of enemies){
         const p=foe.root.position
@@ -15730,6 +15828,7 @@ function synthCity(root,stash,wrap){
       spinAt=age+1.45
       const won=!nearest.played&&slots.indexOf(nearest)%3===1
       nearest.played=true
+      banter.cue(won?'win':'loss',3,.72)
       sound(671,1370,.2,.12)
       sound(800,won?1760:160,.24,.14,false,.62)
       if(won){score+=100;hp=Math.min(100,hp+20)}
@@ -15752,6 +15851,7 @@ function synthCity(root,stash,wrap){
       if(gate.position.y>=12)gate.visible=false
       if(feet.z< -18.5&&!boss.active&&!boss.dead){
         boss.activate()
+        banter.cue('boss',4)
         announce('PIT BOSS   /   SHOOT ITS FACE')
       }
     }
@@ -15768,6 +15868,16 @@ function synthCity(root,stash,wrap){
       seen.add(key);score+=500;announce('SECRET  /  '+key);sound(360,1250,.33)
     }
     boss.tick(dt)
+    if(!boss.dead&&hp>0){
+      if(boss.active){
+        if(boss.hp<=boss.maxHP*.4)banter.cue('screen',4)
+      }else{
+        if(bike.riding)banter.cue('bike',3)
+        if(feet.z<22&&feet.z>12)banter.cue('strip',1,1.1)
+        if(feet.z> -2&&feet.z<16&&Math.abs(feet.x)>11.5)banter.cue(feet.x<0?'casino':'show')
+      }
+      banter.tick()
+    }
     if(boss.active){
       // Always leave a way to finish a long arena fight.
       resupply-=dt
