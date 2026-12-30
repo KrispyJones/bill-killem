@@ -9345,7 +9345,7 @@ const ballsywoodRadio=(()=>{
   function channel(reduced){
     // Register these once, before phone-audio wraps the shared voice list.
     if(typeof SynthDialogue!=='undefined')for(const [key,line] of Object.entries(SynthDialogue)){
-      if(line.textOnly||slots.has(key))continue
+      if(slots.has(key))continue
       const audio=new Audio()
       audio.preload='none'
       audio.src='voice/'+key+'.wav'
@@ -9395,7 +9395,7 @@ const ballsywoodRadio=(()=>{
     }
     function speak(actor,key,text,priority=false){
       const guest=typeof SynthDialogue!=='undefined'&&SynthDialogue[key]
-      const index=guest?.textOnly?-1:slots.get(key)??lineIndex[key]
+      const index=slots.get(key)??lineIndex[key]
       const duration=guest?.duration??(actor==='Bill'?BillPerformance.clips[key]?.duration:narrator[key]?.[1]??BallsywoodCues[key])
       if(index==null||!duration)return false
       // Incidental one-liners can wait for another kill. Only deliberate
@@ -9405,10 +9405,8 @@ const ballsywoodRadio=(()=>{
       silenceBill()
       live={actor,key,text,index,start:voiceClock,duration,guest}
       duckUntil=voiceClock+duration+.12
-      if(!guest?.textOnly){
-        speaking=index
-        startLine()
-      }
+      speaking=index
+      startLine()
       return duration
     }
     function exchange(setup,reply){
@@ -9479,9 +9477,9 @@ const ballsywoodRadio=(()=>{
       rect(x,y,3,height,color)
       if(agentCall){
         // Follow the clip, including its breaths, network buffering and pauses.
-        pennyPortrait(ctx,x+5,y+Math.floor((height-portrait)/2)-1,portrait,live.key,at,reduced.matches||guest?.textOnly)
+        pennyPortrait(ctx,x+5,y+Math.floor((height-portrait)/2)-1,portrait,live.key,at,reduced.matches)
       }
-      const header=guest?.textOnly?'PENNY  /  MESSAGE':agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
+      const header=agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
       const label=tip&&width<header.length*6.3+tip.length*6.3+6?actor.toUpperCase():header
       const headWidth=Math.ceil(label.length*6.2)
       const top=y+Math.floor((height-23-rows.length*13)/2)
@@ -15225,14 +15223,6 @@ const SynthDialogue={
   'synth-bill-boss':{"duration":2.63,"text":"Good. That makes one of us."},
   'synth-bill-screen':{"duration":2.74,"text":"Then why the hell is my name so small?"},
   // END SYNTH TAKES
-  'synth-briefing':{
-    duration:7.92,textOnly:true,
-    cues:[
-      [2.32,"Bill, you've been gone a long time."],
-      [4.70,"This is not the same Vegas you know."],
-      [Infinity,"It's completely controlled by Artificial Intelligence."]
-    ]
-  },
   'synth-bill':{
     duration:6.13,
     cues:[
@@ -15276,22 +15266,27 @@ function synthBanter(radio){
     next=voiceClock+SynthDialogue[setup].duration+SynthDialogue[reply].duration+3.6
     pending=null
   }
-  return {cue,tick}
+  return {cue,tick,heard(beat){offered.add(beat)}}
 }
 
-function synthFilm(radio,neon,sphere){
+function synthFilm(radio,neon,sphere,banter){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
   const opening=.42
   const suite=opening+BallsywoodCues['penny-call']+.12
   const reaction=suite+SynthDialogue['synth-penny-suite'].duration+.16
-  const message=reaction+SynthDialogue['synth-bill-suite'].duration+.28
-  const comeback=message+SynthDialogue['synth-briefing'].duration+.16
+  const sign=reaction+SynthDialogue['synth-bill-suite'].duration+.28
+  const match=sign+SynthDialogue['synth-penny-strip'].duration+.14
+  const eye=match+SynthDialogue['synth-bill-strip'].duration+.17
+  const scripts=eye+SynthDialogue['synth-penny-boss'].duration+.14
+  const takeover=scripts+SynthDialogue['synth-bill-boss'].duration+.12
+  const comeback=takeover+.65
   const marks=[
     [opening,'Penny','penny-call'],[suite,'Penny','synth-penny-suite'],
-    [reaction,'Bill','synth-bill-suite'],[message,'Penny','synth-briefing'],
-    [comeback,'Bill','synth-bill']
+    [reaction,'Bill','synth-bill-suite'],[sign,'Penny','synth-penny-strip'],
+    [match,'Bill','synth-bill-strip'],[eye,'Penny','synth-penny-boss'],
+    [scripts,'Bill','synth-bill-boss'],[comeback,'Bill','synth-bill']
   ]
   const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
   const length={intro:finalBeat+2.5,exit:4.5,death:2.4}
@@ -15359,12 +15354,15 @@ function synthFilm(radio,neon,sphere){
       }
       if(mark){
         const [,actor,key]=mark
-        if(key==='synth-briefing'){
-          sound(810,1180,.11,.062)
-          sound(1180,1450,.09,.04,false,.11)
-        }
+        // Early skips leave the unplayed exchanges available during combat.
+        if(key==='synth-bill-strip')banter.heard('strip')
+        if(key==='synth-bill-boss')banter.heard('boss')
         radio.speak(actor,key,SynthDialogue[key]?.text??BallsywoodLines[key],true)
         cut.hold=0
+      }
+      if(passed(takeover)){
+        sound(175,55,.48,.18)
+        sound(1190,395,.19,.07,false,.08)
       }
       if(passed(finalBeat)){
         radio.clear()
@@ -15390,8 +15388,6 @@ function synthFilm(radio,neon,sphere){
       camera.fov=angle
     }
     if(kind==='intro'){
-      const sign=message+SynthDialogue['synth-briefing'].cues[0][0]
-      const eye=message+SynthDialogue['synth-briefing'].cues[1][0]
       if(t<suite){
         const u=pan(0,suite)
         shot(-1+u*2,7-2*u,18-6*u,0,5,-51,60+18*narrow)
@@ -15399,15 +15395,15 @@ function synthFilm(radio,neon,sphere){
         // Save the hotel's name for the punchline.
         const u=pan(suite,suite+2.77)
         shot(-1+u,5.7+.4*u,36.7,5,7.27,35,52+28*narrow)
-      }else if(t<message){
-        const u=pan(suite+2.77,message)
-        shot(-.8+.9*u,5.8+.1*u,29.3+1.9*u,0,6.31,39.26,52-7*u+46*narrow)
       }else if(t<sign){
-        const u=pan(message,sign)
-        shot(1-u,5-2*u,12-4*u,0,3,-38,65+18*narrow)
-      }else if(t<eye){
-        const u=pan(sign,eye)
+        const u=pan(suite+2.77,sign)
+        shot(-.8+.9*u,5.8+.1*u,29.3+1.9*u,0,6.31,39.26,52-7*u+46*narrow)
+      }else if(t<match){
+        const u=pan(sign,match)
         shot(1-3*u,2+1.6*u,15-1.4*u,-11,7.5,7,40+27*narrow)
+      }else if(t<eye){
+        const u=pan(match,eye)
+        shot(1-u,5-2*u,12-4*u,0,3,-38,65+18*narrow)
       }else if(t<comeback){
         const u=pan(eye,comeback)
         shot(-5+6*u,2.7+2*u,-17-5*u,0,6,-51,49-8*u+25*narrow)
@@ -15460,6 +15456,17 @@ function synthFilm(radio,neon,sphere){
     const {kind,age:t}=cut
     const duration=length[kind]
     const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:'FINAL CUT'}[kind]
+    // A hostile takeover of the camera feed, in sync with the Sphere reveal.
+    // Keep the eyes and the lower third clear, including on narrow phones.
+    if(kind==='intro'&&t>=eye&&t<comeback+2.12){
+      const u=clamp((t-eye)/(takeover-eye),0,1),locked=t>=takeover
+      const len=Math.min(w-38,296),x=(w-len)/2,y=28
+      const color=locked?'#ff6480':'#72fff0'
+      rect(x,y,len,33,'#0d091aee')
+      text(locked?'LAS VEGAS  /  UNDER AI CONTROL':'LAS VEGAS  /  AI TAKEOVER',w/2,y+13,11,color,'center',len-12)
+      const load=reduced.matches?(locked?1:0):u
+      for(let i=0;i<24;i++)rect(x+6+(len-12)*i/24,y+20,(len-12)/24-2,6,i<load*24?color:'#3c2c50')
+    }
     if(kind==='intro'&&t>=finalBeat&&t<duration-.2)title(w,h,t-finalBeat,false)
     if(kind==='exit'&&t>1.62)title(w,h,t-1.62,true)
     if(kind==='death'&&t>.46){
@@ -15524,8 +15531,8 @@ function synthCity(root,stash,wrap){
   sun.color.setHex(0xffc3aa);sun.intensity=1.78
   neon.skyline()
   const boss=synthSphere(root),bike=synthBike(root)
-  const radio=ballsywoodRadio(reduced),cast=synthFilm(radio,neon,boss)
-  const banter=synthBanter(radio)
+  const radio=ballsywoodRadio(reduced),banter=synthBanter(radio)
+  const cast=synthFilm(radio,neon,boss,banter)
   const practical=PracticalFX.ledger()
   const breakables=ballsywoodBreakables(city,moving,reduced,item=>{
     score+=practical.record(item.code,time)
