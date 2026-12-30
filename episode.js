@@ -2898,7 +2898,13 @@ function playVoice(clip){
     applyMix()
   }
   clip.onended=clip.onerror=done
-  clip.play().catch(error=>{if(error.name!=='AbortError')done()})
+  function play(){clip.play().catch(error=>{if(error.name!=='AbortError')done()})}
+  if(!clip.startGate)return play()
+  // Only the cabaret band waits for another clip. Skip clears its callback
+  // and resume installs a new one, so stale waits cannot restart the music.
+  clip.startGate.then(()=>{
+    if(active&&voices[speaking]===clip&&clip.onended===done)play()
+  })
 }
 let audioContext, fxBus, noiseBuffer, motor, fxTarget
 mix.onclick=event=>event.stopPropagation()
@@ -14939,6 +14945,33 @@ function synthSphere(root){
   function oval(x,y,w,h,color){
     c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,TAU);c.fill()
   }
+  // The display loses clusters of LED modules, independently of the
+  // concierge's patience. Leave his eyes, mouth and moustache legible.
+  const faults=[
+    // HP share, broken tile origin, offset runs of 4 px modules, cracks
+    [1,16,40,[0,2,-1,3,-1,2,0,1],[[18,45,12,37,14,32,8,25],[18,50,23,54,22,59,28,65]]],
+    [.75,100,56,[0,2,0,4,-1,4,1,2,1,1],[[107,59,111,50,109,45,116,37],[104,62,96,66,97,70,91,73]]],
+    [.5,64,8,[1,2,0,4,-1,4,0,2],[[66,18,60,21,62,26,57,31],[74,11,80,8,88,13,97,10]]],
+    [.25,24,8,[1,3,-1,5,0,6,0,4,2,2],[[23,17,17,20,20,24,12,29],[44,18,49,14,53,17,60,11]]]
+  ]
+  function panelDamage(){
+    for(const [threshold,x,y,rows,cracks] of faults){
+      if(life>=maxHP*threshold)continue
+      for(const points of cracks){
+        line('#87323c',2.1,...points)
+        line('#fff6ac',.85,...points)
+      }
+      for(let k=0;k<rows.length;k+=2){
+        const left=x+4*rows[k],top=y+2*k,count=rows[k+1]
+        c.fillStyle='#25132e'
+        c.fillRect(left,top,4*count,4)
+        for(let j=0;j<count;j++){
+          c.fillStyle=j===0&&k===2?'#fc6753':'#573254'
+          c.fillRect(left+4*j+1,top+1,2,2)
+        }
+      }
+    }
+  }
   function expression(){
     const goodbye=life===0,broken=goodbye&&death>=0,angry=!goodbye&&patience>=3
     const flinch=stagger>0&&!broken
@@ -15000,6 +15033,7 @@ function synthSphere(root){
       line(ink,6,64,67,64+s*7,66,64+s*17,69,64+s*22,67)
       line(ink,3,64+s*22,67,64+s*25,63)
     }
+    if(online&&life<maxHP)panelDamage()
     if(goodbye&&!broken&&!reduced.matches&&death> -4.15){
       const y=round(age*32)%91
       c.drawImage(ledMap.image,0,y,122,3,6,y,122,3)
@@ -15050,6 +15084,7 @@ function synthSphere(root){
     online=false
     spared=true
     stagger=0
+    frame=0
     return true
   }
   function relief(t,lips,dt,winking){
@@ -15329,9 +15364,13 @@ function synthBike(root){
       pulse=.151-.073*rev
     }
   }
-  function hint(){
+  function hint(aimRequired=false){
     if(riding)return ['[E]  DISMOUNT',park]
-    if(near())return ['[E]  RIDE HOUSE SPECIAL',mount]
+    if(!near())return
+    // In the Pit, an intentional look at the saddle can override mercy.
+    // near() left the unit direction from the camera to the seat in delta.
+    if(aimRequired&&camera.getWorldDirection(candidate).dot(delta)<.9)return
+    return ['[E]  RIDE HOUSE SPECIAL',mount]
   }
   function dispose(){
     riding=false
@@ -15625,13 +15664,17 @@ function synthFinale(root,radio,sphere,reduced){
 ;
 
 // synth-walkout
-// Film-only cast. The simulation is frozen, so no chairs, spills, door
-// animation or departing guests enter collision, scoring or gameplay AI.
+// The cabaret stays furnished throughout play. Only the movie moves the
+// service shutter. Seats and extras never enter hit tests or the FX ledger.
 function synthWalkout(parent,reduced,sign,staffDoor){
   const {sin,cos,PI}=Math,{smoothstep:ease,lerp:mix,clamp}=T.MathUtils
   const scene=group(parent),gpu=renderer.isWebGLRenderer
-  scene.name='Uncanny Valley • Walkout'
-  const rig=gpu?new T.Group():scene
+  scene.name='Cabaret • House'
+  const company=group(scene)
+  company.name='Uncanny Valley • Walkout'
+  const furniture=group(scene)
+  furniture.name='Cabaret • Stools'
+  const rig=gpu?new T.Group():company
   const guests=[],drinks=[],batches=new Map(),palette=new Map()
   const ink=0x241630,gold=0xffba40,white=0xfff2cd,red=0xc2194d
   const doorHeight=staffDoor.position.y
@@ -15659,7 +15702,7 @@ function synthWalkout(parent,reduced,sign,staffDoor){
     if(gpu){
       node=group(p)
       if(!batches.has(g))batches.set(g,{parts:[]})
-      batches.get(g).parts.push({node,color:new T.Color(color)})
+      batches.get(g).parts.push({node,color:new T.Color(color),fixed:p.parent===furniture})
     }else{
       if(!palette.has(color))palette.set(color,new T.MeshLambertMaterial({color}))
       node=new T.Mesh(g,palette.get(color))
@@ -15672,9 +15715,12 @@ function synthWalkout(parent,reduced,sign,staffDoor){
   // entire company, with the same pose data driving software meshes.
   function bake(){
     for(const [shape,b] of batches){
+      // Stools occupy a fixed prefix that can remain after the walkout.
+      b.parts.sort((a,b)=>Number(b.fixed)-Number(a.fixed))
+      b.fixedCount=b.parts.filter(p=>p.fixed).length
       const m=b.mesh=new T.InstancedMesh(shape,surface,b.parts.length)
       m.name='Cabaret • Guests'
-      m.frustumCulled=false
+      m.boundingSphere=new T.Sphere(new V(19,1.35,7),7.1)
       m.instanceMatrix.setUsage(T.DynamicDrawUsage)
       b.parts.forEach(({color},i)=>m.setColorAt(i,color))
       scene.add(m)
@@ -15691,7 +15737,7 @@ function synthWalkout(parent,reduced,sign,staffDoor){
   sign(11.5,3.46,7,3.72,.74,'EXIT   •   STRIP',PI/2,'#6effbd',scene)
   sign(18.3,3.43,-1.63,3.85,.74,'EXIT   •   STAFF',0,'#6effbd',scene)
   function stool(x,z){
-    const chair=group(rig,x,.022,z)
+    const chair=group(furniture,x,.022,z)
     part(chair,disc,ink,0,.033,0,.59,.06)
     part(chair,disc,gold,0,.076,0,.45,.039)
     part(chair,disc,0x715779,0,.27,0,.11,.39)
@@ -15771,16 +15817,17 @@ function synthWalkout(parent,reduced,sign,staffDoor){
   }
   staff(22,3.44,8.62,9.9,19.55,3.33)
   staff(22,5.13,8.51,10.19,18.45,3.67,5.02)
-  staff(22,6.25,9.41,11.2,17.44,3.55)
+  // Two stragglers cross the staff threshold during the final wide shot.
+  staff(22,6.25,9.41,13.21,17.44,3.55)
   staff(20.15,4.51,8.31,9.85,19.54,3.64)
   staff(20.15,5.79,9.12,10.8,18.48,3.15)
   staff(17.6,5.24,8.83,10.64,17.34,3.44)
-  staff(15.34,5.55,9.33,11.35,18.6,3.33)
+  staff(15.34,5.55,9.33,14.49,18.6,3.33)
   strip(22,7.89,8.68,11.6,7.13,2.97)
   strip(22,9.45,9.52,13.35,7.23,3.05,12.72)
   strip(22,10.99,9.8,12.05,6.94,3.4)
   strip(20.15,7.99,8.45,10.66,6.62,3.25)
-  strip(20.15,9.45,9.25,12.04,7.42,2.93,8.88)
+  strip(20.15,9.45,9.25,12.36,7.42,2.93,8.88)
   strip(17.6,8.56,9.43,10.61,6.65,3.21)
   strip(15.34,8.34,8.51,10.41,7.43,3.04)
   function positionAt(g,d){
@@ -15868,11 +15915,45 @@ function synthWalkout(parent,reduced,sign,staffDoor){
     }
   }
   bake()
+  furniture.updateMatrixWorld(true)
+  let empty=false,nextIdle=0
   function pose(t){
     staffDoor.position.y=doorHeight+3.8*ease(t,11.9,13.3)
     for(const g of guests)animate(g,t)
     for(const item of drinks)splash(item,t)
     poseBatches()
+  }
+  // Keep the central aisle clear when the player or motorcycle passes
+  // through a seat. Away from the camera the rig only needs idle poses.
+  function idle(age,player){
+    if(age<nextIdle)return
+    nextIdle=age+.1
+    if(empty||player.x<0||player.z< -10||player.z>20)return
+    const t=reduced.matches?0:1.5+Math.sin(age*.64)
+    for(const g of guests){
+      animate(g,t)
+      const clearance=ease(Math.hypot(player.x-g.x,player.z-g.z),.52,1.43)
+      g.base.scale.multiplyScalar(Math.max(.0001,clearance))
+      g.shadow.scale.multiplyScalar(Math.max(.0001,clearance))
+    }
+    for(const item of drinks){
+      splash(item,t)
+      item.cup.scale.multiplyScalar(item.g.base.scale.x/item.g.size)
+    }
+    poseBatches()
+  }
+  function open(){
+    for(const {mesh} of batches.values())mesh.frustumCulled=false
+    pose(0)
+    return {pose,dispose(){
+      staffDoor.position.y=doorHeight
+      empty=true
+      company.removeFromParent()
+      for(const {mesh,fixedCount} of batches.values()){
+        mesh.count=fixedCount
+        mesh.frustumCulled=true
+      }
+    }}
   }
   function dispose(){
     staffDoor.position.y=doorHeight
@@ -15881,7 +15962,8 @@ function synthWalkout(parent,reduced,sign,staffDoor){
     for(const g of [block,oval,taper,disc,surface])g.dispose()
     scene.removeFromParent()
   }
-  return {pose,dispose}
+  pose(0)
+  return {pose,dispose,open,idle}
 }
 
 ;
@@ -16152,7 +16234,17 @@ function synthBanter(radio,boss){
 // The open mic borrows the real cabaret and pauses combat on the film clock.
 function synthKaraoke(root,reduced,radio,audience){
   const audienceKey='synth-fx-walkout',fx=radio.recording(audienceKey)
-  if(!webAudioVoices)fx.preload='auto'
+  // Check readiness on the film clock. Decoder callbacks must never start
+  // a sound after a pause or a skip. A failed track leaves the others intact.
+  function prepare(clip){
+    if(webAudioVoices){
+      let decoded=false
+      const loaded=clip.load().then(()=>{decoded=true},()=>{})
+      return {loaded,ready:()=>decoded}
+    }
+    clip.preload='auto'
+    return {ready:()=>clip.readyState>=2}
+  }
   let started=false,resumeFX=false
   function crowdSound(t){
     if(t>=stop){
@@ -16161,7 +16253,7 @@ function synthKaraoke(root,reduced,radio,audience){
     }
     const level=fxLevel.valueAsNumber/100
     if(fx.volume!==level)fx.volume=level
-    if(!started&&t>=3.5){
+    if(!started&&t>=3.5&&t<18&&effectsReady.ready()){
       started=true
       fx.currentTime=Math.max(0,t-3.5)
       fx.play().catch(()=>{})
@@ -16181,10 +16273,35 @@ function synthKaraoke(root,reduced,radio,audience){
     [.45,'applause',1.04],[5.13,'crowd',1.04],[9.37,'feet',1.23],[14.19,'exits',2.4]
   ].map(([at,id,turn])=>{
     const key='synth-bill-'+id,line=SynthDialogue[key],clip=radio.recording(key)
-    if(!webAudioVoices)clip.preload='auto'
-    return {at:start+at,id,turn,key,line,clip}
+    return {at:start+at,id,turn,key,line,clip,...prepare(clip)}
   })
+  const effectsReady=prepare(fx)
   const backing=radio.recording(band)
+  // Fetch the band in parallel with the opener. Keep the first syllable
+  // even when the native media element or phone decoder needs a few seconds.
+  const opener=patter[0]
+  let release
+  backing.startGate=new Promise(resolve=>{release=resolve})
+  const gateTimeout=setTimeout(release,5000)
+  function clearGate(){
+    clearTimeout(gateTimeout)
+    if(!webAudioVoices){
+      opener.clip.removeEventListener('loadeddata',release)
+      opener.clip.removeEventListener('error',release)
+    }
+  }
+  backing.startGate.then(clearGate)
+  if(webAudioVoices){
+    backing.load().catch(()=>{})
+    opener.loaded.then(release)
+  }else{
+    backing.preload='auto'
+    if(opener.ready()||opener.clip.error)release()
+    else{
+      opener.clip.addEventListener('loadeddata',release)
+      opener.clip.addEventListener('error',release)
+    }
+  }
   let aside=null,resumeAside=false
   function stopAside(){
     aside?.clip.pause()
@@ -16207,11 +16324,17 @@ function synthKaraoke(root,reduced,radio,audience){
   }
   function crowdWork(t){
     crowdSound(t)
-    const next=patter.find(p=>t>=p.at&&t<p.at+p.line.duration+.18)
+    // A late line can use the gap before the next speaker. Never start a
+    // truncated joke or carry one into Penny's reply.
+    const next=patter.find(p=>t>=p.at&&t<(p.until??p.at+p.line.duration+.18))??null
     if(next!==aside){
       stopAside()
-      if(next){
-        aside=next
+      aside=next??null
+    }
+    if(aside&&!aside.until&&aside.ready()){
+      const deadline=patter[patter.indexOf(aside)+1]?.at??stop
+      if(t+aside.line.duration<=deadline){
+        aside.until=Math.min(deadline,t+aside.line.duration+.18)
         const {clip}=aside
         clip.currentTime=0
         clip.volume=voiceLevel.valueAsNumber/100
@@ -16221,12 +16344,12 @@ function synthKaraoke(root,reduced,radio,audience){
     if(t<stop){
       const gain=voiceLevel.valueAsNumber/100
       if(aside&&aside.clip.volume!==gain)aside.clip.volume=gain
-      const target=musicLevel.valueAsNumber/100*(aside&&gain>0 ? .65 : 1)
+      const target=musicLevel.valueAsNumber/100*(aside?.until&&gain>0 ? .65 : 1)
       if(Math.abs(backing.volume-target)>.001)backing.volume=target
     }
   }
   function asideTime(t){
-    return aside.clip.currentTime||Math.max(0,t-aside.at)
+    return aside.until?aside.clip.currentTime:Math.max(0,t-aside.at)
   }
   function caption(t){
     if(!aside)return 'BILL KILLEM   /   SING ALONG'
@@ -16292,9 +16415,15 @@ function synthKaraoke(root,reduced,radio,audience){
     audience.pose(t)
     if(t<1.46){
       shot(27.96,2.9,7.9,19,1.24,6.9,45+26*narrow)
-    }else if(t>=3.6&&t<4.45||t>=7.76&&t<8.34){
-      shot(24.61,1.86,6.51,20.32,1.14,6.82,56+22*narrow)
-    }else if(t>=4.45&&t<5.6||t>=8.34&&t<9.4||t>=12.1&&t<13.51){
+    }else if(t>=3.6&&t<4.45){
+      // Follow each windup through release, then cut to the matching impact.
+      shot(24.8,1.84,4.09,22.22,1.27,5.47,48+17*narrow)
+    }else if(t>=7.67&&t<8.3){
+      // Look down the aisle between rows so the amber cup clears the front row.
+      shot(21.45,2.02,11.8,20.53+.32*narrow,1.32,9.4,46+21*narrow)
+    }else if(t>=11.52&&t<12.15){
+      shot(23.85,2.08,6.85,22.81,1.63,9.12,46+19*narrow)
+    }else if(t>=4.45&&t<5.6||t>=8.3&&t<9.4||t>=12.15&&t<13.51){
       const side=t<8?1:-1
       shot(24.66,1.86,6.5+side*3.09,25.63,1.68,6.43,42+17*narrow)
     }else if(t>=9.4&&t<11.24){
@@ -16302,7 +16431,7 @@ function synthKaraoke(root,reduced,radio,audience){
       shot(25.17,2.6+.93*u,7.05,19,1.2,7,48+30*narrow)
     }else if(t>=13.51&&t<15.45||t>=16.5&&t<stop){
       const u=pan(13.51,stop)
-      shot(23.3+.54*u,4.6,10.77,15.5,1.37,3.41,57+31*narrow)
+      shot(23.3+.54*u+.63*narrow,4.6,10.77+.92*narrow,15.5,1.37,3.41,57+32*narrow)
     }else if(t<verse+bar){
       const u=pan(0,verse+bar)
       shot(24.35+.45*u,1.62,3.28+.5*u,26,1.57,6.44,42-5*u+23*narrow)
@@ -16343,6 +16472,8 @@ function synthKaraoke(root,reduced,radio,audience){
     }
   }
   function dispose(){
+    release()
+    backing.startGate=null
     stopAside()
     fx.pause()
     audience.dispose()
@@ -16350,7 +16481,7 @@ function synthKaraoke(root,reduced,radio,audience){
     bill.removeFromParent()
   }
   pose(0)
-  return {pose,frame,singalong,dispose,cues,duration,pause,resume,crowdWork,preload:[patter[0].key,audienceKey,...patter.slice(1).map(p=>p.key)]}
+  return {pose,frame,singalong,dispose,cues,duration,pause,resume,crowdWork}
 }
 
 
@@ -16402,7 +16533,7 @@ function synthFilm(root,radio,neon,sphere,banter,show,report,walkout){
       const scene=cut
       cut.act=synthKaraoke(root,reduced,radio,walkout())
       length.karaoke=cut.act.duration
-      radio.preload([...cut.act.preload,...cut.act.cues.slice(1).map(m=>m[2])],()=>cut===scene)
+      radio.preload(cut.act.cues.slice(1).map(m=>m[2]),()=>cut===scene)
     }else if(kind==='death'){
       hurt=0
       cut.clock=ReelSound.start('death')
@@ -16874,7 +17005,7 @@ function synthCity(root,stash,wrap){
   const practical=PracticalFX.ledger()
   // Revisit the most expensive loss during Penny's checkout shot.
   let loss
-  const cast=synthFilm(root,radio,neon,boss,banter,show,()=>({...practical.report(),focus:loss?.center}),()=>synthWalkout(root,reduced,sign,staff[1].shutter))
+  const cast=synthFilm(root,radio,neon,boss,banter,show,()=>({...practical.report(),focus:loss?.center}),()=>house.open())
   // All grounded props share a single soft contact pass. A removed prop
   // retires its own instance when its gameplay volume is destroyed.
   const shadows=[]
@@ -17114,6 +17245,8 @@ function synthCity(root,stash,wrap){
   for(const z of [5.45,8.55])for(const offset of [0,.14]){
     deco(-20.7,.027,z+offset,19.44,.011,.055,offset?0x8d5463:0xe3a250)
   }
+  // Share one set of seats and extras across arrival, performance and aftermath.
+  const house=synthWalkout(root,reduced,sign,staff[1].shutter)
   // Uncanny Valley. Low stage is walkable with a normal step.
   solids.push(hull(27.4,.15,7,6.8,.30,10))
   for(const z of [3.45,10.55]){
@@ -17254,9 +17387,10 @@ function synthCity(root,stash,wrap){
     if(Math.abs(feet.z+7)<1.9&&Math.abs(feet.x)>8&&Math.abs(feet.x)<13.2&&!controls[feet.x<0?0:1].on)
       return [Math.abs(feet.x)<11?'EXIT ONLY   /   USE MAIN ENTRANCE':'CUT UPLINK TO OPEN']
     if(!unlockedGate()&&Math.abs(feet.x)<6.65&&feet.z< -12.6)return ['LOCKED   /   CUT BOTH UPLINKS']
-    const ride=bike.hint()
+    const canSpare=boss.active&&feet.z< -18.5
+    const ride=bike.hint(canSpare)
     if(ride)return ride
-    if(boss.active&&feet.z< -18.5)return ['[E]  SPARE THE SPHERE',spare]
+    if(canSpare)return ['[E]  SPARE THE SPHERE',spare]
     const use=hospitality.hint()
     if(use)return use
     let nearest
@@ -17280,6 +17414,7 @@ function synthCity(root,stash,wrap){
     if(boss.spared)return
     age+=dt
     radio.tick();feedback.advance(dt)
+    house.idle(age,feet)
     neon.tick(dt);show.tick(dt);casino.tick(dt);bike.tick(dt)
     breakables.tick(dt)
     if(unlockedGate()){
@@ -17367,7 +17502,7 @@ function synthCity(root,stash,wrap){
     text((phone?'MAP':'TAB')+'  •  CLOSE     ACTION CONTINUES',mx,h-12,10,aqua)
   }
   function dispose(){
-    hospitality.clear();cast.dispose();radio.dispose();feedback.dispose()
+    hospitality.clear();cast.dispose();house.dispose();radio.dispose();feedback.dispose()
     bike.dispose();boss.dispose();casino.dispose();show.dispose();neon.dispose()
     for(const r of garbage)r.dispose()
   }
