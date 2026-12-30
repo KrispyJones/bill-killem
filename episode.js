@@ -6208,7 +6208,12 @@ const MidnightGuns=(()=>{
         gunHit(direct,weapons[2].damage,end,5,true)
       }
       if(!crate&&!hits.length)midnight.lot?.impact?.(end)
-      if(crate)LastCallFX.fire(crate,weapons[5].damage)
+      if(crate){
+        // The Sphere is a screen outside the actor list. Include the rocket's
+        // inner blast once for a direct hit on its lit face.
+        const face=crate.item&&crate.item===midnight.lot?.boss
+        LastCallFX.fire(crate,face?weapons[2].damage+156:weapons[5].damage)
+      }
       // Back off the impact face so the struck wall blocks splash only
       // on its far side. The same cover rule applies to Bill and enemies.
       const center=end.clone().addScaledVector(r.dir,-.044)
@@ -6852,7 +6857,7 @@ function move(dt){
   if(production?.view?.flank())wish.set(0,0,-production.view.sideMove(axis)*8.6)
   else{
     wish.set(axis('D')-axis('A')+(phone?.x||0),0,axis('S')-axis('W')+(phone?.z||0))
-    wish.applyAxisAngle(vertical,camera.rotation.y).clampLength(0,1).multiplyScalar(8.6)
+    wish.applyAxisAngle(vertical,camera.rotation.y).clampLength(0,1).multiplyScalar(midnight?.lot?.bike?.riding?14.62:8.6)
   }
   const blend=1-Math.exp(-(grounded?21:5)*dt)
   for(const a of ['x','z']) velocity[a]+=(wish[a]-velocity[a])*blend
@@ -8809,7 +8814,8 @@ const MidnightMaps=[
   {
     title:'BALLSYWOOD',zone:'BALLSYWOOD',task:'SHOWTIME  /  START PROJECTOR',exit:'FINAL CUT',
     kit:1,flavor:'STOP THE PIRATE FEED WITH STAR & ROXY'
-  }
+  },
+  {title:'SYNTH CITY',zone:'SYNTH CITY',synth:true,kit:5,flavor:'THE HOUSE ALWAYS KNOWS'}
 ]
 
 ;
@@ -9334,6 +9340,15 @@ const ballsywoodRadio=(()=>{
   }
   const overruns=[[2,'Insurance'],[4,'Cost'],[7,'Dinner'],[10,'Pay']]
   function channel(reduced){
+    // Register these once, before phone-audio wraps the shared voice list.
+    if(typeof SynthDialogue!=='undefined')for(const [key,line] of Object.entries(SynthDialogue)){
+      if(line.textOnly||slots.has(key))continue
+      const audio=new Audio()
+      audio.preload='none'
+      audio.src='voice/'+key+'.wav'
+      slots.set(key,voices.length)
+      voices.push(audio);subtitles.push(line.text)
+    }
     for(const [key,text] of [...Object.entries(BallsywoodLines),...Object.entries(narrator).map(([k,[line]])=>[k,line])]){
       if(slots.has(key))continue
       const audio=new Audio()
@@ -9376,18 +9391,21 @@ const ballsywoodRadio=(()=>{
       voices[lineIndex[live.comeback]].load?.()?.catch(()=>{})
     }
     function speak(actor,key,text,priority=false){
-      const index=actor==='Bill'?lineIndex[key]:slots.get(key)
-      const duration=actor==='Bill'?BillPerformance.clips[key].duration:narrator[key]?.[1]??BallsywoodCues[key]
+      const guest=typeof SynthDialogue!=='undefined'&&SynthDialogue[key]
+      const index=guest?.textOnly?-1:slots.get(key)??lineIndex[key]
+      const duration=guest?.duration??(actor==='Bill'?BillPerformance.clips[key]?.duration:narrator[key]?.[1]??BallsywoodCues[key])
       if(index==null||!duration)return false
       // Incidental one-liners can wait for another kill. Only deliberate
       // interactions and cinematic dialogue can take over an active voice.
       if(!priority&&(speaking!==null||live||pendingCallout))return false
       waiting=invoice=null
       silenceBill()
-      live={actor,key,text,index,start:voiceClock,duration}
+      live={actor,key,text,index,start:voiceClock,duration,guest}
       duckUntil=voiceClock+duration+.12
-      speaking=index
-      startLine()
+      if(!guest?.textOnly){
+        speaking=index
+        startLine()
+      }
       return duration
     }
     // A fast second click (notably an arcade result) gets a single reply
@@ -9419,7 +9437,9 @@ const ballsywoodRadio=(()=>{
     }
     function draw(w,h,rect,text,cinema=false,tip=null){
       if(!live)return false
-      const {actor,text:caption,start,duration}=live
+      const {actor,text:caption,start,duration,guest}=live
+      const at=speaking===live.index?voices[live.index].currentTime:Math.min(voiceClock-start,duration)
+      const line=guest?.cues?.find(([end])=>at<end)?.[1]??caption
       const agentCall=actor==='Penny',color=agentCall?'#69f6df':'#ffd567'
       // Leave the middle of the picture clear. In landscape the card sits
       // between both thumbs, just above the permanent status strip.
@@ -9430,13 +9450,14 @@ const ballsywoodRadio=(()=>{
       const left=x+10+portrait,width=x+size-left-8
       // Break long captions at the actor's pause when both phrases fit.
       // Do this only on a new line or after a change of screen orientation.
-      if(live.width!==width){
+      if(live.width!==width||live.line!==line){
         live.width=width
-        live.rows=hudLines(caption,11,width)
+        live.line=line
+        live.rows=hudLines(line,11,width)
         if(agentCall&&live.rows.length===2){
-          const split=caption.search(/[.!?,] /)+1
-          if(split&&Math.max(split,caption.length-split-1)<=Math.floor(width/(11*.63)))
-            live.rows=[caption.slice(0,split),caption.slice(split+1)]
+          const split=line.search(/[.!?,] /)+1
+          if(split&&Math.max(split,line.length-split-1)<=Math.floor(width/(11*.63)))
+            live.rows=[line.slice(0,split),line.slice(split+1)]
         }
       }
       const rows=live.rows
@@ -9446,8 +9467,7 @@ const ballsywoodRadio=(()=>{
       rect(x,y,3,height,color)
       if(agentCall){
         // Follow the clip, including its breaths, network buffering and pauses.
-        const at=speaking===live.index?voices[live.index].currentTime:duration
-        pennyPortrait(ctx,x+5,y+Math.floor((height-portrait)/2)-1,portrait,live.key,at,reduced.matches)
+        pennyPortrait(ctx,x+5,y+Math.floor((height-portrait)/2)-1,portrait,live.key,at,reduced.matches||guest?.textOnly)
       }
       const header=agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
       const label=tip&&width<header.length*6.3+tip.length*6.3+6?actor.toUpperCase():header
@@ -9480,7 +9500,7 @@ const ballsywoodRadio=(()=>{
 // Ballsywood Boulevard. Local paint, folded polygon strips and a palette atlas.
 // Map coordinates are quarter metres. Within a model each dimension is in metres.
 // Outward faces are specified counterclockwise. Canvas expects 4 vertices per quad.
-function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
+function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced,propsOnly=false}){
   const {PI,sin,cos}=Math,TAU=2*PI
   let state=4319
   const next=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
@@ -9560,6 +9580,7 @@ function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
     }
     return {face,strip,lip,lathe,geometry,bake}
   }
+  if(propsOnly)return {car,palm,mat,meshBuilder}
   const supersky=paint(1024,512,(c,w,h)=>{
     const grad=c.createLinearGradient(0,0,0,h*.5)
     for(const [t,ink] of [[0,'#0c071f'],[.45,'#171742'],[.68,'#35255d'],[.81,'#804070'],[.91,'#ee6361'],[1,'#ffb76a']])grad.addColorStop(t,ink)
@@ -10484,6 +10505,7 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
 // All prices are in dollars. The studio picks up the tab, Bill gets the points.
 const PracticalFX=(()=>{
   const prices={
+    Slots:['Slot machine',850],Felt:['Casino table',650],
     Taxi:['Stunt taxi',18000],Sedan:['Picture car',24000],
     Streetlight:['Streetlight',1200],Freight:['Freight crate',180],
     Dumpster:['Dumpster',640],Trash:['Prop trash bags',30],Condenser:['A/C unit',2100],
@@ -13311,7 +13333,7 @@ function ballsywood(root,makeItem){
     if(feet.x>=61.6&&feet.z>38)story.lobby()
     if(reader.open)story.gate()
     if(power)deployBridge(dt)
-    elapsed+=dt
+    feedback.advance(dt)
     if(feet.y<0&&feet.x>=95&&feet.z<15.5){
       jumpTo(409,69,loft,0)
       midnight.wound(10);hurt=.21;announce('STUNT NET   /   -10')
@@ -13442,6 +13464,51 @@ function ballsywood(root,makeItem){
   flushBatches(shell)
   shell.updateMatrixWorld(true)
   shell.traverse(o=>o.matrixAutoUpdate=false)
+  const feedback=episodeImpacts(moving,breakables,reduced,impact,()=>story.pass())
+  const {kicks,gunHit,detonation,collected,render,cue}=feedback
+  function dispose(){
+    feedback.dispose()
+    atlas.removeEventListener('load',develop)
+    cast.dispose();radio.dispose();story.dispose()
+    city.dispose()
+    for(const tip of tips)tip.note.removeFromParent()
+    tips.length=0;nextTip=0
+    for(const r of garbage)r.dispose()
+    clubMix=0;applyMix()
+  }
+  let jamEnd=0
+  const radio=ballsywoodRadio(reduced)
+  const cinema=ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,concealLead)
+  const cast=ballsywoodCast(dancers,radio,reduced,cinema)
+  const story=ballsywoodStory((event,name)=>{
+    if(event==='solo'||event==='draw')return cast.begin(event,dancers.find(d=>d.name===name))
+    if(event==='pass'){
+      stash('pass',332/4,153/4,loft)
+      props.badge(items.at(-1))
+    }else if(event==='bridge'){
+      sound(115,57,.75,.16,true)
+    }else if(event==='jam'){
+      const guards=exitCrew.filter(f=>f.health>0)
+      if(!guards.length)return false
+      jamEnd=age+7
+      for(const f of guards){
+        MidnightFoes.jam(f,7)
+        if(!reduced.matches)burst(f.root.position.clone().add(new V(0,1.5,0)),cyan,10)
+      }
+      sound(1660,125,.38,.18)
+    }else if(event==='starTip'||event==='roxyTip'){
+      const star=event==='starTip',d=dancers.find(d=>d.name===(star?'Star':'Roxy'))
+      // Put supplies on the front lip, clear of the dancer and her close-up.
+      stash(star?'armor':'ammo',d.root.position.x-d.side*1.95,258/4,.94)
+      items.at(-1).stageGift=true
+    }
+  },radio.speak)
+  animate(0,false)
+  return {shell,breakables,practical,kicks,gunHit,detonation,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+}
+
+
+function episodeImpacts(moving,breakables,reduced,impact,pass){
   // One visual-only player per visit. Keep the host clock, audio and compositor.
   let elapsed=0
   const fx=new URLSearchParams(location.search).get('feel')==='off'?null:
@@ -13496,7 +13563,7 @@ function ballsywood(root,makeItem){
     }
   }
   function collected(item){
-    if(item.id==='pass')story.pass()
+    if(item.id==='pass')pass()
     const tint={health:0xff4c63,armor:0x50dcff,pass:0xff335a}
     cue('collect',item.root,tint[item.id]??0xffc955,.62)
   }
@@ -13509,45 +13576,2258 @@ function ballsywood(root,makeItem){
   function dispose(){
     reduced.removeEventListener('change',motion)
     fx?.dispose()
-    atlas.removeEventListener('load',develop)
-    cast.dispose();radio.dispose();story.dispose()
-    city.dispose()
-    for(const tip of tips)tip.note.removeFromParent()
-    tips.length=0;nextTip=0
-    for(const r of garbage)r.dispose()
-    clubMix=0;applyMix()
   }
-  let jamEnd=0
-  const radio=ballsywoodRadio(reduced)
-  const cinema=ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,concealLead)
-  const cast=ballsywoodCast(dancers,radio,reduced,cinema)
-  const story=ballsywoodStory((event,name)=>{
-    if(event==='solo'||event==='draw')return cast.begin(event,dancers.find(d=>d.name===name))
-    if(event==='pass'){
-      stash('pass',332/4,153/4,loft)
-      props.badge(items.at(-1))
-    }else if(event==='bridge'){
-      sound(115,57,.75,.16,true)
-    }else if(event==='jam'){
-      const guards=exitCrew.filter(f=>f.health>0)
-      if(!guards.length)return false
-      jamEnd=age+7
-      for(const f of guards){
-        MidnightFoes.jam(f,7)
-        if(!reduced.matches)burst(f.root.position.clone().add(new V(0,1.5,0)),cyan,10)
-      }
-      sound(1660,125,.38,.18)
-    }else if(event==='starTip'||event==='roxyTip'){
-      const star=event==='starTip',d=dancers.find(d=>d.name===(star?'Star':'Roxy'))
-      // Put supplies on the front lip, clear of the dancer and her close-up.
-      stash(star?'armor':'ammo',d.root.position.x-d.side*1.95,258/4,.94)
-      items.at(-1).stageGift=true
-    }
-  },radio.speak)
-  animate(0,false)
-  return {shell,breakables,practical,kicks,gunHit,detonation,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {kicks,gunHit,detonation,collected,render,cue,dispose,advance(dt){elapsed+=dt}}
 }
 
+;
+
+// synth-neon
+// Synth City • The Strip. Painted windows, dimensional fins and marquee bulbs
+// share a single baked draw per frontage. All dimensions here are in metres.
+function synthNeon(root,moving){
+  const owned=new Set(),panels=[],signs=[]
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+  let age=0,restoreSky,seed=6945
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const {sin,cos,PI}=Math
+  const ink='#140d27',gold='#ffb13d',white='#ffefb9',pink='#ff2269',ice='#4affff'
+  const palettes=[
+    ['#411539','#97315c',pink,gold],
+    ['#0b243d','#126283',ice,'#ff5450'],
+    ['#462030','#9b4130',gold,white],
+    ['#201548','#453478','#729fff','#f34bef']
+  ]
+  function keep(obj){owned.add(obj);return obj}
+  function place(mesh,x,y,z,yaw,parent=root){
+    mesh.position.set(x,y,z);mesh.rotation.y=yaw
+    parent.add(mesh);panels.push(mesh)
+    return mesh
+  }
+  function text(c,str,x,y,w,h,shade,face='Impact, Arial Black, sans-serif'){
+    c.font='900 '+Math.floor(h)+'px '+face
+    c.textBaseline='middle'
+    c.textAlign='center'
+    c.fillStyle=shade
+    c.fillText(str,x,y,w)
+  }
+  function glow(c,color,r){c.shadowColor=color;c.shadowBlur=r}
+  function rect(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+  function dots(c,x,y,n,dx,dy,size=2,step=0){
+    for(let i=0;i<n;i++)rect(c,x+i*dx,y+i*dy,size,size,(i+step)%4===0?gold:white)
+  }
+  // Use an atlas of swatches above the illustration for the extruded trim.
+  // Emit quads in the shared software and WebGL vertex order.
+  function batch(w,h,draw,palette){
+    const verts=[],uv=[],tri=[]
+    const map=keep(paint(w,h+8,c=>{
+      c.save();c.translate(0,8);draw(c,w,h);c.restore()
+      palette.forEach((color,i)=>rect(c,8*i,0,8,8,color))
+    }))
+    function quad(a,b,c,d,key){
+      const i=verts.length/3
+      verts.push(...a,...d,...b,...c)
+      tri.push(i,i+2,i+1,i+2,i+3,i+1)
+      const [l,t,r,u]=Array.isArray(key)?key:[key*8+4,-4,key*8+4,-4]
+      uv.push(l/w,(h-u)/(h+8),l/w,(h-t)/(h+8),r/w,(h-u)/(h+8),r/w,(h-t)/(h+8))
+    }
+    function face(l,b,r,t,z,k){quad([l,b,z],[r,b,z],[r,t,z],[l,t,z],k)}
+    function trim(l,b,r,t,z,f,k){
+      face(l,b,r,t,f,k)
+      quad([l,t,f],[r,t,f],[r,t,z],[l,t,z],1)
+      quad([l,b,z],[r,b,z],[r,b,f],[l,b,f],0)
+      quad([l,b,z],[l,b,f],[l,t,f],[l,t,z],0)
+      quad([r,b,f],[r,b,z],[r,t,z],[r,t,f],1)
+    }
+    function finish(name,x=0,y=0,z=0,yaw=0){
+      const g=keep(new T.BufferGeometry())
+      g.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+      g.setIndex(tri);g.computeVertexNormals();g.computeBoundingSphere()
+      const mesh=keep(new T.InstancedMesh(g,keep(backlit(map,1.47)),1))
+      mesh.setMatrixAt(0,new T.Matrix4())
+      mesh.name=name
+      return place(mesh,x,y,z,yaw)
+    }
+    return {quad,face,trim,finish}
+  }
+  function facade(x,z,width,height,yaw=0,name='',variant=0){
+    const style=Math.abs(variant|0)%4,[base,edge,hot,flash]=palettes[style]
+    const w=Math.max(128,Math.min(512,Math.round(width*36)))
+    const h=Math.max(96,Math.min(384,Math.round(height*36)))
+    const half=width*.5
+    const roof=Math.min(height*.88,4.68),cornice=roof*.672
+    const top=Math.round(h-h*roof/height),bottom=Math.round(h-h*cornice/height)
+    const count=Math.max(1,Math.round(width/2.45))
+    const atlas=batch(w,h,(c)=>{
+      rect(c,0,0,w,h,base)
+      const cw=w/count
+      // Stepped hotel window bays. Closed shades interrupt the light grid.
+      const floors=Math.max(1,Math.round((height-roof)/2.7)),floorH=top/floors
+      for(let floor=0;floor<floors;floor++){
+        const band=floor*floorH
+        rect(c,0,band,w,floorH*.17,edge)
+        rect(c,0,band+floorH*.17,w,2,ink)
+        for(let i=0;i<count;i++){
+          const a=i*cw
+          rect(c,a+cw*.14,band+floorH*.27,cw*.72,floorH*.63,ink)
+          for(let j=0;j<3;j++){
+            const shade=rnd()>.42?'#2b2344':rnd()>.4?'#e1874c':'#ffde84'
+            rect(c,a+cw*(.16+.23*j),band+floorH*.32,cw*.21,floorH*.49,shade)
+          }
+          rect(c,a+cw*.14,band+floorH*.42,cw*.72,1,base)
+          rect(c,a+cw*.14,band+floorH*.87,cw*.72,1,hot)
+        }
+      }
+      // Ground-level smoked glass, reflected strips and slot-machine banks.
+      const bh=h-bottom
+      for(let i=0;i<count;i++){
+        c.save()
+        c.translate(i*cw,bottom);c.scale(cw/80,bh/100)
+        const grad=c.createLinearGradient(0,0,0,100)
+        grad.addColorStop(0,ink);grad.addColorStop(.48,edge);grad.addColorStop(1,ink)
+        rect(c,0,0,80,100,grad)
+        if(style===2||/pawn|loan|jewel|cash/i.test(name)){
+          // Velvet pedestals in the pawn shops. A different stone per bay.
+          rect(c,7,68,66,11,ink)
+          for(let j=0;j<3;j++){
+            const xx=19+j*21,yy=j===1?54:61
+            const color=[gold,ice,pink][(i+j)%3]
+            rect(c,xx-8,yy+3,16,75-yy,ink)
+            rect(c,xx-8,yy+3,16,1,flash)
+            c.fillStyle=color
+            c.beginPath();c.moveTo(xx-8,yy-8);c.lineTo(xx-4,yy-12);c.lineTo(xx+4,yy-12)
+            c.lineTo(xx+8,yy-8);c.lineTo(xx,yy);c.fill()
+            rect(c,xx-6,yy-9,12,1.5,white)
+          }
+          rect(c,0,70,80,1,hot)
+        }else if(style===3){
+          // Synth's eye logo on a wall of closed-circuit monitors.
+          for(let k=0;k<6;k++){
+            const xx=6+(k%3)*23,yy=39+Math.floor(k/3)*17
+            rect(c,xx,yy,22,16,ink)
+            rect(c,xx+2,yy+2,18,12,edge)
+            rect(c,xx+5,yy+6,12,4,hot)
+            rect(c,xx+8,yy+5,6,6,white)
+            rect(c,xx+10,yy+6,3,4,ink)
+            rect(c,xx+2,yy+14,1,1,pink)
+          }
+        }else for(let j=0;j<3;j++){
+          const xx=9+22*j,cc=[hot,flash,white][(i+j)%3]
+          rect(c,xx,39,19,44,ink)
+          rect(c,xx+2,35,15,8,ink)
+          rect(c,xx+3,36,13,3,cc)
+          rect(c,xx+2,43,15,9,cc)
+          text(c,j===2?'BAR':'777',xx+9.5,48,14,8,ink)
+          rect(c,xx+1,56,17,1,hot)
+          rect(c,xx+3,60,13,12,base)
+          rect(c,xx+3,63,10,2,'#b75773')
+        }
+        rect(c,0,0,80,100,'#190c3091')
+        c.save();c.transform(1,0,-.36,1,0,0)
+        rect(c,42,0,13,85,'#9ce0ff16');rect(c,58,0,3,85,'#ffeed72a')
+        c.restore()
+        rect(c,0,0,80,7,ink)
+        rect(c,0,6,80,1.2,hot)
+        rect(c,0,11,80,1,flash)
+        rect(c,0,79,80,21,base)
+        rect(c,0,79,80,3,ink)
+        rect(c,0,82,80,1,edge)
+        rect(c,0,94,80,6,ink)
+        rect(c,0,96,80,1,gold)
+        if(i%3===0){
+          glow(c,hot,5)
+          text(c,['JACKPOT','24 HR','CASH','VIP'][style],40,26,57,13,hot)
+          c.shadowBlur=0
+        }
+        c.restore()
+      }
+      // A continuous lit frieze with brass returns and running lights.
+      rect(c,0,top,w,bottom-top,ink)
+      glow(c,hot,6)
+      rect(c,0,top,w,2,hot);rect(c,0,bottom-2,w,2,hot)
+      dots(c,4,top+4,w/6,6,0)
+      dots(c,4,bottom-6,w/6,6,0)
+      if(name){
+        const size=Math.max(9,(bottom-top)*.68)
+        c.shadowBlur=0
+        const face='Arial Black, Arial, sans-serif'
+        text(c,name,w/2+1,(top+bottom)*.5+2,w*.86,size,edge,face)
+        text(c,name,w/2,(top+bottom)*.5,w*.86,size,style===1?ice:white,face)
+      }else for(let i=0;i<count;i++)text(c,'◆',cw*(i+.5),(top+bottom)/2,cw*.65,(bottom-top)*.56,flash)
+      c.shadowBlur=0
+    },[ink,edge,base,hot,flash,white])
+    atlas.face(-half,0,half,height,.023,[.5,.5,w-.5,h-.5])
+    const gap=Math.min(.08,.09*width/count)
+    for(let i=0;i<=count;i++){
+      const mid=-half+gap+(width-2*gap)*i/count
+      atlas.trim(mid-gap,.03,mid+gap,cornice-.04,.024,.14,1)
+      atlas.face(mid-gap*.27,.28,mid+gap*.27,cornice-.21,.15,i%2?4:3)
+      atlas.trim(mid-gap*1.2,.03,mid+gap*1.2,.27,.14,.19,2)
+      if(height-roof>1.1)atlas.trim(mid-gap,roof+.11,mid+gap,height,.024,.08,1)
+    }
+    atlas.trim(-half,roof-.028,half,roof+.059,.024,.18,3)
+    atlas.trim(-half,cornice-.034,half,cornice+.06,.024,.27,4)
+    atlas.trim(-half,cornice+.06,half,roof-.028,.024,.212,[.5,top+2,w-.5,bottom-2])
+    return atlas.finish('Frontage • '+(name||'Hotel'),x,0,z,yaw)
+  }
+  function skyline(){
+    if(restoreSky)return
+    const prev=sky.material.map,old=renderer.textures?.get(skyMap)
+    const night=keep(paint(1024,512,(c,w,h)=>{
+      const g=c.createLinearGradient(0,45,0,264)
+      for(const [y,col] of [[0,'#080b25'],[.48,'#160f39'],[.74,'#482166'],[.9,'#a93078'],[1,'#ff8256']])g.addColorStop(y,col)
+      rect(c,0,0,w,h,g)
+      for(let i=0;i<640;i++){
+        const x=Math.floor(rnd()*w),y=Math.floor(rnd()*221)
+        rect(c,x,y,1,1,i%4?'#d8cced99':ice)
+        if(i%27===0){rect(c,x-1,y,3,1,white);rect(c,x,y-1,1,3,white)}
+      }
+      for(let i=0;i<85;i++){
+        const x=rnd()*w,y=175+rnd()*78
+        for(let j=0;j<8;j++){
+          const l=Math.floor(x+rnd()*47),t=Math.floor(y+rnd()*8),len=7+Math.floor(rnd()*41)
+          for(const d of [0,-w]){
+            rect(c,l+d,t,len,2,'#360e5166');rect(c,l+d,t+2,len,1,'#f45c9133')
+          }
+        }
+      }
+      // Searchlights fanning out from the casino roofs.
+      for(let i=0;i<11;i++){
+        const x=rnd()*w,y=124+rnd()*68,offset=33*(i%2?1:-1)
+        const l=c.createLinearGradient(0,y,0,256)
+        l.addColorStop(0,'#a8caff00');l.addColorStop(1,'#c5ccff50')
+        c.fillStyle=l;c.beginPath();c.moveTo(x,260)
+        c.lineTo(x+offset-7,y);c.lineTo(x+offset+6,y);c.fill()
+      }
+      for(let i=0;i<w;){
+        const span=4+Math.floor(rnd()*18),top=232+Math.floor(rnd()*25)
+        rect(c,i,top,span,40,'#361843')
+        for(let j=0;j<16;j++)rect(c,i+Math.floor(rnd()*span),top+2+Math.floor(rnd()*21),1,1,'#ffd678')
+        i+=span
+      }
+    }))
+    sky.material.map=night
+    if(!renderer.isWebGLRenderer)renderer.textures.set(skyMap,renderer.texture(night))
+    restoreSky=()=>{
+      sky.material.map=prev
+      if(!renderer.isWebGLRenderer){
+        if(old)renderer.textures.set(skyMap,old)
+        else renderer.textures.delete(skyMap)
+      }
+    }
+    // A single atlas and draw for the distant resort silhouettes.
+    const {quad,finish}=batch(512,384,c=>{
+      const brands=['NUL','HIGH BYTE','THE PIT','777','ODDS','CTRL','BETA','FATAL']
+      for(let i=0;i<8;i++){
+        const [base,edge,hot,flash]=palettes[i%4]
+        c.save();c.translate((i%4)*128,Math.floor(i/4)*192)
+        rect(c,0,0,128,192,ink)
+        for(let k=0;k<12;k++){
+          const x=4+k*10
+          rect(c,x,15,9,177,k%2?base:'#201439')
+          if(i%2===0&&k%4===0)rect(c,x,14,1,177,edge)
+          for(let row=0;row<24;row++){
+            if(rnd()<.56)continue
+            rect(c,x+1,17+7*row,6,3,rnd()<.3?hot:rnd()<.3?white:'#a86663')
+          }
+        }
+        glow(c,hot,5)
+        rect(c,0,0,128,2,hot);rect(c,1,1,2,191,hot);rect(c,125,1,2,191,hot)
+        rect(c,0,14,128,1,flash);text(c,brands[i],64,8,109,12,flash)
+        if(i%2)for(let j=0;j<3;j++)rect(c,0,23+j*45,128,2,hot)
+        c.restore()
+      }
+    },[ink,'#251742',pink,ice,gold,white,'#65316a','#342b65'])
+    function tower(x,z,w,d,b,h,i){
+      const x1=x-w/2,x2=x+w/2,z1=z-d/2,z2=z+d/2
+      const u=(i%4)*128,v=(i%8<4?0:192)
+      const tex=[u+1,v+1,u+127,v+191]
+      if(z<40)quad([x1,b,z2],[x2,b,z2],[x2,h,z2],[x1,h,z2],tex)
+      if(z>-55)quad([x2,b,z1],[x1,b,z1],[x1,h,z1],[x2,h,z1],tex)
+      if(x<34)quad([x2,b,z2],[x2,b,z1],[x2,h,z1],[x2,h,z2],tex)
+      if(x>-34)quad([x1,b,z1],[x1,b,z2],[x1,h,z2],[x1,h,z1],tex)
+      quad([x1,h,z2],[x2,h,z2],[x2,h,z1],[x1,h,z1],1)
+    }
+    for(let side=0;side<4;side++){
+      const across=side<2,neg=side%2===0
+      const span=across?50:61
+      for(let i=0;i<8;i++){
+        const w=span*.25-1.5,h=12+rnd()*22
+        const at=(i-3.5)*span*.25,offset=(neg?-1:1)*(9+rnd()*7)
+        const x=across?at:(neg?-34:34)+offset
+        const z=across?(neg?-55:40)+offset:at-7
+        if(side===0&&Math.abs(at)<20)continue
+        if(side===2&&(i===3||i===4))continue
+        if(side===3&&i===2)continue
+        const k=(i+side*3)%8
+        tower(x,z,across?w:10,across?10:w,-2,h,k)
+        if(i%3===1)tower(x,z,7,7,h,h+6,(k+1)%8)
+      }
+    }
+    // Needle casino. Faceted gold restaurant, glazed observatory and spire.
+    function spire(x,z,profile){
+      for(let i=0;i<12;i++){
+        const a=i*PI/6,b=a+PI/6
+        const at=([y,r],angle)=>[x+r*sin(angle),y,z+r*cos(angle)]
+        for(let j=1;j<profile.length;j++){
+          const p=profile[j-1],q=profile[j]
+          quad(at(p,a),at(p,b),at(q,b),at(q,a),q[2]??(i%2?1:6))
+        }
+      }
+    }
+    spire(44,-30,[[0,3],[22,1.1],[23,4,1],[23.7,4.75,4],[25.5,5,7],
+      [26.3,5.3,3],[27,5,1],[28.4,2.4,6],[28.7,2.2,2],[31,.42,0],[38,.12,7],[39,.18,2]])
+    // Pyramid resort with laser. Split the apex into quads for software.
+    const top=[-47,23,-14],ring=[[-36,0,-3],[-36,0,-25],[-58,0,-25],[-58,0,-3]]
+    const mid=(p,t)=>p.map((v,k)=>v*(1-t)+top[k]*t)
+    for(let i=0;i<4;i++){
+      const a=ring[i],b=ring[(i+1)%4]
+      quad(a,b,mid(b,.999),mid(a,.999),i%2?0:7)
+      for(let j=1;j<=16;j++){
+        const t=j/18
+        const up=(p,t)=>{const v=mid(p,t);v[1]+=.053;return v}
+        quad(up(a,t),up(b,t),up(b,t+.006),up(a,t+.006),j%4?6:4)
+      }
+    }
+    spire(-47,-14,[[22.5,.35],[23.5,.22,5],[76,.13,3]])
+    finish('Synth City • Resort district')
+  }
+  // An original tube layout in the style of a reclining 1950s casino sign.
+  // Two painted frames share the rig. The wink and star chase use no clock
+  // outside the simulation, and reduced-motion players get the open-eye pose.
+  function lady(c,w,h,wink){
+    const cherry='#ff126f',lemon='#ffac11',pearl='#ffb389',mint='#28f5ff'
+    const bg=c.createLinearGradient(0,0,0,h)
+    for(const [y,color] of [[0,'#130d23'],[.39,'#241131'],[.78,'#350e23'],[1,'#210f28']])bg.addColorStop(y,color)
+    rect(c,0,0,w,h,bg)
+    for(let y=4;y<h;y+=8)rect(c,0,y,w,1,'#0c081d99')
+    for(let x=8;x<w;x+=24)rect(c,x,0,1,h,'#100a2799')
+    function tube(col,path,size=2.25,fill){
+      const shape=new Path2D(path)
+      c.shadowBlur=0
+      if(fill){c.fillStyle=fill;c.fill(shape)}
+      c.lineJoin=c.lineCap='round'
+      c.strokeStyle=col;c.lineWidth=size
+      glow(c,col,7);c.stroke(shape)
+      c.shadowBlur=2;c.stroke(shape)
+      c.shadowBlur=0;c.lineWidth=Math.max(.7,size*.36);c.strokeStyle='#fffbe6';c.stroke(shape)
+    }
+    function star(x,y,r,color){
+      c.save();c.translate(x,y);c.scale(r,r)
+      tube(color,'M0 -1 Q.12 -.12 .75 0 Q.12 .12 0 1 Q-.12 .12 -.75 0 Q-.12 -.12 0 -1Z',.115)
+      c.restore()
+    }
+    const dark='#1f1030',skin='#541a38'
+    // Brass fascia and the two rows of sequenced lamps.
+    rect(c,0,184,w,18,'#712238')
+    tube(lemon,'M0 183H512 M0 199H512',2.4)
+    glow(c,gold,4)
+    dots(c,3,189,73,7,0,4,wink?2:0)
+    c.shadowBlur=0
+    for(const [x,y,r] of [[35,48,13],[23,130,7],[146,25,7],[241,94,7],[480,136,11],[491,106,5],[412,90,5],[263,23,8]]){
+      star(x,y,r*(wink?1.2:1),wink?mint:lemon)
+    }
+    // Extended leg and the pointed satin shoe.
+    tube(cherry,'M231 140 Q268 124 294 130 Q318 132 342 144 C359 138 379 143 394 148 L430 157 L447 170 C399 173 355 169 335 166 Q280 172 238 162Z',2.7,dark)
+    tube(mint,'M287 129 Q294 143 283 166 M293 130 Q299 142 289 166')
+    tube(cherry,'M428 157 L436 151 Q443 150 448 158 L475 167 Q486 176 471 176 L447 174 Q432 171 428 157Z M440 154 L436 178 M451 162 L449 174',2.4,'#82143d')
+    // Raised knee, rear calf, doubled stocking seams and heel.
+    tube(cherry,'M212 133 C238 101 277 113 302 93 Q317 82 327 93 Q351 111 382 120 L411 125 L418 140 Q351 142 315 112 Q295 144 261 156 L236 159',2.8,dark)
+    tube(mint,'M264 108 Q274 125 284 142 M271 106 Q280 124 290 137')
+    tube(cherry,'M403 124 L417 117 Q430 115 431 120 L451 122 C462 129 448 132 439 134 L416 141 Q404 140 403 124Z M415 120 L420 146 M436 121 L438 133',2.5,'#85143e')
+    tube(pearl,'M307 99 Q317 90 324 100 M333 114 Q350 125 376 127',1.5)
+    // Supporting forearm. Her near hand rests against the hairline.
+    tube(pearl,'M157 123 Q121 118 91 147 L76 114 Q80 104 77 95 Q72 83 64 89 L59 101 Q55 114 61 121 L72 166 Q80 179 92 174 Q124 165 155 148',2.5,skin)
+    tube(pearl,'M63 101 L66 92 M66 112 L69 100 M70 108 L73 100',1.3)
+    tube(mint,'M61 125 L79 118 M63 130 L81 123')
+    // Hair silhouette, swept shoulder, bodice, sash, fishnet glove.
+    tube(lemon,'M89 101 C61 101 43 88 55 70 C44 61 57 37 74 38 C86 9 127 16 137 37 Q158 43 144 68 Q165 90 139 105 L114 105Z',2.9,'#7e2330')
+    tube(lemon,'M77 87 Q52 82 62 65 Q55 46 77 48 Q87 21 115 30 M68 61 Q74 48 85 56 M135 56 Q143 66 130 82 Q151 93 123 98',1.8)
+    tube(pearl,'M103 99 L111 112 Q106 131 119 139 Q129 146 149 143 L184 165 C199 176 237 172 261 157 Q249 130 224 123 L189 126 L145 102 L127 100 L118 85',2.65,skin)
+    tube(cherry,'M116 111 Q134 101 145 124 Q158 105 174 115 Q171 125 191 129 Q218 138 226 119 Q247 117 263 155 Q225 175 186 164 L136 143 Q108 141 116 111Z',2.9,'#430e3d')
+    tube(mint,'M117 111 L108 104 M145 124 L141 108 M222 123 Q209 147 227 166 M216 125 Q204 148 221 168 M114 127 Q131 145 145 124 Q153 145 176 128',2)
+    for(let i=0;i<6;i++)star(152+i*10,141+i*3,2.4,'#ff4b98')
+    // Cheek, cupid's bow, lashes, earrings and a two-frame wink.
+    c.save();c.translate(103,73);c.rotate(-.33)
+    tube(pearl,'M-24 -10 Q-26 20 -4 29 Q9 32 21 11 L25 -11 Q19 -28 0 -27 Q-22 -26 -24 -10Z',2.5,'#942947')
+    tube(lemon,'M-25 -3 Q-32 -22 -12 -30 Q1 -40 21 -26 Q26 -21 29 -5 Q17 -10 11 -18 Q6 -5 -13 -8 Q-5 -12 -4 -18 Q-17 -7 -25 -3Z',2.4,'#891f37')
+    tube(lemon,'M-17 -13 Q-4 -37 11 -25',1.55)
+    tube(pearl,'M-18 -4 Q-13 -8 -6 -4 M6 -5 Q13 -10 18 -4 M0 3 L-2 9 L2 10',1.45)
+    tube(ice,wink?'M-18 1 Q-13 6 -7 2':'M-18 1 Q-12 -2 -7 2 Q-13 7 -18 1 M-19 -1 L-17 2 M-12 1 L-12 3',1.5)
+    tube(ice,'M7 1 Q13 -3 18 0 Q13 6 7 1 M17 0 L20 -3 M13 0 L13 2',1.5)
+    tube(cherry,'M-10 13 Q-5 17 -1 15 Q3 15 10 12 Q1 26 -10 13Z',1.9,'#cf1842')
+    tube(mint,'M-24 10 L-30 20 L-23 30 L-17 20Z M22 10 L26 18 L21 27 L17 18Z',1.8)
+    c.restore()
+    // Arm, fingers curling round a stem, olives and a sparkling drink.
+    tube(pearl,'M137 107 Q147 95 157 104 L175 120 L189 92 L189 83 L193 78 Q198 77 200 82 L206 83 Q211 86 204 96 L195 98 L188 136 Q181 151 168 142 L145 126',2.6,skin)
+    tube(mint,'M183 104 L196 111 M181 109 L195 116',2)
+    tube(ice,'M178 49 L225 49 L201 74Z M201 74 L201 97 M192 99 H210',2.35)
+    tube(cherry,'M188 56 L216 56 L201 69Z',1.55,'#8c1545')
+    tube(gold,'M206 62 L220 33 M205 59 Q207 53 214 57 Q216 63 209 63Z',1.9)
+    tube(pearl,'M198 82 H205 M199 86 H206 M199 90 H205',1.9)
+    if(wink)star(221,34,8,white)
+    // Hand-lettered script and spaced casino type.
+    tube(cherry,'M275 47 C285 55 316 16 307 14 C297 11 282 49 283 61 Q267 86 261 73 C258 59 301 56 318 71 M326 44 C314 34 296 71 313 65 L330 42 Q313 76 333 60 M354 43 C340 37 322 69 338 65 C350 60 370 12 369 22 Q341 71 356 63 M367 43 Q349 79 375 54 L382 42 Q369 87 352 85 Q343 80 370 68 L391 55',2.9)
+    glow(c,lemon,4)
+    text(c,'LUCK',441,49,92,38,lemon,'Arial Black, Arial, sans-serif')
+    c.shadowBlur=0
+    text(c,'C A S I N O',441,76,85,11,white)
+    tube(mint,'M395 27 H488 M396 66 H489',1.75)
+  }
+  function showgirl(x,y,z,yaw=0){
+    const frames=[false,true].map(wink=>keep(paint(512,202,(c,w,h)=>lady(c,w,h,wink))))
+    const mat=keep(backlit(frames[0],1.56))
+    const sign=new T.Mesh(keep(new T.PlaneGeometry(13,5.15)),mat)
+    sign.name='Lady Luck • Tube marquee'
+    signs.push({mat,frames})
+    return place(sign,x+sin(yaw)*.075,y+2.575,z+cos(yaw)*.075,yaw,moving)
+  }
+  function tick(dt){
+    age=(age+dt)%3.2
+    const frame=!reduce.matches&&age>2.81?1:0
+    for(const {mat,frames} of signs)mat.map=frames[frame]
+  }
+  function dispose(){
+    restoreSky?.()
+    for(const mesh of panels)mesh.removeFromParent()
+    for(const obj of owned)obj.dispose()
+    owned.clear()
+    panels.length=signs.length=0
+  }
+  return {facade,skyline,showgirl,tick,dispose}
+}
+
+;
+
+// synth-show
+// The Uncanny Valley • an automaton revue. Stage coordinates face the audience
+// along local +Z (world -X), with the proscenium centred on world z=7.
+function synthShow(root,moving){
+  const keep=new Set(),pieces=[],cast=[]
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const {PI,sin,cos}=Math
+  const ink='#0b0a20',brass='#a8542b',gold='#ffb548',cream='#fff4ba'
+  const blush='#ff2e84',blue='#40f5ff',grape='#4f1547',plum='#260e39'
+  let time=0
+  function own(v){keep.add(v);return v}
+  function place(mesh,x,y,z,yaw,parent=root){
+    mesh.position.set(x,y,z);mesh.rotation.y=yaw
+    pieces.push(mesh);parent.add(mesh);return mesh
+  }
+  function fill(c,x,y,w,h,color){
+    c.fillStyle=color;c.fillRect(x,y,w,h)
+  }
+  function label(c,s,x,y,w,h,color,font='Arial Black, Arial, sans-serif'){
+    c.fillStyle=color;c.font='900 '+h+'px '+font
+    c.textAlign='center';c.textBaseline='middle';c.fillText(s,x,y,w)
+  }
+  function tube(c,path,color,size=2){
+    c.strokeStyle=color;c.shadowColor=color;c.shadowBlur=6;c.lineWidth=size
+    c.stroke(new Path2D(path));c.shadowBlur=0
+  }
+  function curtain(c){
+    const g=c.createLinearGradient(0,0,0,288)
+    g.addColorStop(0,ink);g.addColorStop(.58,'#451643');g.addColorStop(1,ink)
+    fill(c,0,0,512,288,g)
+    for(let x=0;x<=512;x+=16){
+      fill(c,x,0,3,288,'#13081a77')
+      fill(c,x+4,0,4,288,'#ea4f9120')
+    }
+    // Lit Deco fan and pearl scallops flank the house name.
+    for(const s of [-1,1]){
+      c.save();c.translate(256,0);c.scale(s,1)
+      for(let j=0;j<9;j++){
+        const x=17*j+24
+        tube(c,'M'+x+' 114 L'+(x*.43)+' 241 L'+(x*.4)+' 276',j%2?brass:blush,1.2)
+      }
+      for(let i=0;i<10;i++){
+        const x=i*24
+        c.fillStyle=i%2?'#8e143d':'#620e36'
+        c.beginPath();c.moveTo(x,0);c.lineTo(256,0);c.lineTo(251,112+i*14)
+        c.quadraticCurveTo(x+25,61,x,0);c.fill()
+      }
+      tube(c,'M1 6 Q81 54 177 14 Q213 61 255 70',gold,3)
+      c.restore()
+    }
+    for(let i=0;i<3;i++){
+      const r=80-i*8
+      c.beginPath();c.arc(256,176,r,0,2*PI)
+      c.fillStyle=plum;c.fill()
+      c.strokeStyle=[gold,blush,brass][i];c.lineWidth=2;c.stroke()
+    }
+    tube(c,'M209 175 Q256 125 303 175 Q256 225 209 175Z M226 175 H286',blue,2.8)
+    c.fillStyle=blush;c.beginPath();c.arc(256,175,20,0,2*PI);c.fill()
+    c.fillStyle=ink;c.beginPath();c.arc(256,175,14,0,2*PI);c.fill()
+    label(c,'AI',256,176,22,15,cream)
+    label(c,'✦   L I V E   ✦',256,222,102,11,gold)
+    fill(c,111,39,290,73,ink)
+    tube(c,'M106 46 H406 M106 105 H406',blush,2)
+    label(c,'UNCANNY',256,66,171,39,cream)
+    label(c,'V A L L E Y',256,94,170,22,blue)
+    for(let x=108;x<407;x+=7){
+      fill(c,x,40,3,3,gold);fill(c,x,109,3,3,gold)
+    }
+  }
+  function floor(c){
+    c.save();c.translate(0,290)
+    fill(c,0,0,512,350,ink)
+    for(let x=1;x<511;x+=32)fill(c,x,0,1,350,'#36203e')
+    for(let y=1;y<350;y+=32)fill(c,0,y,512,1,'#36203e')
+    c.save();c.translate(256,166)
+    for(let j=0;j<24;j++){
+      c.rotate(PI/12);c.fillStyle=j%2?plum:grape
+      c.beginPath();c.moveTo(0,0);c.arc(0,0,137,0,PI/12);c.fill()
+      fill(c,136,0,10,3,gold)
+    }
+    for(const [r,color] of [[40,brass],[47,brass],[119,gold],[128,blush],[153,blue]]){
+      c.beginPath();c.arc(0,0,r,0,2*PI);c.strokeStyle=color;c.lineWidth=2;c.stroke()
+    }
+    c.restore()
+    tube(c,'M9 9 H503 V340 H9 Z',brass,3)
+    for(let x=12;x<500;x+=11)fill(c,x,332,5,4,cream)
+    c.restore()
+  }
+  function bar(c){
+    c.save();c.translate(0,642)
+    fill(c,0,0,512,122,plum)
+    const color=[gold,'#4ae4a3','#f63661',blue,'#e88b39']
+    for(let j=0;j<3;j++){
+      const y=119-j*31
+      for(let i=0;i<44;i++){
+        const x=6+11.5*i,h=10+((i+7)*17+j*9)%8
+        const shade=color[(i+3*j)%5]
+        fill(c,x,y-h,7,h,shade);fill(c,x+2,y-h-7,3,8,shade)
+        fill(c,x+2,y-h-7,3,3,brass)
+        fill(c,x,y-h*.67,7,6,ink);fill(c,x+1,y-h*.5,5,1,cream)
+        fill(c,x,y-h,1,h,'#ffeeaa99')
+      }
+      fill(c,0,y,512,3,brass)
+      fill(c,0,y,512,1,gold)
+    }
+    for(let x=0;x<513;x+=128)fill(c,x-2,0,4,120,brass)
+    fill(c,0,0,512,28,ink)
+    tube(c,'M0 0 H512 M0 26 H512',blush)
+    label(c,'THE OPEN BAR',256,13,217,22,cream)
+    for(const x of [77,435])label(c,'CLOSED',x,14,119,17,blush)
+    c.restore()
+  }
+  const palette=[ink,plum,grape,brass,gold,cream,blush,blue,'#415676','#adc2de','#e1fbff','#7c1238']
+  const sheet=own(paint(512,776,c=>{
+    curtain(c);floor(c);bar(c)
+    palette.forEach((color,i)=>fill(c,i*12,765,12,11,color))
+  }))
+  const mat=own(backlit(sheet,1.3))
+  const verts=[],uv=[],idx=[]
+  function quad(a,b,c,d,key){
+    const i=verts.length/3
+    verts.push(...a,...d,...b,...c)
+    idx.push(i,i+2,i+1,i+2,i+3,i+1)
+    const [l,t,r,u]=Array.isArray(key)?key:[key*12+6,770,key*12+6,770]
+    uv.push(l/512,1-u/776,l/512,1-t/776,r/512,1-u/776,r/512,1-t/776)
+  }
+  function panel(x,y,z,w,h,k){
+    const l=x-w/2,r=x+w/2
+    quad([l,y,z],[r,y,z],[r,y+h,z],[l,y+h,z],k)
+  }
+  function lip(x,y,z,w,h,d,k){
+    const l=x-w/2,r=x+w/2,t=y+h,f=z+d
+    panel(x,y,f,w,h,k)
+    quad([l,t,f],[r,t,f],[r,t,z],[l,t,z],4)
+    quad([l,y,z],[r,y,z],[r,y,f],[l,y,f],0)
+    quad([l,y,z],[l,y,f],[l,t,f],[l,t,z],3)
+    quad([r,y,f],[r,y,z],[r,t,z],[r,t,f],3)
+  }
+  function bake(name,x,z,yaw){
+    const g=own(new T.BufferGeometry())
+    g.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx)
+    g.computeVertexNormals();g.computeBoundingSphere()
+    const mesh=own(new T.InstancedMesh(g,mat,1))
+    mesh.setMatrixAt(0,new T.Matrix4());mesh.name=name
+    place(mesh,x,0,z,yaw)
+    verts.length=uv.length=idx.length=0
+  }
+  // Revolved fittings for the microphone, scalloped curtains and risers.
+  function turn(x,z,profile,n=12,depth=1){
+    for(let i=0;i<n;i++){
+      const p=([y,r],j)=>[x+r*sin(j*2*PI/n),y,z+r*depth*cos(j*2*PI/n)]
+      for(let j=1;j<profile.length;j++){
+        const a=profile[j-1],b=profile[j]
+        quad(p(a,i),p(a,i+1),p(b,i+1),p(b,i),b[2]??(i%2?11:2))
+      }
+    }
+  }
+  panel(0,.3,.025,9.98,5.65,[1,1,511,287])
+  quad([-5,.3,6.8],[5,.3,6.8],[5,.3,0],[-5,.3,0],[1,291,511,639])
+  panel(0,0,6.8,10,.3,1)
+  for(const side of [-1,1]){
+    const x=5*side
+    quad([x,0,3.4+side*3.4],[x,0,3.4-side*3.4],[x,.3,3.4-side*3.4],[x,.3,3.4+side*3.4],3)
+    for(let j=0;j<5;j++)turn(side*(4.86-j*.18),.21,[
+      [.3,.13],[1.6,.095],[2,.08,4],[2.1,.08,5],[2.2,.08,4],[5.75,.14]
+    ],8)
+    lip(3.07*side,.57,.04,2.11,4.42,.26,3)
+    lip(3.07*side,.63,.31,2,4.3,.04,0)
+    panel(3.07*side,.66,.36,1.96,4.24,side>0?6:7)
+    turn(side*3.07,1.58,[[.301,1.05],[.44,1.05,1],[.48,1.05,6],[.51,1.05,4],[.52,.01,1]])
+  }
+  lip(0,5.38,.035,9.98,.55,.55,2)
+  for(let i=0;i<32;i++){
+    const x=(i-15.5)*.305
+    panel(x,5.52,.598,.23,.17,4)
+    panel(x,5.55,.604,.16,.11,i%2?5:7)
+    panel(x,.07,6.801,.18,.11,i%3?4:6)
+  }
+  // Die-cast ribbed microphone head, thin stand and weighted foot.
+  const stem=[[.301,.29],[.34,.29,0],[.38,.25,9],[.39,.027,8],[1.23,.027,9],
+    [1.24,.046,8],[1.32,.046,0],[1.33,.023,10],[1.61,.023,9],
+    [1.64,.073,8],[1.71,.073,9],[1.74,.122,8],[1.78,.14,10]]
+  for(let i=0;i<6;i++)stem.push([1.798+i*.037,.14,0],[1.817+i*.037,.14,9])
+  stem.push([2.04,.11,10],[2.06,.01,8])
+  turn(-.56,5.18,stem,12,.78)
+  panel(-.56,1.78,5.29,.027,.25,10)
+  bake('Uncanny Valley • Cabaret',30.8,7,-PI/2)
+  panel(0,.02,0,14,3.55,[1,643,511,763])
+  for(let i=0;i<3;i++)lip(0,.08+.90*i,0,14,.06,.1,4)
+  lip(0,3.51,0,14,.15,.1,4)
+  bake('Open bar • Closed',21,15.85,PI)
+  // A twelve-pose LED kick line. Art is drawn once into a tiny flipbook,
+  // so two opposite phases need no per-frame texture uploads after warmup.
+  function pose(c,w,h,a){
+    const sway=sin(a),kick=Math.max(0,cos(a)),reach=Math.max(0,-cos(a))
+    const weight=cos(a),waist=52+4*sway-8*weight,y=116+3*Math.abs(sway)
+    const head=51-sway*5-7*weight,skin='#ffb192',hot='#ff256f'
+    const bg=c.createLinearGradient(0,0,0,h)
+    bg.addColorStop(0,plum);bg.addColorStop(.6,'#821155');bg.addColorStop(1,ink)
+    fill(c,0,0,w,h,bg)
+    for(let i=-6;i<=6;i++){
+      const x=52+i*10
+      fill(c,x,105+28*sin(i*.7+a),4,126,'#07c7da47')
+    }
+    c.lineCap=c.lineJoin='round'
+    function line(col,n,...p){
+      c.strokeStyle=col;c.lineWidth=n;c.beginPath()
+      for(let i=0;i<p.length;i+=2)c.lineTo(p[i],p[i+1])
+      c.stroke()
+    }
+    function oval(x,z,rx,rz,col,r=0){
+      c.fillStyle=col;c.beginPath();c.ellipse(x,z,rx,rz,r,0,PI*2);c.fill()
+    }
+    const dark='#170936'
+    for(const side of [-1,1]){
+      const rise=side===1?kick:reach
+      const knee=waist+side*(11+18*rise),ky=156-rise*50
+      const heel=52+side*(15+27*rise),hy=200-rise*118
+      line(blue,13,waist+side*6,y,knee,ky)
+      line(dark,10,waist+side*6,y,knee,ky)
+      line(hot,9,knee,ky,heel,hy)
+      line(dark,7,knee,ky,heel,hy)
+      line(cream,3,heel,hy,heel+side*7,hy+5,heel+side,hy+4)
+      const arm=side*sway*.62-rise,elbow=52+side*29,ey=79+arm*21
+      const hand=52+side*(35-arm*4),ty=61+arm*36
+      line(skin,6,52+side*10,79,elbow,ey,hand,ty)
+      line(dark,4,elbow,ey,hand,ty)
+      oval(hand,ty,3,4,cream)
+    }
+    for(let j=-4;j<=4;j++){
+      const t=j*.3+sway*.15
+      oval(head+16*sin(t),45-17*cos(t),4,18,j%2?blue:hot,t)
+      oval(head+23*sin(t),45-24*cos(t),1,7,cream,t)
+    }
+    oval(head,57,12,15,dark)
+    oval(head,59,9,11,skin)
+    line(blue,4,head-8,57,head+8,57)
+    line(ink,2,head-7,57,head+7,57)
+    line(hot,2,head-2,65,head+2,65)
+    line(skin,7,head,69,52,79)
+    line(dark,19,52,81,waist,115)
+    oval(52,84,16,11,hot);oval(waist,y,15,12,dark)
+    line(cream,2,38,83,52,93,66,83)
+    line(blue,3,waist-13,y-5,waist,y+4,waist+13,y-5)
+    for(let i=-1;i<=1;i++)oval(waist+i*5,y-17,1.5,1.5,cream)
+    for(let j=1;j<h;j+=3)fill(c,0,j,w,1,'#18072366')
+  }
+  const frames=Array.from({length:12},(_,i)=>own(paint(104,216,(c,w,h)=>pose(c,w,h,i*PI/6))))
+  const screen=own(new T.PlaneGeometry(1.88,4.14))
+  const lamp=own(new T.PlaneGeometry(.155,.065))
+  for(const side of [-1,1]){
+    const led=own(backlit(frames[side>0?0:6],1.52))
+    const glass=own(new T.MeshBasicMaterial({color:side>0?0xff3388:0x4bffff}))
+    const mesh=place(new T.Mesh(screen,led),30.42,2.78,7+3.07*side,-PI/2,moving)
+    mesh.name='Lady Luck • Hologram chorus'
+    // Eight chase lights batched with one instance per stage fitting.
+    const bulbs=own(new T.InstancedMesh(lamp,glass,8))
+    for(let i=0;i<8;i++){
+      const z=(4*i+(side>0?1:3)-15.5)*.305
+      bulbs.setMatrixAt(i,new T.Matrix4().makeRotationY(-PI/2).setPosition(30.17,5.6,7+z))
+    }
+    place(bulbs,0,0,0,0,moving)
+    cast.push({led,glass,side})
+  }
+  function tick(dt){
+    time=(time+dt)%1.5
+    const frame=reduced.matches?0:Math.floor(time*8)
+    for(const {led,glass,side} of cast){
+      led.map=frames[(frame+(side>0?0:6))%12]
+      glass.color.setHex(side>0?0xff3388:0x4bffff).multiplyScalar(reduced.matches?1:2.3+side*1.7*sin(4*PI*time/1.5))
+    }
+  }
+  function dispose(){
+    for(const mesh of pieces)mesh.removeFromParent()
+    for(const part of keep)part.dispose()
+    keep.clear();pieces.length=cast.length=0
+  }
+  return {tick,dispose}
+}
+
+;
+
+// synth-casino
+// Shared texture sheet and rigid meshes. Each cabinet and table retains its
+// own group for the breakaway set. A pull animates only the live reel insert.
+function synthCasino(root,moving){
+  const {sin,cos,PI}=Math,TAU=PI*2
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const parent=group(moving||root),owned=[],spinning=new Set()
+  const ink='#1b0c24',gold='#ffc259',cream='#fff4b0',scarlet='#e01a48'
+  const colors=[ink,'#451833','#a1312d','#6c381c','#b57627',gold,cream,'#fffbe9',
+    '#29314f','#767e96','#bed5df','#76133b',scarlet,'#ff7b64','#45e4e7','#157979']
+  const atlas=paint(512,512,c=>{
+    const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
+    const disc=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,TAU);c.fill()}
+    function text(x,y,w,size,str,color){
+      c.font='900 '+size+'px Impact, Arial Black, sans-serif'
+      c.textAlign='center';c.fillStyle=color;c.fillText(str,x,y,w)
+    }
+    function line(color,w,x,y,...pts){
+      c.beginPath();c.moveTo(x,y);c.lineWidth=w;c.strokeStyle=color
+      for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1])
+      c.stroke()
+    }
+    rect(0,0,512,512,ink)
+    colors.forEach((color,i)=>rect(384+i*8,0,8,8,color))
+    // Cabinet topper, chrome button strip and payout tray.
+    const rad=c.createRadialGradient(128,46,6,128,46,121)
+    rad.addColorStop(0,'#ec333f');rad.addColorStop(1,'#5b0c3b')
+    rect(0,0,256,78,rad)
+    for(let x=0;x<256;x+=14)line('#ff79452b',5,128,61,x,0)
+    for(let x=6;x<256;x+=10)for(const y of [5,72])disc(x,y,2.8,cream)
+    text(128,25,190,15,'★  S Y N T H   C I T Y  ★',cream)
+    text(128,63,238,41,'CASH CRASH',ink)
+    text(128,59,238,41,'CASH CRASH',cream)
+    rect(0,80,256,52,'#51213c')
+    rect(7,86,128,40,ink);text(70,116,113,28,'$ 0.00','#fc6260')
+    text(195,100,100,13,'CREDIT',gold);text(195,121,112,21,'INSERT SOUL',cream)
+    rect(264,0,104,128,'#852440')
+    for(let y=3;y<128;y+=7)rect(264,y,104,2,'#4e162d')
+    text(316,37,81,23,'BIG',cream);text(316,67,98,34,'BILL',gold)
+    text(316,97,93,25,'PAYS',cream)
+    for(const x of [276,356])for(const y of [10,117])disc(x,y,3,gold)
+    // Five symbols occupy adjacent tiles. The payoff line is diegetic.
+    const roll=c.createLinearGradient(0,140,0,210)
+    for(const [v,k] of [[0,'#a08065'],[.28,cream],[.58,'#fffef2'],[.91,'#f1bb78'],[1,'#a96658']])roll.addColorStop(v,k)
+    for(let i=0;i<5;i++)rect(i*64,140,64,70,roll)
+    text(34,200,56,68,'7',ink);text(31,196,56,68,'7',scarlet)
+    rect(68,157,56,35,ink);text(96,184,53,29,'BAR',cream)
+    line('#21714b',4,150,183,171,151,174,184)
+    for(const x of [149,173]){
+      disc(x,184,12,'#6a1637');disc(x-1,181,11,scarlet);disc(x-4,177,3,cream)
+    }
+    text(224,195,60,58,'★','#9a4315');text(222,192,58,58,'★','#ff9821')
+    text(288,192,57,53,'$',ink);text(286,189,57,53,'$','#137962')
+    rect(0,174,320,2,'#fa284644')
+    rect(0,216,256,106,'#1e182c')
+    for(let x=0;x<256;x+=8)rect(x,216,3,106,'#492846')
+    rect(9,224,238,90,'#130e1b')
+    text(128,250,209,21,'★  PAYOUT  ★',gold)
+    text(128,302,224,53,'JACKPOT!',cream)
+    // Felt print, betting crescents, dealer rack and chip stack targets.
+    const felt=c.createRadialGradient(180,390,20,176,408,200)
+    felt.addColorStop(0,'#188460');felt.addColorStop(1,'#063639')
+    rect(0,336,352,176,felt)
+    for(let y=337;y<512;y+=3)rect(0,y,352,1,'#04242723')
+    text(176,386,276,17,'★   BLACKJACK PAYS 3 TO 2   ★',cream)
+    text(176,403,222,12,'DEALER STANDS ON 17',gold)
+    line('#dcba60',2,15,384,67,410,130,422,222,422,285,410,337,384)
+    text(176,439,130,13,'INSURANCE',cream)
+    for(let i=-3;i<=3;i++){
+      const x=176+i*46,y=467-i*i*5.5
+      disc(x,y,14,gold);disc(x,y,12,'#0d5c46')
+      text(x,y+5,20,13,'$',gold)
+    }
+    rect(371,341,60,84,'#fff9e1');rect(437,341,60,84,'#fff9e1')
+    for(const [x,str,s,col] of [[401,'A','♠',ink],[467,'K','♥',scarlet]]){
+      text(x-19,358,16,18,str,col);text(x,398,46,43,s,col)
+    }
+  })
+  atlas.minFilter=T.LinearFilter;atlas.generateMipmaps=false
+  const mat=backlit(atlas,1.46)
+  owned.push(mat,atlas)
+  function builder(){
+    const p=[],uv=[],tri=[]
+    function face(a,b,c,d,k){
+      const i=p.length/3
+      p.push(...a,...d,...b,...c)
+      if(typeof k==='number'){
+        for(let j=0;j<4;j++)uv.push((388+k*8)/512,1-4/512)
+      }else{
+        const [x,y,w,h]=k,U=(x+.6)/512,V=1-(y+h-.6)/512,R=(x+w-.6)/512,T=1-(y+.6)/512
+        uv.push(U,V,U,T,R,V,R,T)
+      }
+      tri.push(i,i+2,i+1,i+2,i+3,i+1)
+    }
+    function plaque(x,y,z,w,h,color){
+      face([x-w*.5,y-h*.5,z],[x+w*.5,y-h*.5,z],[x+w*.5,y+h*.5,z],[x-w*.5,y+h*.5,z],color)
+    }
+    function chunk(x,y,z,w,h,d,k,top=k,side=k){
+      const l=x-w*.5,r=x+w*.5,t=y+h*.5,b=y-h*.5,n=z+d*.5,f=z-d*.5
+      plaque(x,y,n,w,h,k)
+      face([r,b,f],[l,b,f],[l,t,f],[r,t,f],side)
+      face([l,b,f],[l,b,n],[l,t,n],[l,t,f],side)
+      face([r,b,n],[r,b,f],[r,t,f],[r,t,n],side)
+      face([l,t,n],[r,t,n],[r,t,f],[l,t,f],top)
+      face([l,b,f],[r,b,f],[r,b,n],[l,b,n],0)
+    }
+    // Revolved profiles in local metres. Alternate edge colors preserve
+    // the bevels under the game's unlit neon material.
+    function lathe(x,z,n,profile,stretch=1){
+      let prev
+      for(const [y,r,paint] of profile){
+        const loop=[]
+        for(let i=0;i<n;i++){
+          const a=TAU*i/n
+          loop.push([x+r*sin(a),y,z+r*cos(a)*stretch])
+        }
+        if(prev)for(let i=0;i<n;i++){
+          const j=(i+1)%n
+          face(prev[i],prev[j],loop[j],loop[i],Array.isArray(paint)?paint[i%paint.length]:paint)
+        }
+        prev=loop
+      }
+    }
+    function build(){
+      const g=new T.BufferGeometry()
+      g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+      g.setIndex(tri);g.computeVertexNormals();g.computeBoundingSphere()
+      owned.push(g)
+      return g
+    }
+    return {face,plaque,chunk,lathe,build}
+  }
+  function makeCabinet(){
+    const {chunk,plaque,lathe,build}=builder()
+    chunk(-.04,.075,0,.9,.15,.75,3,5,3)
+    chunk(-.04,.46,-.022,.85,.7,.65,11,0,1)
+    chunk(-.04,1.35,-.112,.84,1.23,.56,0,5,11)
+    chunk(-.04,.44,.334,.68,.41,.072,[0,216,256,106],4,5)
+    chunk(-.04,.29,.39,.55,.12,.067,0,4,1)
+    plaque(-.04,.325,.426,.48,.02,6)
+    chunk(-.04,.836,.018,.91,.13,.78,3,8,1)
+    plaque(-.04,.83,.413,.875,.022,5)
+    for(let i=0;i<5;i++){
+      const color=[6,12,14,6,12][i]
+      chunk(-.36+i*.16,.923,.31,i===4?.14:.107,.05,.106,4,color,3)
+    }
+    chunk(-.04,1.27,.195,.826,.73,.1,4,5,3)
+    plaque(-.04,1.27,.25,.796,.69,0)
+    plaque(-.04,1.045,.258,.726,.144,[0,80,256,52])
+    const reels=[0,2,0]
+    for(let i=0;i<3;i++)plaque(-.28+.24*i,1.336,.256,.223,.364,[reels[i]*64,140,64,70])
+    for(let i=-1;i<2;i++)plaque(-.04+i*.233,1.561,.258,.17,.028,i===0?12:5)
+    for(const s of [-1,1]){
+      chunk(-.04+s*.424,1.383,.219,.051,.92,.097,5,6,4)
+      for(let i=0;i<10;i++)plaque(-.04+s*.424,.98+i*.086,.27,.027,.042,i%2?6:12)
+    }
+    chunk(-.04,1.78,.193,.884,.304,.157,5,6,3)
+    plaque(-.04,1.78,.279,.831,.254,[0,0,256,78])
+    // A rear nameplate faces the aisle behind each bank.
+    chunk(-.04,1.396,-.402,.48,.61,.018,4,5,[264,0,104,128])
+    lathe(-.04,-.02,8,[[1.956,.099],[1.979,.09,8],[2.04,.075,12],[2.06,0,13]])
+    return build()
+  }
+  const cabinet=makeCabinet(),arm=builder()
+  arm.lathe(0,0,6,[[-.045,.043],[.02,.04,4],[.34,.02,[8,10,9]],[.35,.02,7]])
+  arm.lathe(0,0,8,[[.315,0],[.35,.057,11],[.39,.068,12],[.428,.044,[12,13]],[.442,0,13]])
+  const handle=arm.build()
+  const symbols=Array.from({length:5},(_,i)=>{
+    const reel=builder()
+    reel.plaque(0,0,0,.223,.364,[64*i,140,64,70])
+    return reel.build()
+  })
+  function put(parent,geo,x=0,y=0,z=0){
+    const part=new T.Mesh(geo,mat)
+    part.position.set(x,y,z);parent.add(part)
+    return part
+  }
+  function place(geo,x,y,z,yaw=0){
+    const g=group(parent,x,y,z)
+    g.rotation.y=yaw;put(g,geo)
+    return g
+  }
+  function slot(x,z,yaw){
+    const g=place(cabinet,x,0,z,yaw)
+    const lever=put(g,handle,.452,1.014,.036)
+    lever.rotation.x=.2
+    const state={g,lever,reels:null,t:0}
+    g.userData.spin=()=>{
+      if(!g.visible)return
+      state.t=0
+      if(!state.reels)state.reels=[-1,0,1].map(i=>put(g,symbols[0],-.04+i*.24,1.336,.26))
+      spinning.add(state)
+    }
+    return g
+  }
+  function tick(dt){
+    for(const state of spinning){
+      const {g,lever,reels}=state,t=state.t+=dt
+      if(!g.visible){spinning.delete(state);continue}
+      if(!reduced.matches)lever.rotation.x=.2+.92*sin(PI*Math.min(1,t/.51))
+      for(let i=0;i<3;i++)reels[i].geometry=symbols[t>.65+i*.24?0:(i+1+Math.floor(t*(reduced.matches?5:18)))%5]
+      if(t>=1.16)spinning.delete(state)
+    }
+  }
+  function makeTable(){
+    const {lathe,chunk,face,build}=builder()
+    for(const side of [-1,1]){
+      lathe(side*.86,0,8,[[0,.325],[.07,.313,3],[.115,.305,5],[.154,.194,4],
+        [.26,.132,2],[.64,.132,[3,4]],[.71,.197,5],[.78,.22,3]])
+    }
+    chunk(0,.455,-.06,1.64,.19,.16,2,3,1)
+    chunk(0,.466,.024,1.62,.034,.012,5,4,3)
+    // A clipped crescent leaves a straight rail for the dealer and a
+    // continuous curved cushion for the players.
+    const rim=[[-1.39,-.67],[1.39,-.67],[1.49,-.53],[1.49,-.1],
+      [1.33,.23],[.99,.525],[.51,.704],[0,.75],[-.51,.704],[-.99,.525],
+      [-1.33,.23],[-1.49,-.1],[-1.49,-.53]]
+    const rail=[[.75,.92],[.83,.94,3],[.85,.964,5],[.953,1,2],[.99,1,4],
+      [1.02,.98,1],[1.027,.94,11],[1.013,.91,2],[.995,.9,4]]
+    for(let i=0;i<rim.length;i++){
+      const a=rim[i],b=rim[(i+1)%rim.length]
+      const p=([x,z],[y,r])=>[x*r,y,z*r]
+      for(let j=1;j<rail.length;j++){
+        const k=rail[j-1],l=rail[j]
+        face(p(b,k),p(a,k),p(a,l),p(b,l),l[2])
+      }
+    }
+    // Trim the print in horizontal strips. Each card and bet stack sits
+    // above this plane so it casts a visible silhouette at grazing angles.
+    const bands=[[-.606,1.249],[-.475,1.342],[-.09,1.342],[.207,1.197],
+      [.4725,.891],[.6336,.459],[.675,.001]]
+    for(let i=1;i<bands.length;i++){
+      const [a,w]=bands[i-1],[b,u]=bands[i]
+      face([-u,.995,b],[u,.995,b],[w,.995,a],[-w,.995,a],
+        [0,336+(a+.606)*136.3,352,(b-a)*136.3])
+    }
+    chunk(0,1.021,-.49,.85,.042,.14,3,0,4)
+    for(let i=-3;i<=3;i++)chunk(.107*i,1.055,-.49,.082,.033,.111,5,[7,14,12][(i+3)%3],1)
+    function card(x,z,angle,red){
+      const p=(u,v)=>[x+.077*u*cos(angle)+.106*v*sin(angle),red?1.006:1.002,
+        z-.077*u*sin(angle)+.106*v*cos(angle)]
+      face(p(-1,1),p(1,1),p(1,-1),p(-1,-1),[red?437:371,341,60,84])
+    }
+    card(-.72,-.038,-.25,false);card(-.57,-.048,.18,true)
+    card(.48,.038,-.45,true);card(.608,.08,-.014,false)
+    for(const [x,z,h,color] of [[-.77,.29,.09,12],[.01,.4,.119,14],[.125,.417,.067,12],
+      [.86,.2,.081,12],[-1.076,.072,.053,14]]){
+      lathe(x,z,8,[[.996,.054],[1+h*.46,.054,[color,7]],[1+h*.54,.054,0],
+        [1+h,.054,[color,7]],[1+h,.035,color],[1+h,0,6]])
+    }
+    return build()
+  }
+  function makeChandelier(){
+    const {lathe,face,build}=builder()
+    // Alternating gold mirror tiles, stepped crowns and cut crystal drops.
+    lathe(0,0,8,[[-1.81,0],[-1.65,.105,7],[-1.54,.082,6],[-1.45,.064,4],
+      [-.23,.055,[3,5]],[0,.25,4]])
+    for(const [r,y,n] of [[1.43,-.45,16],[.957,-.83,12],[.546,-1.19,8]]){
+      lathe(0,0,n,[[y-.155,r*.78],[y-.077,r,5],[y-.028,r,3],[y+.063,r,[4,6]],
+        [y+.09,r+.02,5],[y+.118,r+.014,6],[y+.123,r*.865,3],[y-.148,r*.78,1]])
+      for(let i=0;i<n;i++){
+        const a=TAU*i/n
+        const p=(w,h,s=0)=>[(r+s)*sin(a)+w*cos(a),y+h,(r+s)*cos(a)-w*sin(a)]
+        const stem=p(0,-.125,-.09),tip=p(0,i%2?-.433:-.549,-.09)
+        const points=[p(0,-.29,.006),p(.095,-.29,-.09),p(0,-.29,-.188),p(-.095,-.29,-.09)]
+        for(let j=0;j<4;j++){
+          const u=points[j],v=points[(j+1)%4]
+          face(tip,v,stem,u,[6,10,14,7][j])
+        }
+        if(i%2===0){
+          const l=p(-.028,.095),t=p(.028,.095),b=[0,-.157,0]
+          face(l,t,b,b,5);face(t,l,b,b,4)
+        }
+      }
+    }
+    return build()
+  }
+  const felt=makeTable(),glass=makeChandelier()
+  function dispose(){
+    parent.removeFromParent();spinning.clear()
+    for(const res of owned)res.dispose()
+  }
+  return {slot,table:(x,z,yaw)=>place(felt,x,0,z,yaw),
+    chandelier:(x,y,z)=>place(glass,x,y,z),tick,dispose}
+}
+
+;
+
+// synth-sphere
+// The casino's LED dome. Only the little curved front display changes.
+// The mesh shares the four-vertex face convention used by the Canvas renderer.
+function synthSphere(root){
+  const {PI,sin,cos,abs,min,max,round,hypot}=Math,TAU=2*PI
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const bounds=new T.Box3(new V(-5.1,3.7,-43),new V(5.1,9.15,-40.86))
+  const rig=group(root),dome=group(rig,0,5,-51),resources=[]
+  rig.name='PIT BOSS  /  Surveillance & Gaming'
+  const maxHP=2400
+  let life=maxHP,online=false,age=0,death=0,stagger=0,sparkAt=-1
+  let delay=0,volley=0,charge=0,flash=0,frame=0,cascade=0
+  const hot=()=>life<=maxHP*.4
+  const ink='#23152e',paper='#fffcdf'
+
+  function builder(){
+    const p=[],u=[],tri=[]
+    function quad(a,b,c,d,x,y,r,t){
+      const i=p.length/3
+      p.push(...a,...d,...b,...c)
+      u.push(x,y,x,t,r,y,r,t)
+      tri.push(i,i+2,i+1,i+2,i+3,i+1)
+    }
+    function geometry(){
+      const g=new T.BufferGeometry()
+      g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+      g.setAttribute('uv',new T.Float32BufferAttribute(u,2))
+      g.setIndex(tri)
+      g.computeVertexNormals()
+      g.computeBoundingSphere()
+      resources.push(g)
+      return g
+    }
+    return {quad,geometry}
+  }
+  function panel(geo,map,gain){
+    const m=backlit(map,gain)
+    m.fog=false
+    const o=new T.Mesh(geo,m)
+    dome.add(o);resources.push(m,map)
+    return o
+  }
+  const skin=builder(),front=builder(),base=builder()
+  function led(x,y){
+    const a=(x-256)*TAU/512,b=(128-y)*TAU/512,r=10*cos(b)
+    return [r*sin(a),10*sin(b),r*cos(a)]
+  }
+  for(let y=0;y<160;y+=8)for(let x=0;x<512;x+=16){
+    const live=x>=192&&x<320&&y>=64
+    const X=live?192:0,Y=live?64:0,w=live?128:512,h=live?96:256
+    ;(live?front:skin).quad(led(x,y+8),led(x+16,y+8),led(x+16,y),led(x,y),
+      (x-X)/w,1-(y+8-Y)/h,(x+16-X)/w,1-(y-Y)/h)
+  }
+  // A thin anodized bezel and scrolling-sign style marquee ground the dome.
+  const shellRing=(i,y,r)=>[sin(i*TAU/48)*r,y,cos(i*TAU/48)*r]
+  const profile=[[-5.09,9.64,0],[-4.83,9.74,.07],[-4.72,9.59,.15],
+    [-4.01,9.59,.83],[-3.95,9.76,.91],[-3.81,9.23,1]]
+  for(let i=-24;i<24;i++)for(let j=1;j<profile.length;j++){
+    const [y,r,v]=profile[j-1],[top,r2,v2]=profile[j]
+    const x=((i+28)%8)/8
+    base.quad(shellRing(i,y,r),shellRing(i+1,y,r),shellRing(i+1,top,r2),
+      shellRing(i,top,r2),x,v,x+.125,v2)
+  }
+  panel(base.geometry(),paint(256,32,c=>{
+    c.fillStyle=ink;c.fillRect(0,0,256,32)
+    c.fillStyle='#ea3f40';c.fillRect(0,1,256,3);c.fillRect(0,28,256,3)
+    c.fillStyle='#ffdf77'
+    for(let x=0;x<256;x+=6){c.fillRect(x,1,3,2);c.fillRect(x,29,3,2)}
+    c.font='900 22px Impact, Arial Black, sans-serif'
+    c.textAlign='center';c.fillText('★   P I T   B O S S   ★',128,24,224)
+  }),1.45)
+  function scan(c,w,h){
+    c.fillStyle='#3516361c'
+    for(let i=0;i<h;i+=2)c.fillRect(0,i,w,1)
+    c.fillStyle='#4c132115'
+    for(let i=0;i<w;i+=16)c.fillRect(i,0,1,h)
+    for(let i=0;i<h;i+=8)c.fillRect(0,i,w,1)
+  }
+  const globe=paint(512,256,(c,w,h)=>{
+    const g=c.createLinearGradient(0,20,0,164)
+    for(const [u,k] of [[0,'#fff7a2'],[.43,'#ffdc41'],[.72,'#ffbf0a'],[1,'#e86e07']])g.addColorStop(u,k)
+    c.fillStyle=g;c.fillRect(0,0,w,h)
+    const glow=c.createRadialGradient(259,108,2,259,108,116)
+    glow.addColorStop(0,'#fff8859c');glow.addColorStop(.55,'#fff88044');glow.addColorStop(1,'#ad310623')
+    c.fillStyle=glow;c.fillRect(0,0,w,h)
+    // Faceted glass reflection and die pips around the LED crown.
+    c.fillStyle='#ffffc566'
+    for(let j=0;j<11;j++)c.fillRect(205-j,49+j,24-j,1)
+    c.fillRect(194,59,5,4)
+    scan(c,w,h)
+  })
+  const housing=panel(skin.geometry(),globe,1.28)
+  let c
+  const ledMap=paint(128,96,ctx=>c=ctx)
+  ledMap.minFilter=T.LinearFilter
+  ledMap.generateMipmaps=false
+  const face=panel(front.geometry(),ledMap,1.28)
+  function line(color,w,...pts){
+    c.strokeStyle=color;c.lineWidth=w;c.lineJoin=c.lineCap='round'
+    c.beginPath();c.moveTo(pts[0],pts[1])
+    for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1])
+    c.stroke()
+  }
+  function oval(x,y,w,h,color){
+    c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,TAU);c.fill()
+  }
+  function expression(){
+    const broken=life<=0,angry=online||broken
+    const charging=!!charge||flash>0
+    const flinch=stagger>0&&!broken&&!charging
+    const blink=!angry&&age%4.8>4.61
+    const offset=round(5*T.MathUtils.clamp(feet.x/12,-1,1))
+    const pitch=round(T.MathUtils.clamp(35/max(.01,feet.z+52),0,4))
+    c.drawImage(globe.image,192,64,128,96,0,0,128,96)
+    if(broken){
+      c.fillStyle=death<1.36?'#fa4f23':'#321849'
+      c.fillRect(0,0,128,96)
+    }else if(flinch){
+      c.fillStyle='#fff5b557';c.fillRect(0,0,128,96)
+    }
+    for(const s of [-1,1]){
+      const x=64+22*s,y=47
+      const brow=angry?28:s===1?24:29
+      if(broken){
+        line('#ff684c',7,x-10,37,x+10,57)
+        line('#ff684c',7,x+10,37,x-10,57)
+        line(paper,3,x-10,37,x+10,57)
+        line(paper,3,x+10,37,x-10,57)
+        continue
+      }
+      if(blink||flinch){
+        line(ink,5,x+s*12,41,x-s*10,50,x+s*12,54)
+      }else{
+        oval(x,y,16,17,angry?ink:'#ce7412')
+        oval(x,y,14.4,15.6,charging?'#fd4228':'#bfdffd')
+        oval(x,y-1,13.6,13,charging?'#ff7936':paper)
+        const u=x+offset-s*2,v=y+pitch
+        oval(u,v,8,9,ink)
+        if(angry){
+          oval(u,v,5.7,6.7,charging?paper:'#ff344e')
+          if(charging){
+            line('#ff223d',3,u-14,v,u+14,v)
+            line('#ff223d',3,u,v-13,u,v+13)
+            oval(u,v,4,4,paper)
+          }else oval(u,v,2.7,4,ink)
+        }
+        oval(u-3,v-4,2.6,2.6,'#ffffff')
+      }
+      line(ink,5,x+s*14,brow,x+s*6,brow-1,x-s*13,brow+(angry?10:1))
+      if(!angry)oval(x+s*11,66,8,3,'#ff922d')
+    }
+    if(broken){
+      line('#ac8fee',4,49,80,55,74,61,79,67,73,73,79,79,73)
+      if(death>1.36){
+        c.fillStyle='#76fdf1';c.textAlign='center';c.font='bold 13px monospace'
+        c.fillText('HOUSE LOSES',64,19)
+      }else if(!reduced.matches)for(let i=0;i<4;i++){
+        const y=(i*17+round(death*37))%90
+        c.drawImage(ledMap.image,0,y,124,3,4,y,124,3)
+      }
+    }else if(charging||flinch){
+      oval(64,75,charging?11:6,charging?13:7,ink)
+      oval(64,79,charging?7:4,charging?6:3,'#fa355d')
+    }else if(angry){
+      line(ink,5,42,70,53,74,73,74,86,68,75,82,64,84,53,82,42,70)
+      line(paper,4,50,74,59,78,70,78,79,74)
+      for(let i=-1;i<=1;i++)line(ink,1.5,64+i*9,74,64+i*8,81)
+    }else line(ink,3.5,55,71,59,75,66,76,72,74,76,69)
+    // Explicit LED rows on the moving elements only.
+    c.fillStyle='#11153019'
+    for(let y=22;y<90;y+=2)c.fillRect(22,y,84,1)
+    ledMap.needsUpdate=true
+    if(!renderer.isWebGLRenderer)renderer.textures.delete(ledMap)
+  }
+
+  // The thin chips on the asphalt are the actual targeted areas. A volley
+  // locks to the ground at the start of its countdown and cannot home.
+  const ring=builder()
+  const polar=(i,r)=>[sin(i*TAU/32)*r,0,cos(i*TAU/32)*r]
+  for(let i=0;i<32;i++){
+    ring.quad(polar(i,.93),polar(i,1),polar(i+1,1),polar(i+1,.93),0,0,1,1)
+    if(i%2===0)ring.quad(polar(i,.71),polar(i,.88),polar(i+1,.88),polar(i+1,.71),0,0,1,1)
+  }
+  const ringGeo=ring.geometry()
+  const redLine=bright(0xff2244,2.6),fuse=bright(0xffdf74,2.5)
+  resources.push(redLine,fuse)
+  const bets=[-1,1,0].map(s=>{
+    const g=group(rig)
+    const chip=new T.Mesh(ringGeo,redLine)
+    const lock=new T.Mesh(ringGeo,fuse)
+    g.add(chip,lock)
+    const ray=box(g,0,0,0,.03,.03,1,redLine)
+    g.visible=false
+    return {g,ray,chip,lock,start:new V(s*2.65,6.8,-40.7),end:new V(),aim:new V()}
+  })
+  const direction=new V(),torso=new V()
+  let count=0,radius=0
+  function aim(bet){
+    const {start,ray,end,aim,chip,lock}=bet
+    const d=direction.subVectors(aim,start).length()
+    direction.multiplyScalar(1/d)
+    const length=wallDistance(start,direction,d)
+    end.copy(start).addScaledVector(direction,length)
+    ray.position.lerpVectors(start,end,.5)
+    ray.lookAt(end)
+    ray.scale.z=length
+    // A pillar can stop the beam. Don't display a target through cover.
+    chip.visible=lock.visible=length>d-.04
+    chip.position.copy(end)
+    lock.position.copy(end);lock.position.y+=.009
+    chip.scale.setScalar(radius)
+    return chip.visible
+  }
+  function lockOn(){
+    const n=volley%3
+    const side=volley%2?1:-1
+    count=n===0?1:n===1?2:3
+    radius=hot()?1.98:1.72
+    delay=charge=hot()?.94:1.28
+    for(let i=0;i<count;i++){
+      const bet=bets[i]
+      bet.g.visible=true
+      bet.ray.material=redLine
+      bet.start.x=(i===0?side:i===1?-side:0)*2.65
+      bet.aim.set(feet.x+(i===0?0:(i===1?-side:side)*3.36),.065,feet.z)
+      aim(bet)
+    }
+    volley++
+    frame=0
+    sound(295,1330,charge,.115)
+    sound(740,620,.12,.09)
+    sound(940,880,.1,.09,false,charge*.56)
+  }
+  function fire(){
+    // All three beams share one damage event. A late sidestep or a jump
+    // clears the blast. Cover also protects the far side of the splash.
+    let landed=false
+    torso.copy(feet);torso.y+=.84
+    for(let i=0;i<count;i++){
+      const bet=bets[i]
+      const {end,ray,lock}=bet
+      if(aim(bet)&&feet.y<1.07&&hypot(feet.x-end.x,feet.z-end.z)<radius){
+        const dist=direction.subVectors(torso,end).length()
+        if(wallDistance(end,direction.normalize(),dist)>=dist-.01)landed=true
+      }
+      lock.visible=false
+      ray.material=fuse
+      if(!reduced.matches)burst(end,amber,7)
+    }
+    if(landed&&hp>0){
+      midnight.wound(hot()?22:17)
+      if(!hurt&&hp>0)billSays('damage')
+      hurt=.32
+      gameplayAudio.play('hit',.94)
+    }
+    sound(3100,71,.32,.2)
+    sound(192,35,.49,.29)
+    sound(2100,190,.34,.18,true)
+    charge=0;flash=.19
+    frame=0
+  }
+  function disarm(){
+    charge=flash=count=0
+    for(const b of bets)b.g.visible=false
+  }
+  function attack(dt){
+    if(charge){
+      charge=max(0,charge-dt)
+      const fraction=charge/delay
+      for(let i=0;i<count;i++){
+        const {ray,lock}=bets[i]
+        ray.scale.x=ray.scale.y=.027+.055*(1-fraction)
+        lock.scale.setScalar(radius*(.16+.75*fraction))
+      }
+      if(!charge)fire()
+    }
+    if(flash){
+      flash=max(0,flash-dt)
+      for(let i=0;i<count;i++){
+        const {ray,chip}=bets[i]
+        ray.scale.x=ray.scale.y=(reduced.matches?.09:.3)*(flash/.19)
+        chip.scale.setScalar(radius*(1.12-flash))
+      }
+      if(!flash){
+        disarm()
+        delay=hot()?.8:1.18
+        frame=0
+      }
+    }else if(!charge){
+      delay=max(0,delay-dt)
+      if(!delay&&hp>0&&abs(feet.x)<23&&feet.z< -14)lockOn()
+    }
+  }
+  function activate(){
+    if(online||life<=0)return
+    online=true;delay=1.5;frame=0
+    sound(123,49,.61,.23)
+    sound(1160,193,.64,.16,true)
+  }
+  function hit(amount,point){
+    if(!online||life<=0||!(amount>0))return false
+    const wasHot=hot()
+    life=max(0,life-amount)
+    if(age>=sparkAt){
+      if(point&&!reduced.matches)burst(point,cyan,4)
+      sound(1420,390,.062,.11,true)
+      sound(405,165,.114,.085)
+      sparkAt=age+.146
+      stagger=.099
+      frame=0
+    }
+    if(life===0){
+      online=false
+      disarm()
+      sound(1530,43,1.44,.23)
+      sound(4200,71,.74,.2,true)
+      frame=0;stagger=0
+      expression()
+    }else if(!wasHot&&hot()){
+      sound(185,470,.5,.185)
+      sound(226,489,.49,.11,false,.11)
+      frame=0
+    }
+    return true
+  }
+  const pop=new V()
+  function collapse(dt){
+    death+=dt
+    if(cascade<7&&death>=cascade*.22){
+      const i=cascade++
+      pop.set(sin(i*2.4)*5.7,6.4+cos(i*2.4)*3.9,-40.6-abs(sin(i*2.4))*1.7)
+      LastCallGore.explode(pop,1,reduced.matches)
+      if(!reduced.matches)burst(pop,i%2?amber:cyan,10)
+      if(i%2===0){
+        gameplayAudio.play('boom',1.15,sin(i*2.4)*.55,.82)
+        sound(154,31,.43,.21)
+      }
+    }
+    if(!reduced.matches)dome.rotation.z=sin(death*22)*.027*max(0,1.4-death)
+    housing.material.color.setScalar(1.28-1.24*T.MathUtils.smoothstep(death,.5,1.57))
+    if(death-dt<1.36&&death>=1.36){
+      sound(640,89,.48,.2)
+      sound(2450,96,.78,.22,true)
+      frame=0
+    }
+  }
+  function tick(dt){
+    if(death>=2.5)return
+    age+=dt
+    if(life===0)collapse(dt)
+    else if(online)attack(dt)
+    stagger=max(0,stagger-dt)
+    if(life>0){
+      const warmth=(hot()?.6:0)+(charge?.19*(1-charge/delay):0)
+      const gain=1.28+(reduced.matches?0:stagger*2.6)
+      housing.material.color.setRGB(gain,gain*(1-warmth),gain)
+      face.material.color.copy(housing.material.color)
+    }
+    // Face timing is independent of the simulation's 120 Hz collision clock.
+    frame-=dt
+    if(frame<=0){
+      frame=online||!life?1/16:.125
+      expression()
+    }
+  }
+  function dispose(){
+    rig.removeFromParent()
+    for(const r of resources)r.dispose()
+  }
+  expression()
+  return {bounds,tick,activate,hit,dispose,maxHP,
+    get hp(){return life},get active(){return online},get dead(){return !life},
+    get finished(){return death>=2.5},
+    get phase(){
+      if(!life)return 'HOUSE LOSES'
+      if(!online)return 'WATCHING'
+      if(charge||flash)return count===3?'ALL IN  /  JUMP':count===2?'SPLIT BET  /  MOVE':'LOCKED  /  MOVE'
+      return hot()?'DOUBLE OR NOTHING':'PIT BOSS'
+    }
+  }
+}
+
+;
+
+// synth-bike
+// The Stunt Cycle. Movement and aiming still use Bill's normal swept volume.
+// Parking never edits the collision list, the player position or the aim ray.
+function synthBike(root){
+  const {sin,cos,PI,hypot,min,max,abs}=Math,TAU=2*PI
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const bike=group(root,3.5,0,17),dash=group(hands)
+  bike.name='House Special  /  900 CC'
+  dash.visible=false
+  const palette=[0x100f1d,0x242135,0x3c3b58,0x454962,0x8094ac,0xd7e5ed,
+    0x681338,0xb80f46,0xff2d5a,0xff8271,0xe77c24,0xffdc62,0xfffee3,
+    0x36ecff,0x2488a6,0x222648]
+  const map=paint(64,4,c=>palette.forEach((p,i)=>{
+    c.fillStyle='#'+p.toString(16).padStart(6,'0');c.fillRect(i*4,0,4,4)
+  }))
+  map.generateMipmaps=false;map.minFilter=T.NearestFilter
+  const finish=backlit(map,1.38)
+  const resources=[map,finish]
+  function mesh(parent,draw){
+    const pos=[],uv=[],indices=[]
+    function face(a,b,c,d,k){
+      const i=pos.length/3
+      pos.push(...a,...d,...b,...c)
+      for(let j=0;j<4;j++)uv.push((k+.5)/16,.5)
+      indices.push(i,i+2,i+1,i+2,i+3,i+1)
+    }
+    function join(from,to,color){
+      for(let i=0;i<from.length;i++){
+        const j=(i+1)%from.length
+        face(from[i],from[j],to[j],to[i],Array.isArray(color)?color[i%color.length]:color)
+      }
+    }
+    // Profiles run along the tube's own axis. Closing the last radius at
+    // the hub also makes a visible metal cap for software rendering.
+    function tube(a,b,n,profile){
+      const start=new V(...a),axis=new V(...b).sub(start)
+      const side=new V(0,1,0)
+      if(Math.abs(axis.y)>.95*axis.length())side.set(1,0,0)
+      const left=new V().crossVectors(axis,side).normalize()
+      const up=new V().crossVectors(left,axis).normalize()
+      let prev
+      for(const [t,r,k] of profile){
+        const ring=[]
+        for(let i=0;i<n;i++){
+          const ang=TAU*i/n
+          ring.push(start.clone().addScaledVector(axis,t).addScaledVector(up,r*cos(ang))
+            .addScaledVector(left,r*sin(ang)).toArray())
+        }
+        if(prev)join(prev,ring,k)
+        prev=ring
+      }
+    }
+    const rod=(a,b,r,color,n=6)=>tube(a,b,n,[[0,0],[0,r,1],[1,r,color],[1,0,2]])
+    function body(profile,colors){
+      let prev
+      for(const [z,y,w,h] of profile){
+        const ring=[[.6,1],[-.6,1],[-1,.34],[-1,-.6],[-.63,-1],[.63,-1],[1,-.6],[1,.34]]
+          .map(([u,v])=>[u*w,y+v*h,z])
+        if(prev)join(prev,ring,colors)
+        prev=ring
+      }
+    }
+    draw({face,body,rod,tube})
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere()
+    const part=new T.Mesh(g,finish)
+    parent.add(part);resources.push(g)
+    return part
+  }
+  const chrome=[5,4,2,1,3,4],rubber=[2,1,0,0,1,2],redPaint=[9,8,7,6,1,6,7,8]
+  mesh(bike,({body,rod,tube})=>{
+    for(const z of [-.745,.735]){
+      const w=z>0?.136:.097
+      tube([-w,.346,z],[w,.346,z],16,[[.15,0],[.15,.186,1],[.1,.208,4],[.1,.23,11],
+        [.04,.247,0],[0,.306,1],[.22,.346,2],[.78,.346,[1,0]],[1,.306,2],
+        [.96,.247,1],[.9,.23,0],[.9,.208,11],[.85,.186,4],[.85,0,1]])
+      tube([-.177,.346,z],[.177,.346,z],8,[[0,0],[0,.064,4],[1,.064,chrome],[1,0,4]])
+      for(const s of [-1,1])for(let i=0;i<5;i++){
+        const x=s*w*.85,a=TAU*i/5
+        rod([x,.346,z],[x,.346+.195*cos(a),z+.195*sin(a)],.017,chrome,4)
+      }
+    }
+    // Double cradle frame and the visible fins of the V-twin.
+    for(const s of [-1,1]){
+      const x=.158*s
+      rod([x,.33,.74],[x,.46,.08],.048,chrome)
+      rod([x,.37,-.745],[x,1.067,-.466],.037,chrome)
+      rod([x,.35,-.745],[x,.57,-.65],.054,rubber)
+      rod([x,.92,-.395],[x,.292,-.23],.044,[9,8,6])
+      rod([x,.292,-.23],[x,.34,.35],.035,chrome)
+      rod([x,.34,.35],[x,.814,.689],.035,[9,8,6])
+      rod([x,.34,.35],[x,.65,.097],.029,chrome)
+      rod([x,.36,-.19],[s*.245,.33,.27],.044,chrome)
+      tube([s*.245,.33,.27],[s*.245,.49,1.02],8,[[0,.041],[.12,.077,3],[.94,.077,chrome],
+        [1,.07,4],[1,.059,5],[.96,.059,1],[.95,0,0]])
+      const cyl=[[0,.107],[.25,.11,chrome]]
+      for(let j=0;j<4;j++)cyl.push([.28+j*.15,.126,5],[.34+j*.15,.126,3],[.37+j*.15,.094,0])
+      cyl.push([.93,.116,4],[.98,0,3])
+      tube([0,.423,-.06],[0,.751,-.076+s*.18],8,cyl)
+      rod([s*.087,1.005,-.463],[s*.315,1.13,-.394],.026,chrome)
+      rod([s*.305,1.13,-.394],[s*.507,1.125,-.33],.041,rubber)
+      rod([s*.321,1.131,-.391],[s*.348,1.13,-.38],.046,11)
+    }
+    tube([-.2,.418,-.052],[.2,.418,-.052],10,[[0,0],[0,.073,4],[.02,.111,2],
+      [.07,.134,4],[.93,.134,chrome],[.98,.111,4],[1,.073,2],[1,0,4]])
+    body([[-.585,.882,0,0],[-.41,.889,.178,.148],[-.232,.85,.229,.178],[.058,.775,.195,.112],[.15,.724,0,0]],redPaint)
+    body([[-.046,.783,0,0],[.068,.774,.168,.085],[.399,.788,.163,.079],[.671,.88,.17,.093],[.749,.866,0,0]],rubber)
+    body([[.348,.745,0,0],[.523,.764,.174,.076],[.864,.793,.197,.088],[1.032,.737,0,0]],redPaint)
+    body([[-1.025,.54,0,0],[-.822,.702,.101,.037],[-.669,.699,.105,.037],[-.502,.598,0,0]],redPaint)
+    tube([0,.931,-.405],[0,.931,-.699],10,[[0,0],[.3,.143,1],[.84,.143,chrome],
+      [.95,.122,11],[.965,.107,5],[1,0,12]])
+    for(const s of [-1,1])rod([s*.162,.93,-.516],[s*.162,.93,-.622],.039,10)
+    rod([0,.799,.87],[0,.799,.979],.06,8)
+    rod([0,.983,-.218],[0,1.036,-.218],.05,chrome)
+    rod([-.195,.358,.208],[-.39,.015,.283],.023,chrome)
+  })
+  // The dash is behind the gun in the hands pass. Tilt is cosmetic, never
+  // written back to the camera or used to aim Bill's weapon.
+  mesh(dash,({body,rod,tube,face})=>{
+    body([[-.09,-.048,0,0],[0,-.051,.182,.083],[.087,-.09,.128,.071],[.11,-.104,0,0]],redPaint)
+    for(const s of [-1,1]){
+      rod([s*.122,-.036,0],[s*.37,.038,-.024],.017,chrome)
+      rod([s*.361,.038,-.024],[s*.59,.01,.035],.033,rubber)
+      rod([s*.359,.038,-.022],[s*.396,.034,-.012],.043,7)
+      rod([s*.36,.038,-.018],[s*.375,.036,-.016],.045,11)
+      rod([s*.35,.03,-.019],[s*.428,.109,-.152],.01,chrome)
+      tube([s*.428,.109,-.157],[s*.428,.109,-.133],6,
+        [[0,.056],[.85,.057,1],[1,.046,4],[1,0,14]])
+    }
+    tube([0,0,0],[0,0,.026],16,[[0,.084],[1,.084,chrome],[1,.076,5],[1,.07,2],[1,0,0]])
+    for(let j=-7;j<=7;j++){
+      const a=j*.28
+      const p=(r,d)=>[sin(a+d)*r,cos(a+d)*r,.028]
+      face(p(.048,-.045),p(.048,.045),p(.064,.045),p(.064,-.045),j>4?8:13)
+    }
+  })
+  const needle=mesh(dash,({face})=>{
+    face([-.005,-.011,.03],[.005,-.011,.03],[.001,.059,.03],[-.001,.059,.03],11)
+  })
+  dash.position.set(-.064,-.338,-.924)
+
+  let riding=false,rev=0,pulse=0,lean=0,age=0,parkedAge=0
+  const delta=new V(),candidate=new V(),pad=new T.Box3()
+  function near(){
+    const p=bike.position
+    if(Math.abs(feet.y-p.y)>1.18||hypot(p.x-feet.x,p.z-feet.z)>2.4)return false
+    delta.copy(p);delta.y+=.85
+    const d=delta.sub(camera.position).length()
+    return wallDistance(camera.position,delta.normalize(),d)>=d-.02
+  }
+  function mount(){
+    if(riding||!near())return
+    riding=true;bike.visible=false;dash.visible=true
+    pulse=.16;rev=lean=0
+    sound(64,210,.4,.135)
+    sound(872,96,.24,.116,true)
+    announce('HOUSE SPECIAL  /  900 CC')
+  }
+  function park(){
+    if(!riding)return
+    const yaw=camera.rotation.y
+    // Try the shoulder, then the opposite shoulder and the lane behind.
+    // If surrounded, Bill can still step off. The bike has no solid hull.
+    bike.rotation.y=yaw
+    bike.position.copy(feet)
+    const offset=feet.y+.04
+    const w=.52*abs(cos(yaw))+1.1*abs(sin(yaw))
+    const h=.52*abs(sin(yaw))+1.1*abs(cos(yaw))
+    for(const [x,z] of [[-1.08,0],[1.08,0],[0,1.51],[0,-1.51]]){
+      candidate.set(x,0,z).applyAxisAngle(vertical,yaw).add(feet)
+      delta.subVectors(candidate,feet);delta.y=0
+      const d=delta.length()
+      if(wallDistance(camera.position,delta.normalize(),d)<d)continue
+      pad.min.set(candidate.x-w,offset,candidate.z-h)
+      pad.max.set(candidate.x+w,feet.y+1.2,candidate.z+h)
+      if(solids.some(b=>!b.isEmpty()&&b.intersectsBox(pad)))continue
+      bike.position.copy(candidate);break
+    }
+    riding=false;dash.visible=false;bike.visible=true;parkedAge=0
+    sound(128,38,.34,.12)
+    sound(940,149,.13,.069,true)
+  }
+  function tick(dt){
+    if(!riding){
+      parkedAge+=dt
+      // A mid-jump dismount leaves the bike resting on the pavement.
+      if(bike.position.y>0){
+        const p=bike.position
+        let ground=0
+        for(const b of solids){
+          if(b.max.y<=p.y+.015&&b.max.y>ground&&p.x>=b.min.x&&p.x<=b.max.x&&p.z>=b.min.z&&p.z<=b.max.z)ground=b.max.y
+        }
+        p.y=max(ground,p.y-18*parkedAge*dt)
+      }
+      return
+    }
+    age+=dt
+    const speed=min(1,hypot(velocity.x,velocity.z)/14.62)
+    rev+=(speed-rev)*(1-Math.exp(-dt*9))
+    const side=(velocity.x*cos(camera.rotation.y)-velocity.z*sin(camera.rotation.y))/14.62
+    lean+=(side-lean)*(1-Math.exp(-dt*8))
+    dash.rotation.z=reduced.matches?0:-lean*.103
+    dash.position.y=-.338+(reduced.matches?0:.004*sin(age*35)+rev*.008)
+    needle.rotation.z=1.92-3.81*rev
+    pulse-=dt
+    if(pulse<=0){
+      const pitch=62+rev*82
+      sound(pitch*1.21,pitch*.84,.23,.046+rev*.037)
+      if(rev>.2)sound(383+rev*420,87,.17,.026,true)
+      pulse=.151-.073*rev
+    }
+  }
+  function hint(){
+    if(riding)return ['[E]  DISMOUNT',park]
+    if(near())return ['[E]  RIDE HOUSE SPECIAL',mount]
+  }
+  function dispose(){
+    riding=false
+    bike.removeFromParent();dash.removeFromParent()
+    for(const r of resources)r.dispose()
+  }
+  return {tick,hint,dispose,get riding(){return riding}}
+}
+
+;
+
+// synth-film
+// Penny opens on the text channel. Bill's recorded reply uses the same
+// radio, pause controller and voice-volume path as the first level.
+const SynthDialogue={
+  'synth-penny':{
+    duration:10.01,textOnly:true,
+    cues:[
+      [2.65,"Bill, you've been gone a long time."],
+      [5.41,"This is not the same Vegas you know."],
+      [Infinity,"It's completely controlled by Artificial Intelligence."]
+    ]
+  },
+  'synth-bill':{
+    duration:6.13,
+    cues:[
+      [2.24,"Artificial Intelligence?"],
+      [Infinity,"Just hearing the word intelligence makes me want to kill."]
+    ]
+  }
+}
+for(const line of Object.values(SynthDialogue))line.text=line.cues.map(c=>c[1]).join(' ')
+
+function synthFilm(radio,neon,sphere){
+  const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const position=new V(),rotation=new T.Quaternion(),hidden=[]
+  const opening=.42
+  const comeback=opening+SynthDialogue['synth-penny'].duration+.22
+  const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
+  const length={intro:finalBeat+2.5,exit:4.5,death:2.4}
+  let cut=null
+  function controls(on){
+    trigger=false
+    keys.clear()
+    phone?.reset()
+    document.body.classList.toggle('solo',on)
+    const use=document.querySelector('#controls [data-pad=use]')
+    if(use)use.textContent=on?'SKIP':'USE'
+    if(!on)document.body.style.removeProperty('--reel-offset')
+  }
+  function hide(part){
+    if(part?.visible){hidden.push(part);part.visible=false}
+  }
+  function roll(kind,onEnd){
+    if(cut)return
+    radio.clear()
+    controls(true)
+    gameplayAudio.scene(kind)
+    cut={kind,age:0,onEnd,hold:0}
+    for(const item of items){hide(item.root);hide(item.pad)}
+    for(const e of [...effects,...bolts])hide(e.part)
+    if(kind==='death'){
+      hurt=0
+      cut.clock=ReelSound.start('death')
+    }else if(kind==='intro'){
+      sound(520,1240,.13,.075)
+      sound(1240,1820,.09,.045,false,.13)
+      radio.recording('synth-bill')?.load?.()?.catch(()=>{})
+    }else{
+      for(const f of enemies){hide(f.root);hide(f.shadow)}
+      sound(330,43,.84,.3)
+      sound(1880,120,.69,.095,true,.1)
+    }
+  }
+  function skip(abort=false){
+    if(!cut)return
+    const ended=cut
+    cut=null
+    if(ended.kind==='death')ReelSound.stop()
+    radio.clear()
+    for(const part of hidden)part.visible=true
+    hidden.length=0
+    controls(false)
+    if(abort)return
+    if(ended.kind==='intro')gameplayAudio.scene('game')
+    ended.onEnd?.(ended)
+  }
+  function film(dt){
+    const {kind,age}=cut
+    radio.tick()
+    if(kind!=='death'){
+      neon.tick(dt)
+      if(!sphere.active||sphere.dead)sphere.tick(dt)
+    }
+    const passed=t=>age<t&&age+dt>=t
+    if(kind==='intro'){
+      const first=passed(opening),reply=passed(comeback)
+      // Wait out real network/decode latency before revealing the title.
+      // Let subtitles and the cut finish even on a stalled audio device.
+      if((reply||passed(finalBeat))&&radio.live&&speaking===radio.live.index&&cut.hold<2){
+        cut.hold+=dt
+        return
+      }
+      if(first||reply){
+        const key=first?'synth-penny':'synth-bill'
+        radio.speak(first?'Penny':'Bill',key,SynthDialogue[key].text,true)
+        cut.hold=0
+      }
+      if(passed(finalBeat)){
+        radio.clear()
+        sound(151,36,.4,.3)
+        sound(620,81,.3,.105,true)
+      }
+      if(phone&&age>=finalBeat){
+        const u=reduced.matches?0:ease(age,finalBeat,finalBeat+2.3)
+        document.body.style.setProperty('--reel-offset',50*(1-u)+'%')
+      }
+    }
+    cut.age+=dt
+    if(cut.age>=length[kind])skip()
+  }
+  function frame(draw){
+    const {kind,age:t}=cut,fov=camera.fov
+    position.copy(camera.position);rotation.copy(camera.quaternion)
+    const narrow=clamp(1.5-camera.aspect,0,.95)
+    const pan=(a,b)=>reduced.matches?.5:ease(t,a,b)
+    function shot(x,y,z,tx,ty,tz,angle){
+      camera.position.set(x,y,z)
+      camera.lookAt(tx,ty,tz)
+      camera.fov=angle
+    }
+    if(kind==='intro'){
+      const sign=opening+SynthDialogue['synth-penny'].cues[0][0]
+      const eye=opening+SynthDialogue['synth-penny'].cues[1][0]
+      if(t<sign){
+        const u=pan(0,sign)
+        shot(-1+u*2,7-2*u,18-6*u,0,5,-51,60+18*narrow)
+      }else if(t<eye){
+        const u=pan(sign,eye)
+        shot(1-3*u,2+1.6*u,15-1.4*u,-11,7.5,7,40+27*narrow)
+      }else if(t<comeback){
+        const u=pan(eye,comeback)
+        shot(-5+6*u,2.7+2*u,-17-5*u,0,6,-51,49-8*u+25*narrow)
+      }else{
+        // Crane out of the skyline into the exact live spawn transform.
+        const u=reduced.matches?Number(t>=finalBeat):ease(t,comeback,length.intro-.12)
+        const settle=ease(u,.54,1)
+        shot(mix(2,position.x,u),mix(12,position.y,u),mix(19,position.z,u),0,4,-40,mix(56+18*narrow,fov,u))
+        camera.quaternion.slerp(rotation,settle)
+      }
+    }else if(kind==='exit'){
+      const u=pan(0,length.exit)
+      shot(-5+8*u,3+6*u,-26+9*u,0,5,-51,49+8*u+24*narrow)
+    }else if(!reduced.matches){
+      camera.rotateZ(-.14*ease(t,0,.58))
+      camera.position.y-=.73*ease(t,0,.58)
+    }
+    camera.updateProjectionMatrix()
+    try{draw()}finally{
+      camera.position.copy(position);camera.quaternion.copy(rotation)
+      camera.fov=fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    }
+  }
+  function title(w,h,elapsed,ending){
+    const u=reduced.matches?1:ease(elapsed,0,.23)
+    const scale=Math.min((w-28)/420,h/253,1.25)*(1.13-.13*u)
+    ctx.save()
+    ctx.translate(w*.5,h*(ending?.69:.55))
+    ctx.scale(scale,scale)
+    ctx.transform(1,-.043,-.16,1,0,0)
+    ctx.textAlign='center'
+    ctx.lineJoin='round'
+    const ink=ctx.createLinearGradient(0,-51,0,13)
+    ink.addColorStop(0,'#f6fff9')
+    ink.addColorStop(.52,'#67ffff')
+    ink.addColorStop(.54,'#11cdef')
+    ink.addColorStop(1,'#4e90ff')
+    ctx.font='900 72px Impact, "Arial Black", sans-serif'
+    const label='SYNTH CITY'
+    for(const [color,offset,width] of [['#140929',9,12],['#fd2787',7,9],['#130931',2,8],['#ebffff',0,3]]){
+      ctx.lineWidth=width;ctx.strokeStyle=color;ctx.strokeText(label,0,12+offset,390)
+    }
+    ctx.fillStyle=ink;ctx.fillText(label,0,12,390)
+    ctx.fillStyle='#190b2b';ctx.fillRect(-156,29,312,24)
+    ctx.font='900 15px monospace';ctx.fillStyle='#ffda63'
+    ctx.fillText(ending?'★  THE HOUSE ALWAYS LOSES  ★':'★  BILL KILLEM   /   TAKE 02  ★',0,46)
+    ctx.restore()
+  }
+  function hud(w,h,rect,text){
+    const {kind,age:t}=cut
+    const duration=length[kind]
+    const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:'FINAL CUT'}[kind]
+    if(kind==='intro'&&t>=finalBeat&&t<duration-.2)title(w,h,t-finalBeat,false)
+    if(kind==='exit'&&t>1.62)title(w,h,t-1.62,true)
+    if(kind==='death'&&t>.46){
+      rect(0,0,w,h,'#200b24a0')
+      text('CUT!',w/2,h*.52,48,'#ffdc68')
+      text('RESET THE STRIP',w/2,h*.52+21,13,'#fff3d6')
+    }
+    const shade=Math.max(1-t*5,kind==='intro'?0:1-(duration-t)*3)
+    if(!reduced.matches&&shade>0)rect(0,0,w,h,'rgba(8,4,18,'+shade+')')
+    rect(0,0,w,22,'#0b0711')
+    rect(0,h-18,w,18,'#0b0711')
+    text('★  '+slate,10,15,10,'#ffdc82','left',w*.61)
+    if(!phone)text('E   /   SKIP',w-10,15,10,'#ffdf7b','right',w*.32)
+    radio.draw(w,h,rect,text,true)
+    rect(0,h-3,w*clamp(t/duration,0,1),3,'#64ffe2')
+  }
+  return {roll,skip,film,frame,hud,badges(){},get cut(){return cut},dispose(){skip(true)}}
+}
+
+;
+
+// synth-city
+// Synth City. All dimensions in metres except the shared prop kit (quarter-metre grid).
+function synthCity(root,stash,wrap){
+  const shell=group(root),moving=group(root),garbage=new Set(),seen=new Set()
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const PI=Math.PI,E=PI/2,W=-E
+  const gold=bright(0xffb838,1.5),ice=bright(0x44eaff,1.45),rose=bright(0xff328c,1.65)
+  const road=surface(0x343148,'slab',2.8),ink=surface(0x211b36,'plate',2.5)
+  const plum=surface(0x7b2552,'grip',2),wine=surface(0x872039,'grip',1.7),tile=surface(0x976688,'slab',2)
+  const wall=surface(0x532e5e,'brick',2.4),rack=surface(0x414c73,'steel',1.8)
+  const hull=(x,y,z,w,h,d)=>new T.Box3().setFromCenterAndSize(new V(x,y,z),new V(w,h,d))
+  const cap=(x,y,z,w,h,d)=>hull(x/4,y,z/4,w/4,h,d/4)
+  const solid=(x,y,z,w,h,d,m)=>block(x,y,z,w,h,d,m,true)
+  const deco=(x,y,z,w,h,d,m)=>block(x,y,z,w,h,d,m)
+  const floor=(x,z,w,d,m,y=0)=>deco(x,y-.025,z,w,.05,d,m)
+  const quad=new T.PlaneGeometry()
+  garbage.add(quad)
+  function art(w,h,draw,intensity=1.07){
+    const tex=paint(w,h,draw),m=backlit(tex,intensity)
+    garbage.add(tex);garbage.add(m)
+    return m
+  }
+  function card(x,y,z,w,h,m,a=0,parent=shell){
+    const obj=new T.Mesh(quad,m);obj.scale.set(w/4,h,1);obj.position.set(x/4,y,z/4)
+    obj.rotation.y=a;parent.add(obj);return obj
+  }
+  const signs=new Map()
+  function sign(x,y,z,w,h,str,yaw=0,c='#ffeda2',parent=shell){
+    const k=[str,c,w/h].join()
+    if(!signs.has(k))signs.set(k,art(Math.min(768,Math.ceil(w/h*54)),54,(g,width)=>{
+      g.fillStyle='#130d28';g.fillRect(0,0,width,54)
+      g.strokeStyle=c;g.lineWidth=2;g.strokeRect(2,2,width-4,50)
+      g.fillStyle=c;g.textAlign='center';g.font='900 36px Impact, Arial Black, sans-serif'
+      g.fillText(str,width/2,40,width-14)
+    },1.24))
+    return card(x*4,y,z*4,w*4,h,signs.get(k),yaw,parent)
+  }
+  const city=ballsywoodCity({shell,moving,garbage,art,card,cap,reduced,propsOnly:true})
+  const neon=synthNeon(shell,moving),casino=synthCasino(shell,moving),show=synthShow(shell,moving)
+  scene.fog.color.setHex(0x47255e);scene.fog.density=.0102
+  sun.color.setHex(0xffc3aa);sun.intensity=1.78
+  neon.skyline()
+  const boss=synthSphere(root),bike=synthBike(root)
+  const radio=ballsywoodRadio(reduced),cast=synthFilm(radio,neon,boss)
+  const practical=PracticalFX.ledger()
+  const breakables=ballsywoodBreakables(city,moving,reduced,item=>{
+    score+=practical.record(item.code,time)
+    radio.damage(item.budget??item.kind)
+  })
+  const impact=p=>{if(!reduced.matches)burst(p,amber,2)}
+  function prop(code,kind,obj,x,z,w,h,d){
+    const b=hull(x,h/2,z,w,h,d)
+    solids.push(b)
+    const piece=breakables.add(code,kind,[b],[obj],[b])
+    return piece
+  }
+  function car(x,z,color,taxi=false){
+    const {vehicle,hulls}=city.car(x*4,z*4,color,taxi)
+    const p=breakables.add(taxi?'Taxi':'Sedan','car',hulls,[vehicle],hulls)
+    p.paint=color
+    if(taxi)p.budget='taxi'
+  }
+  function tnt(x,z){
+    LastCallFX.charge(x,z,root,null,(obj,b)=>{
+      const p=breakables.add('Charge','charge',[b],[obj])
+      p.onBreak=()=>LastCallFX.detonate(obj.position,'boom',5.1,'tnt')
+    })
+  }
+  // Roof suite, stepped descent, and a clear sightline to the face.
+  feet.set(0,3.6,33);camera.position.set(0,5.17,33)
+  camera.rotation.set(-.092,0,0,'YXZ')
+  sky.position.copy(camera.position)
+  solid(0,-.25,-1,64,.5,82,road)
+  solid(0,1.79,34.5,64,3.6,11,rack)
+  floor(0,34.5,20,11,plum,3.61)
+  solid(0,6.45,39.6,22,6,.6,wall)
+  solid(0,9.3,35,22,.4,10,ink)
+  sign(0,6.6,39.26,10,1.65,'THE HAS-BEEN   ★   PRESIDENTIAL SUITE',PI)
+  for(let n=0;n<12;n++){
+    const h=.3*(n+1),z=22.4+.55*(n+.5)
+    solid(0,h/2,z,7,h,.55,ink)
+    deco(0,h-.045,z-.28,7,.042,.022,n%3===2?gold:0x99575a)
+  }
+  for(const s of [-1,1]){
+    solid(10*s,6.22,34.5,.6,5.5,11,wall)
+    solid(6.6*s,4.15,29.12,6.2,1.1,.33,0x362642)
+    deco(6.6*s,4.73,29.12,6.27,.092,.4,gold)
+    for(const z of [31,35,38]){
+      deco(9.61*s,6.45,z,.13,5.15,.1,rose)
+      deco(8.46*s,9.04,z,2.55,.085,.2,gold)
+    }
+    casino.chandelier(5*s,9.1,35)
+    // The two resort wings enclose the street. Their portals share the same floor.
+    solid(s*31,4,3,.4,8,26,wall)
+    solid(s*21,4,-10,20,8,.45,rack)
+    solid(s*21,4,16,20,8,.4,wall)
+    solid(s*21,6.18,3,20,.36,26,ink)
+    floor(s*21,3,20,26,s<0?wine:ink,.017)
+    const face=s===-1?E:W
+    for(const [z,d] of [[-9,2],[-1,10],[13,6]]){
+      solid(s*11,6,z,.5,12,d,wall)
+      neon.facade(s*10.71,z,d,11.95,face,d>8?(s<0?'ROBO  ROULETTE':'DEEP FAKE'):d>4?'24 HR':'',s<0?0:1)
+    }
+    for(const [z,w] of [[7,6],[-7,2]]){
+      solid(s*11,8,z,.5,8,w,ink)
+      for(const side of [-1,1]){
+        deco(s*10.68,2,z+side*(w/2+.06),.2,4,.15,s<0?gold:ice)
+        deco(s*11.29,2,z+side*(w/2+.06),.1,4,.15,s<0?gold:ice)
+      }
+      deco(s*10.66,4.08,z,.24,.17,w+.27,s<0?gold:ice)
+      sign(s*11.31,4.58,z,w+.5,.65,'STRIP   ▼',-face)
+    }
+    sign(s*10.57,4.54,7,6.8,.77,s<0?'◆   CASINO   /   CASHIER   ◆':'★   UNCANNY VALLEY   ★',face,s<0?'#ffd454':'#61ffee')
+    sign(s*10.56,4.69,-7,3.7,.71,'STAFF ONLY',face)
+    // Continuous side walks and the glowing edges of the slow lane.
+    floor(s*8.17,3,5.38,37,tile,.032)
+    deco(s*5.47,.048,3,.078,.048,37,s<0?rose:ice)
+    for(let z=-14;z<22;z+=3)deco(s*.12,.012,z,.065,.014,1.95,0xf7b526)
+    for(const z of [19,1,-12.9])city.palm(s*8.25*4,z*4)
+    for(const z of [17.8,25.05,-13]){
+      const w=z===25.05?7.9:z===-13?6:3.6
+      solid(s*11,6,z,.5,12,w,ink)
+      neon.facade(s*10.69,z,w,12,face,z===25.05?(s<0?'OVERRIDE':'BOT SHOTS'):'',z===25.05?3:2)
+    }
+    solid(s*11,6,20.36,.5,12,1.57,wall)
+    for(const z of [19.3,0,-14])for(let i=0;i<9;i++)deco(s*(.48+i*.56),.016,z,.32,.014,1.63,0x958e9a)
+  }
+  neon.showgirl(-10.46,5,7,E)
+  deco(10.62,8,7,.15,5.8,6.2,ink)
+  sign(10.41,8.34,7,5.64,2.8,'REVUE',W,'#ff70b6')
+  car(-3.3,11.35,0xe38924,true);car(3.1,1.3,0x318ba4);car(-3,-9.2,0xa42c4d)
+  tnt(-3.38,8);tnt(3.04,-2.1)
+  // Two independent casino security loops. The service passages also give
+  // each fight a flank and a short route back to the strip.
+  // Neon eye posters in the casinos switch as each district loses its feed.
+  const eyes=[false,true].map(off=>art(256,128,(g,w,h)=>{
+    g.fillStyle='#110f25';g.fillRect(0,0,w,h)
+    g.fillStyle=off?'#5ae9b1':'#ffb344'
+    g.beginPath();g.arc(128,47,36,0,PI*2);g.fill()
+    for(const x of [114,142]){
+      g.fillStyle='#fff';g.beginPath();g.arc(x,46,11,0,PI*2);g.fill()
+      g.fillStyle='#27163e'
+      if(off){g.fillRect(x-10,44,20,4)}
+      else{g.beginPath();g.arc(x+3,47,6,0,PI*2);g.fill()}
+    }
+    g.fillStyle='#210e34';g.fillRect(121,67,14,4)
+    g.fillStyle=off?'#5ae9b1':'#ffb344'
+    g.font='900 21px monospace';g.textAlign='center'
+    g.fillText(off?'ENJOY YOUR PRIVACY':'I KNOW YOUR PIN',128,112,235)
+    for(let y=0;y<h;y+=4){g.fillStyle='#15103044';g.fillRect(0,y,w,1)}
+  }))
+  const controls=[],slots=[],staff=[]
+  const aqua='#78ffff',sunset='#ffba61'
+  for(const s of [-1,1]){
+    const col=s<0?gold:ice,c=s<0?sunset:aqua
+    const desk=s*27
+    for(const z of [-1.85,1.3,12.8]){
+      for(const x of [14.3,21.7,29.4]){
+        deco(s*x,5.95,z,6.7,.05,.08,col)
+      }
+    }
+    for(const z of [2,12.3]){
+      solid(13.65*s,3,z,1,6,1,wall)
+      for(const y of [.28,.42,4.85,5.21])deco(13.65*s,y,z,1.09,.12,1.09,col)
+    }
+    // Service hall bulkhead with a door facing the gaming floor.
+    for(const [x,w] of [[13.6,5.2],[25.7,10.6]]){
+      solid(s*x,3,-2,w,6,.36,rack)
+      deco(s*x,1.2,-1.8,w,.09,.05,col)
+    }
+    solid(18.3*s,5,-2,4.3,2,.36,ink)
+    sign(18.3*s,4.48,-1.74,5.3,.95,s<0?'01  /  THE VAULT':'02  /  BACKSTAGE',0,c)
+    sign(s*21,3.25,-9.7,10,1,'OVERRIDE   '+(s>0?'→':'←   ')+(s>0?'   02':'01'),0,c)
+    for(const x of [12,16,20,24,28]){
+      deco(x*s,5.9,-6,.44,.11,6.6,col)
+      deco(x*s,.039,-7,1,.04,.12,col)
+    }
+    for(let i=0;i<8;i++){
+      deco(s*(12.5+2.48*i),3,-9.69,2.27,5.9,.13,ink)
+      for(let j=0;j<4;j++)deco(s*(12.5+2.48*i),1.15+j*.38,-9.59,1.85,.048,.08,j===i%4?col:0x774665)
+    }
+    const terminal=hull(desk,1.2,-2.85,2.2,2.4,1.3)
+    solids.push(terminal)
+    deco(desk,1.2,-2.85,2.2,2.4,1.3,ink)
+    for(const a of [-1,1])deco(desk+a,1.28,-3.56,.103,2.3,.12,col)
+    const display=sign(desk,1.57,-3.54,1.72,1.15,'KILL AI',PI,c,moving)
+    const led=box(moving,desk,.77,-3.61,1.28,.18,.3,col)
+    const code=s<0?'01':'02'
+    sign(desk,3.04,-2.61,4,.86,code+'  /  UPLINK',PI,c)
+    const watchers=[]
+    if(s<0)for(const z of [3.4,10.6]){
+      watchers.push(card(-4*30.765,1.96,z*4,16,2,eyes[0],E,moving))
+    }
+    for(const x of [14.3,24.85])watchers.push(card(4*s*x,2.6,-1.776*4,14.5,1.82,eyes[0],0,moving))
+    const shutter=group(moving,s*11,0,-7)
+    const body=hull(s*11,2,-7,.32,4,2.08)
+    solids.push(body)
+    box(shutter,0,2,0,.32,4,2.08,rack)
+    sign(-s*.19,2.1,0,1.8,.8,'EXIT ONLY',-s*E,'#ff6073',shutter)
+    sign(s*.19,2.1,0,1.8,.8,'LOCKED',s*E,'#ff6073',shutter)
+    staff.push({body,shutter})
+    controls.push({watchers,x:desk,z:-4.55,on:false,code,display,led})
+    for(const z of [1.5,12.6])casino.chandelier(s*18,5.94,z)
+  }
+  // Lady Luck. Two banks of one-armed bandits, green felt and a VIP jackpot.
+  sign(-30.71,3.8,7,13,1.64,'★    T H E   H O U S E   A L W A Y S   W I N S    ★',E)
+  sign(-21,3.1,15.71,12,1.65,'NO HUMAN DEALERS  •  NO HUMAN ERROR',PI,'#ff79c1')
+  for(const [z,yaw] of [[-.53,0],[14.48,PI]]){
+    for(const x of (z<0?[-19.8,-21,-22.2,-23.4,-24.6,-25.8]:[-16,-17.18,-18.36,-19.54,-20.72,-21.9])){
+      const g=casino.slot(x,z,yaw)
+      const p=prop('Slots','metal',g,x,z,1.03,2.09,.88)
+      slots.push({x,z,spin:g.userData.spin,item:p})
+    }
+  }
+  for(const x of [-25.4,-18.6])for(const z of [3.86,10.13]){
+    prop('Felt','wood',casino.table(x,z,0),x,z,3,1.12,1.52)
+  }
+  for(const z of [2,12])for(const y of [.2,.5,3.4,4.4])deco(-30.69,y,z, .2,.13,5,gold)
+  for(const x of [-15.4,-28.5])for(const z of [2.2,11.8]){
+    deco(x,2.75,z,.42,5.5,.42,0x4d183c)
+    for(const y of [.15,.38,4.84,5.36])deco(x,y,z,.56,.08,.56,gold)
+    for(const side of [-1,1])deco(x+side*.218,2.65,z,.026,4.36,.12,rose)
+    solids.push(hull(x,2.75,z,.45,5.5,.45))
+  }
+  for(const z of [5.45,8.55])for(const offset of [0,.14]){
+    deco(-20.7,.027,z+offset,19.44,.011,.055,offset?0x8d5463:0xe3a250)
+  }
+  // Uncanny Valley. Low stage is walkable with a normal step.
+  solids.push(hull(27.4,.15,7,6.8,.30,10))
+  for(const z of [3.45,10.55])prop('Felt','wood',casino.table(18.2,z,0),18.2,z,3,1.12,1.45)
+  for(const x of [16,20,24,28])deco(x,3,15.52,.08,5.8,.12,rose)
+  tnt(-23.6,1);tnt(23,12.14)
+  // The Pit. The high gate slides away when both hard lines are down.
+  const gate=group(moving,0,0,-16),gateBody=hull(0,2,-16,13,4,.42)
+  solids.push(gateBody)
+  box(gate,0,2,0,13,4,.42,ink)
+  for(let i=-6;i<=6;i++)box(gate,i,2,.243,.075,3.81,.08,rose)
+  sign(0,2.16,.32,9,1.1,'PIT BOSS    /    ACCESS DENIED',0,'#ff4f7d',gate)
+  for(const s of [-1,1]){
+    solid(13.5*s,3.4,-16,14,6.8,.55,wall)
+    neon.facade(13.5*s,-15.7,14,7,0,s<0?'CASH OUT':'BUY BACK',s<0?2:1)
+    solid(20*s,4.5,-29,.56,9,26,wall)
+    for(const z of [-22,-34])neon.facade(19.68*s,z,12,9,s<0?E:W,z===-22?'PROMPT PALACE':'GO ALL IN',s<0?1:0)
+    for(const z of [-26,-34]){
+      const x=s*(z===-26?7:13)
+      solid(x,1.35,z,2.6,2.7,2.2,rack)
+      for(const y of [.15,2.58])deco(x,y,z,2.67,.1,2.27,ice)
+      sign(x,1.5,z+1.112,2.45,1.15,'HIDE',0,aqua)
+    }
+    for(const z of [-18,-24,-31,-37])city.palm(17*s*4,z*4)
+    car(12.3*s,-21.36,s<0?0x318ba4:0xa42c4d)
+    tnt(10*s,-29)
+    for(let j=0;j<3;j++)deco((3.85+j*.28)*s,.022,-27.5,.083,.025,20,j===1?rose:gold)
+    for(const z of [-19,-31])for(const x of [6.5,10])stash(z===-19?'health':x===10?'armor':'ammo',x*s,z)
+  }
+  solid(0,1.35,-38,40,2.7,.7,ink)
+  for(const y of [.6,2.56])deco(0,y,-37.61,40,.085,.1,rose)
+  sign(0,1.66,-37.6,13,1.14,'PIT BOSS   •   ALL BETS ARE FINAL')
+  // Supply caches and optional detours.
+  const secrets=[['HONEYMOON SUITE',-8,37],['THE HIGH ROLLER',-29,14],['SOUND CHECK',29,7]]
+  for(const drop of [[7,-8,37,3.65],['armor',1.2,21.7,0],[3,0,20],[4,-17,7],[5,17,7],[8,-29,14],['armor',29,7,.32],['health',-24,-7],['health',24,-7],['ammo',0,-5],['armor',0,-12],[5,0,-19],[6,0,-23],['ammo',0,-28],['health',0,-34]])stash(...drop)
+  const groups=[]
+  function wave(test,cast){
+    const foes=cast.map(([type,x,z])=>{
+      const f=MidnightFoes.spawn(type,x,z,root)
+      f.root.rotation.y=Math.atan2(-x,33-z)
+      f.waiting=true;f.root.visible=f.shadow.visible=false
+      return f
+    })
+    groups.push({test,foes})
+  }
+  wave(()=>true,[['alien',-2,15.3],['alien',4.7,9],['spitter',-5,4],['robot',1,-4]])
+  wave(()=>feet.x< -6,[['demon',-15,9],['alien',-23.6,7],['robot',-27,3.71],['spitter',-28,-8],['alien',-20,-5.1]])
+  wave(()=>feet.x>6,[['alien',16,5.6],['reaper',21,9.75],['spitter',22.5,4.4],['alien',24,-5],['demon',15,-4]])
+  wave(()=>controls.some(t=>t.on),[['robot',-4,-12],['demon',3.3,-12],['alien',5.25,-9]])
+  wave(()=>controls.every(t=>t.on),[['tank',10,-24.5],['alien',-9,-23.5],['spitter',-10,-30]])
+  const feedback=episodeImpacts(moving,breakables,reduced,impact,()=>{})
+  // The screen is a solid shootable target. Route the actual trajectory and
+  // obstruction result of each gun through the same trace as scenery.
+  const trace=breakables.trace,strike=breakables.strike,spot=new V()
+  breakables.trace=(ray,range)=>{
+    const first=trace(ray,range)
+    if(!boss.active||!ray.intersectBox(boss.bounds,spot))return first
+    const distance=ray.origin.distanceTo(spot)
+    return distance<=(first?.distance??range)?{item:boss,point:spot.clone(),distance}:first
+  }
+  breakables.strike=(item,at,amount)=>{
+    if(item!==boss)return strike(item,at,amount)
+    if(boss.hit(amount,at)){
+      hit=.14
+      MidnightGuns.mark(boss.dead,false)
+      if(boss.dead){score+=2500;announce('PIT BOSS   /   ACCOUNT DELETED')}
+    }
+  }
+  flushBatches(shell)
+  shell.updateMatrixWorld(true)
+  shell.traverse(o=>o.matrixAutoUpdate=false)
+  let age=0,rolling=false,spinAt=0,resupply=0,micUsed=false
+  const dist=n=>Math.hypot(n.x-feet.x,n.z-feet.z)
+  const unlockedGate=()=>controls.every(t=>t.on)
+  function trip(n){
+    if(n.on)return
+    n.on=true
+    for(const screen of n.watchers)screen.material=eyes[1]
+    const shortcut=staff[controls.indexOf(n)]
+    shortcut.body.makeEmpty();shortcut.shutter.visible=false
+    n.led.material=bright(0x4bffab)
+    n.display.visible=false
+    sign(n.x,1.57,-3.54,1.72,1.15,'OFFLINE',PI,'#86ffaf',moving)
+    score+=350
+    sound(1160,310,.42,.15)
+    burst(n.led.position,cyan,9)
+    if(unlockedGate()){
+      gateBody.makeEmpty()
+      sound(45,153,1.25,.24)
+      announce('FIREWALL DOWN   /   NORTH TO THE PIT')
+    }else announce('UPLINK '+n.code+' OFFLINE   /   ONE LEFT')
+  }
+  function hint(){
+    if(bike.riding)return bike.hint()
+    if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  BOMB AT OPEN MIC',()=>{
+      micUsed=true
+      sound(1560,1480,.26,.096);sound(360,73,.38,.24,true,.29)
+      for(const foe of enemies){
+        const p=foe.root.position
+        if(!foe.waiting&&foe.health>0&&p.x>11&&p.z> -2)MidnightFoes.jam(foe,5)
+      }
+      score+=150
+      announce('DEAD SILENCE   /   CLUB GUNS JAMMED  5s')
+    }]
+    for(const n of controls)if(dist(n)<2.65&&feet.z< -3.4)return n.on?['UPLINK '+n.code+'   /   OFFLINE']:['[E]  CUT UPLINK '+n.code,()=>trip(n)]
+    if(Math.abs(feet.z+7)<1.9&&Math.abs(feet.x)>8&&Math.abs(feet.x)<13.2&&!controls[feet.x<0?0:1].on)
+      return [Math.abs(feet.x)<11?'EXIT ONLY   /   USE MAIN ENTRANCE':'CUT UPLINK TO OPEN']
+    if(!unlockedGate()&&Math.abs(feet.x)<6.65&&feet.z< -12.6)return ['LOCKED   /   CUT BOTH UPLINKS']
+    const ride=bike.hint()
+    if(ride)return ride
+    let nearest
+    for(const s of slots)if(!s.item.gone&&dist(s)<2&&(!nearest||dist(s)<dist(nearest)))nearest=s
+    if(nearest&&age>spinAt)return ['[E]  PLAY THE SLOTS',()=>{
+      nearest.spin()
+      spinAt=age+1.45
+      const won=!nearest.played&&slots.indexOf(nearest)%3===1
+      nearest.played=true
+      sound(671,1370,.2,.12)
+      sound(800,won?1760:160,.24,.14,false,.62)
+      if(won){score+=100;hp=Math.min(100,hp+20)}
+      announce(won?'JACKPOT   /   +100 PTS   +20 HP':'YOU WIN A FREE CREDIT CHECK')
+    }]
+  }
+  function objective(){
+    if(boss.dead)return 'THE HOUSE LOSES'
+    if(boss.active)return 'SHOOT THE FACE'
+    if(unlockedGate())return 'NORTH  /  THE PIT'
+    return controls[0].on?'02  /  BACKSTAGE':controls[1].on?'01  /  THE VAULT':'UPLINKS  /  CLUB + SLOTS'
+  }
+  function animate(dt){
+    age+=dt
+    radio.tick();feedback.advance(dt)
+    neon.tick(dt);show.tick(dt);casino.tick(dt);bike.tick(dt)
+    breakables.tick(dt)
+    if(unlockedGate()){
+      gate.position.y=Math.min(13,gate.position.y+dt*9)
+      if(gate.position.y>=12)gate.visible=false
+      if(feet.z< -18.5&&!boss.active&&!boss.dead){
+        boss.activate()
+        announce('PIT BOSS   /   SHOOT ITS FACE')
+      }
+    }
+    for(const wave of groups){
+      if(wave.live||!wave.test())continue
+      wave.live=true
+      for(const f of wave.foes){
+        f.waiting=false;f.shadow.visible=f.root.visible=true
+        f.fire=Math.max(f.fire,.56)
+      }
+    }
+    for(const [key,x,z] of secrets){
+      if(seen.has(key)||Math.hypot(x-feet.x,z-feet.z)>1.85)continue
+      seen.add(key);score+=500;announce('SECRET  /  '+key);sound(360,1250,.33)
+    }
+    boss.tick(dt)
+    if(boss.active){
+      // Always leave a way to finish a long arena fight.
+      resupply-=dt
+      if(resupply<=0&&midnight.reserve[0]+clips[0]<8){
+        midnight.reserve[0]+=24;resupply=5
+        announce('LAST CHANCE   /   +24 SIDEARM')
+      }
+    }
+    if(boss.finished&&!rolling&&hp>0){
+      rolling=true
+      if(bike.riding)bike.hint()[1]()
+      wrap()
+    }
+  }
+  function statusHud(w,h,rect,text){
+    if(!boss.active)return
+    const span=Math.min(275,w-36),x=(w-span)/2,y=noticeTime>0?84:59
+    rect(x,y,span,22,'#12091bea')
+    text(boss.phase,w/2,y+12,10,'#ffe384','center',span-5)
+    rect(x+3,y+16,(span-6)*boss.hp/boss.maxHP,4,'#ff4257')
+  }
+  function floorPlan(w,h,rect,text){
+    const shift=phone?42:0
+    const s=Math.min((w-25)/68,(h-100-shift)/82),mx=w/2,my=h/2-3+shift/2
+    const X=x=>Math.round(mx+x*s),Y=z=>Math.round(my+z*s)
+    function zone(x,z,a,b,c){rect(X(x),Y(z),X(a)-X(x),Y(b)-Y(z),c)}
+    const print=(v,x,z,c='#ffdf87')=>text(v,X(x),Y(z)+3,9,c,'center',s*19)
+    rect(0,0,w,h,'#0c081aeF')
+    text('02   /   SYNTH CITY',mx,22+shift,14,'#ffba54')
+    text(objective(),mx,39+shift,11,aqua)
+    zone(-11,-16,11,29,'#513759');zone(-10,29,10,40,'#704356')
+    zone(-20,-38,20,-16,'#71395c')
+    zone(-6,-16,6,-14.9,unlockedGate()?'#55ffaf':'#ff444a')
+    print('PIT BOSS',0,-29)
+    print('STRIP',0,6)
+    print('SUITE',0,36)
+    for(const n of controls){
+      const side=Math.sign(n.x),x=side===1?11:-31
+      zone(x,-10,x+20,16,'#313454')
+      zone(x,-10,x+20,-2,'#365565')
+      zone(x,-2.3,x+20,-1.6,'#100e24')
+      zone(18*side-2,-2.3,18*side+2,-1.6,'#ffc761')
+      zone(11*side-1,6,11*side+1,8,'#ffc761')
+      zone(11*side-1,-8,11*side+1,-6,n.on?'#55ffaf':'#ff465e')
+      print(n.on?'✓ OFF':'◆ '+n.code,side*24,-6,n.on?'#72ff98':'#ffdf85')
+      print(side>0?'CLUB':'SLOTS',side*21,7,aqua)
+    }
+    ctx.save();ctx.translate(X(feet.x),Y(feet.z));ctx.rotate(-camera.rotation.y)
+    ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.fill();ctx.restore()
+    text('01  VAULT    /    02  BACKSTAGE',mx,h-30,11,'#fff2aa')
+    text((phone?'MAP':'TAB')+'  •  CLOSE     ACTION CONTINUES',mx,h-12,10,aqua)
+  }
+  function dispose(){
+    cast.dispose();radio.dispose();feedback.dispose()
+    bike.dispose();boss.dispose();casino.dispose();show.dispose();neon.dispose()
+    for(const r of garbage)r.dispose()
+  }
+  return {shell,radio,cast,story:{pending:false},doors:[],boss,bike,controls,seen,secretCount:3,
+    practical,breakables,impact,animate,hint,objective,floorPlan,statusHud,...feedback,dispose}
+}
 
 ;
 
@@ -13555,8 +15835,9 @@ function ballsywood(root,makeItem){
 // Standalone episode. The studio ledger, edited takes and saves never enter
 // this mode. A death restores the loadout Bill carried through the last exit.
 if(midnightMode)midnight=(()=>{
-  const demo=MidnightMaps.length===1
-  const startIndex=T.MathUtils.clamp(parseInt(new URLSearchParams(location.search).get('midnight'),10)||1,1,MidnightMaps.length)-1
+  const demo=MidnightMaps.length<=2
+  const requested=Number(new URLSearchParams(location.search).get('midnight'))
+  const startIndex=Number.isInteger(requested)&&MidnightMaps[requested-1]?requested-1:0
   const reserve=weapons.map(()=>0)
   // The two premiere props are optional. Finding one cannot grant the
   // higher-floor campaign kit or the other bonus weapon.
@@ -13578,6 +15859,22 @@ if(midnightMode)midnight=(()=>{
   $('#menu h2').textContent='★ TAKE TWO ★'
   $('#menu footer > div:last-child').innerHTML='<b>WASD</b> Move　 <b>MOUSE</b> Aim / Fire　 <b>SPACE</b> Jump　 <b>1–9</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>E</b> Use　 <b>TAB</b> Map'
   $('#drunkFX').parentElement.hidden=true
+  const picker=document.createElement('nav')
+  picker.id='setPicker'
+  picker.setAttribute('aria-label','Select a level')
+  $('#summary').before(picker)
+  function chooseLevel(){
+    picker.replaceChildren()
+    for(const [i,title] of ['Ballsywood','Synth City'].entries()){
+      const a=document.createElement('a')
+      const url=new URL(location.href)
+      url.searchParams.set('midnight',i+1)
+      a.href=url.href
+      a.textContent='0'+(i+1)+'  '+title
+      if(index===i)a.setAttribute('aria-current','page')
+      picker.append(a)
+    }
+  }
   function stash(id,x,z,y=0,props){
     const obj=group(root,x,y+.85,z)
     const pad=props?.pad(root,x,y,z,id)??box(root,x,y+.04,z,1.43,.05,1.43,id==='pass'?(index?cyan:red):id==='health'?red:amber)
@@ -13612,7 +15909,7 @@ if(midnightMode)midnight=(()=>{
   }
   function take(item){
     const id=item.id
-    if(!index){
+    if(!index||map.synth){
       const delta=item.root.position.clone().sub(camera.position)
       const d=delta.length()
       if(wallDistance(camera.position,delta.normalize(),d)<d-.05)return
@@ -13702,11 +15999,13 @@ if(midnightMode)midnight=(()=>{
     firstKill=kills;found=0;started=time
   }
   function enter(i,restore=false){
+    const fresh=!root||won&&(i===index||i===0)
     index=i
     map=MidnightMaps[i]
+    chooseLevel()
     takeNumber=restore?takeNumber+1:1
     if(!restore){
-      if(i===startIndex&&(!root||won)){
+      if(fresh){
         time=kills=score=armor=totalSecrets=0
         hp=100
         extras=0
@@ -13715,6 +16014,15 @@ if(midnightMode)midnight=(()=>{
       }else{
         hp=Math.max(60,hp)
         reserve[0]=Math.max(24,reserve[0])
+      }
+      if(map.synth){
+        // Every take in Vegas starts with enough ammunition to clear the stairs.
+        unlocked=Math.max(2,unlocked)
+        for(let j=0;j<=2;j++){
+          clips[j]=weapons[j].size
+          reserve[j]=Math.max(reserve[j],weapons[j].size*2)
+        }
+        gun=1
       }
       checkpoint={hp,armor,gun,unlocked,extras,score,kills,clips:clips.slice(),reserve:reserve.slice(),time}
     }else{
@@ -13726,6 +16034,18 @@ if(midnightMode)midnight=(()=>{
     clear()
     gameplayAudio.scene(!i&&!restore?'intro':'game')
     root=group(scene)
+    if(map.synth){
+      lot=synthCity(root,stash,()=>{
+        totalSecrets+=lot.seen.size
+        score+=1000
+        lot.cast.roll('exit',()=>finish(true))
+      })
+      introPending=!restore
+      $('#menu h2').textContent='★ TAKE TWO ★'
+      summary.textContent=chapter()+'   •   '+map.flavor
+      play.textContent='▶ LET’S ROLL'
+      return
+    }
     if(!i){
       lot=ballsywood(root,stash)
       introPending=!restore
@@ -13792,7 +16112,7 @@ if(midnightMode)midnight=(()=>{
   function hint(){
     if(showMap)return
     const custom=lot.hint?.(power,blue)
-    if(custom)return custom
+    if(custom||map.synth)return custom
     const door=lot.doors.find(d=>!d.open&&dist(d)<3.05)
     if(door&&(!lot.hint||Math.abs(feet.y-3.6)<1.55)){
       if(door.lock==='z')return ['[E]  INSPECT LOOSE PANEL',()=>{
@@ -13828,6 +16148,7 @@ if(midnightMode)midnight=(()=>{
     menu.classList.remove('paused')
     if(!introPending)return
     introPending=false
+    if(map.synth)return lot.cast.roll('intro',()=>announce('SYNTH CITY   /   THE HOUSE ALWAYS KNOWS'))
     lot.cast.roll('intro',shot=>{
       // When the shotgun is already in frame, collect the normal spawn
       // pickup before the first playable render to avoid a one-frame pistol.
@@ -13844,7 +16165,7 @@ if(midnightMode)midnight=(()=>{
     else announce(action?.[0]||objective())
   }
   const reader=()=>lot.doors.find(d=>d.lock==='k')
-  const objective=()=>!index&&!lot.story.forged?'BREAK ROOF FAN':!index&&!blue?'BOOTH   /   RED PASS':!index&&!power?'START PROJECTOR':!index&&!reader().open?'ARCADE   /   RED DOOR':!blue?'FIND BLUE PASS':!reader().open?'OPEN BLUE GATE':!power?map.task:
+  const objective=()=>map.synth?lot.objective():!index&&!lot.story.forged?'BREAK ROOF FAN':!index&&!blue?'BOOTH   /   RED PASS':!index&&!power?'START PROJECTOR':!index&&!reader().open?'ARCADE   /   RED DOOR':!blue?'FIND BLUE PASS':!reader().open?'OPEN BLUE GATE':!power?map.task:
     exitCrew.some(f=>f.health>0)?'CLEAR EXIT GUARDS':'TAKE THE EXIT'
   function tick(dt){
     lot.animate(dt,power)
@@ -13861,9 +16182,21 @@ if(midnightMode)midnight=(()=>{
     won=win
     if(demo){
       if(win)$('#menu h2').textContent='★ Bill Killem: Take Two ★'
-      play.textContent=win?'▶ REPLAY DEMO':'▶ RETRY DEMO'
-      summary.textContent=(win?'DEMO COMPLETE':'CUT!')+'   /   '+kills+'/'+enemies.length+' KILLS   /   '+lot.seen.size+'/8 SECRETS   /   '+score+' PTS   /   '+Math.floor(time)+'s'
-      if(win&&!closeBill)closeBill=showPracticalFX(lot.practical.report(),lot.radio,takeNumber)
+      play.textContent=win?(map.synth?'▶ REPLAY SYNTH CITY':'▶ 02  SYNTH CITY'):'▶ RETRY'
+      summary.textContent=(win?map.title+' COMPLETE':'CUT!')+'   /   '+(kills-firstKill)+'/'+enemies.length+' KILLS   /   '+lot.seen.size+'/'+(lot.secretCount??8)+' SECRETS   /   '+score+' PTS   /   '+Math.floor(time-started)+'s'
+      if(win&&!closeBill){
+        closeBill=showPracticalFX(lot.practical.report(),lot.radio,takeNumber)
+        // Keep the first set replayable directly from either receipt.
+        const replay=document.createElement('a')
+        replay.id='replayFirst';replay.href=picker.firstChild.href
+        replay.textContent=map.synth?'↩ BALLSYWOOD':'↻ REPLAY 01'
+        replay.onclick=e=>{
+          e.preventDefault()
+          enter(0)
+          play.click()
+        }
+        $('#fxSlip .fxMeta').firstElementChild.replaceChildren(replay)
+      }
       return
     }
     play.textContent=win?'▶ PLAY AGAIN':'▶ RETRY LEVEL '+(index+1)
@@ -13876,7 +16209,8 @@ if(midnightMode)midnight=(()=>{
     })
   }
   function retry(){
-    if(won)enter(startIndex)
+    if(won&&demo&&index===0)enter(1)
+    else if(won)enter(demo?index:startIndex)
     else enter(index,true)
   }
   const gold='#ffcd56',teal='#57e6f0',green='#94ff95',black='#100e1fea',white='#fff1d6'
@@ -13927,7 +16261,7 @@ if(midnightMode)midnight=(()=>{
     const right=Math.min(128,w-left-27)
     tag(w-right-9,8,right,teal)
     text((kills-firstKill)+' / '+enemies.length+'  KILLS',w-17,23,11,white,'right',right-13)
-    text(lot.seen?'SECRETS  '+lot.seen.size+' / 8':'SECRET  '+Number(secret)+' / 1',w-17,36,10,teal,'right',right-13)
+    text(lot.seen?'SECRETS  '+lot.seen.size+' / '+(lot.secretCount??8):'SECRET  '+Number(secret)+' / 1',w-17,36,10,teal,'right',right-13)
     lot.practical?.hud(time,right,w,rect,text)
     const prompt=hint()
     phone?.offer?.(!!prompt?.[1])
@@ -13940,6 +16274,7 @@ if(midnightMode)midnight=(()=>{
       text(cue,mid,y+15,13,gold,'center',width-12)
     }
     lot.cast?.badges(w,rect,text)
+    lot.statusHud?.(w,h,rect,text)
     if(noticeTime>0){
       const span=Math.min(notice.length*7.3+22,w-14)
       rect(mid-span/2,59,span,21,black)
@@ -14854,7 +17189,7 @@ if(phone){
     if(!webAudioVoices||primed)return
     primed=true
     for(const clip of voices){
-      if(/\/(?:lot-penny-(?:call|exposure)|bill02-(?:sixTakes|shotgun))\.wav$/.test(clip.src))
+      if(/\/(?:lot-penny-(?:call|exposure)|bill02-(?:sixTakes|shotgun)|synth-bill)\.wav$/.test(clip.src))
         clip.load().catch(()=>{})
     }
   }
