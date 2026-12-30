@@ -3095,7 +3095,7 @@ const weaponImpact=(()=>{
   const shot=[
     [94,.14,.28,.27], [58,.29,.47,.36], [124,.095,.125,.07],
     [115,.15,.26,.3], [88,.26,.26,.15], [48,.4,.4,.28],
-    [64,.34,.36,.31], [85,.18,.18,.11], [116,.29,.36,.25]
+    [64,.34,.36,.31], [85,.18,.18,.11], [116,.29,.36,.25], [70,.31,.42,.34]
   ]
   const contacts={
     fist:[74,.23,.46,.39], shell:[144,.105,.24,.27],
@@ -5724,8 +5724,10 @@ const MidnightGuns=(()=>{
     {name:'HELLBENDER',size:3,delay:.81,damage:110,color:0xff5425,kick:1.27},
     {name:'LAST WORD',size:4,delay:.99,damage:202,color:0xcf84ff,kick:1.05},
     {name:'HOT CUT',size:32,delay:.105,damage:11,color:0xff6b17,kick:.39},
-    {name:'BANK SHOT',size:6,delay:.6,damage:62,color:0x74ff46,kick:.85}
+    {name:'BANK SHOT',size:6,delay:.6,damage:62,color:0x74ff46,kick:.85},
+    {name:'LUCKY SEVENS',size:7,delay:.77,damage:77,color:0xffc32f,kick:1.14}
   ]
+  const jackpotId=9
   const rockets=[],glow=[]
   const lamp=id=>glow[id]??=bright(weapons[id-3].color,2.4)
   const dark=0x28233a
@@ -5742,7 +5744,8 @@ const MidnightGuns=(()=>{
     {back:.168,lift:.359,roll:-.129,span:.385,accent:0xff5425,pop:.45}, // Hellbender
     {back:.188,lift:.196,roll:.03,span:.32,accent:0xcf84ff,pop:.51}, // Last Word
     {back:.049,lift:.089,roll:-.043,span:.1,accent:0xff6b17,pop:.15}, // Hot Cut
-    {back:.084,lift:.152,roll:.234,span:.245,accent:0x74ff46,pop:.32} // Bank Shot
+    {back:.084,lift:.152,roll:.234,span:.245,accent:0x74ff46,pop:.32}, // Bank Shot
+    {back:.167,lift:.321,roll:.091,span:.315,accent:0xffc32f,pop:.52} // Lucky Sevens
   ]
   let firedAt=-Infinity,firedId=-1
   function fired(id){firedAt=time;firedId=id}
@@ -5886,10 +5889,43 @@ const MidnightGuns=(()=>{
     for(const angle of [0,Math.PI/4])
       box(parent,0,0,z,r*1.86,r*1.86,length,paint).rotation.z=angle
   }
+  function jackpotModel(root,action,gold,steel,black,bulb){
+    // Three rotating brass barrels on a lacquered slot-machine receiver.
+    const enamel=surface(0xac1237,'plate',0)
+    lathe(root,0,.006,-.072,.141,.388,gold)
+    lathe(root,0,.006,-.082,.146,.232,enamel)
+    for(const z of [-.265,-.197,.042,.119])lathe(root,0,.006,z,.151,.033,gold)
+    for(let i=0;i<3;i++){
+      const barrel=group(action)
+      barrel.rotation.z=2*Math.PI*i/3
+      lathe(barrel,0,.079,-.47,.067,.459,black)
+      lathe(barrel,0,.079,-.462,.071,.27,gold)
+      lathe(barrel,0,.079,-.675,.076,.067,gold)
+      for(const z of [-.622,-.55,-.347])lathe(barrel,0,.079,z,.075,.022,bulb)
+      box(barrel,0,.15,-.452,.032,.013,.142,enamel)
+    }
+    for(const s of [-1,1]){
+      lathe(root,s*.135,.017,-.065,.036,.37,steel)
+      lathe(root,s*.135,.017,.121,.039,.028,bulb)
+    }
+    box(root,0,.076,.125,.256,.125,.12,gold)
+    box(root,0,.076,.188,.235,.103,.013,black)
+    const face=paint(96,40,c=>{
+      c.fillStyle='#440d22';c.fillRect(0,0,96,40)
+      for(let x=0;x<96;x+=32){
+        c.fillStyle='#fff0b0';c.fillRect(x+2,1,28,38)
+        c.fillStyle='#ce0c23';c.fillRect(x+5,5,22,6)
+        for(let j=0;j<6;j++)c.fillRect(x+19-2*j,10+j*4,7,5)
+      }
+    })
+    const windowPlate=new T.Mesh(new T.PlaneGeometry(.213,.088),backlit(face,1.18))
+    windowPlate.position.set(0,.076,.198)
+    root.add(windowPlate)
+  }
   function model(root,id,display=false){
     const steel=surface(0xa4a4b6,'slide',0),black=surface(0x393548,'grip',0)
     const frame=surface(0x5b596a,'plate',0)
-    const shell=surface([0xf09a19,0x126d70,0xb5351f,0x6b4898,0xde4119,0x23714d][id-3],'plate',0)
+    const shell=surface([0xf09a19,0x126d70,0xb5351f,0x6b4898,0xde4119,0x23714d,0xffb62b][id-3],'plate',0)
     const bulb=lamp(id)
     const action=group(root),gauge=[]
     box(root,0,-.12,.105,.104,.24,.125,black).rotation.x=-.26
@@ -5962,6 +5998,7 @@ const MidnightGuns=(()=>{
         box(root,side*.078,.124,-.646,.072,.015,.082,bulb)
       }
     }else if(id===7)cutter(root,action,shell,steel,black,bulb)
+    else if(id===jackpotId)jackpotModel(root,action,shell,steel,black,bulb)
     else saw(root,action,shell,steel,black,bulb)
     if(!display){
       const flare=group(root,0,.042,id===6?-.85:-.706)
@@ -5993,6 +6030,11 @@ const MidnightGuns=(()=>{
       action.position.z=.061*power
       action.rotation.z=time*.34+heat*.72
       model.position.z-=.053
+    }
+    if(gun===jackpotId){
+      action.rotation.z=reduced.matches?0:power*2.094+load*1.57
+      action.position.z=.068*power
+      model.position.z-=.045
     }
     if(gun===8){
       action.rotation.set(.216+power*.065,time*2-power*3.7,0)
@@ -6051,6 +6093,22 @@ const MidnightGuns=(()=>{
         streak(start.clone().add(shift),end.clone().add(shift),.038,lamp(6),.21)
       }
     }else streak(muzzle(),end,.017,lamp(3),.054)
+  }
+  function jackpotShot(dir,w){
+    // A narrow fan of three gold slugs. Snapshot all lanes before a prop
+    // can collapse and expose another target behind it in the same volley.
+    const right=new V(1,0,0).applyQuaternion(camera.quaternion)
+    const lanes=[0,-1,1].map(i=>{
+      const aim=dir.clone().addScaledVector(right,i*.028).normalize()
+      return {...trace(camera.position,aim,65,true),start:muzzle().addScaledVector(right,i*.085)}
+    })
+    for(const {hits,crate,impact,end,start} of lanes){
+      for(const {foe,point} of hits)gunHit(foe,w.damage,point,jackpotId)
+      if(crate)LastCallFX.fire(crate,w.damage)
+      else if(impact)midnight.lot.impact?.(end)
+      streak(start,end,.032,lamp(jackpotId),.135)
+      if(impact)burst(end,amber,3)
+    }
   }
   function bolt(a,b){
     const n=Math.min(8,Math.ceil(a.distanceTo(b)*1.6))
@@ -6270,9 +6328,14 @@ const MidnightGuns=(()=>{
       sound(1270,167,.281,.178)
       sound(610,1960,.18,.086,false,.062,.37)
       bankShot(dir,w)
+    }else if(gun===jackpotId){
+      sound(127,34,.39,.4)
+      sound(4680,395,.24,.32,true)
+      sound(2700,1580,.21,.105,false,.09)
+      jackpotShot(dir,w)
     }
   }
-  return {weapons,model,pickup,pose,fire,tick,reset,mark,reticle,streak,
+  return {weapons,jackpotId,model,pickup,pose,fire,tick,reset,mark,reticle,streak,
     response,fired,cancelShot,recoilPose,lightPulse}
 })()
 
@@ -7319,6 +7382,7 @@ document.onkeydown=e=>{
   if(e.code==='KeyR') reload()
   if(e.code==='KeyF' && !production?.duel) doKick()
   if(e.code==='KeyE') interact()
+  if(midnight&&e.code==='Digit0')select(MidnightGuns.jackpotId)
   if((midnight?/^Digit[1-9]$/:/^Digit[123]$/).test(e.code)) select(Number(e.code.at(-1))-1)
 }
 document.onkeyup=e=>keys.delete(e.code)
@@ -8023,7 +8087,7 @@ const BallsywoodAudio=(()=>{
   const arsenal=[
     ['pistol',1.16,.91],['pump',1.62,.885],['auto',.68,1.16],
     ['burst',1.15,.81],['rail',1.19,1.24],['shell',1.46,.88],
-    ['rail',1.56,.72],['auto',.59,.74],['double',1.27,.93]
+    ['rail',1.56,.72],['auto',.59,.74],['double',1.27,.93],['double',1.54,.79]
   ]
   function player(id){
     const [key,loudness,rate]=arsenal[id]
@@ -9422,6 +9486,14 @@ const ballsywoodRadio=(()=>{
       startLine()
       return duration
     }
+    // A timed subtitle has no audio slot. Clear the previous reply chain
+    // just as we do for a deliberate voiced interaction.
+    function caption(actor,text,duration){
+      silenceBill()
+      waiting=invoice=null
+      live={actor,text,duration,start:voiceClock}
+      duckUntil=voiceClock+duration
+    }
     function exchange(setup,reply,tag){
       const actor=setup.startsWith('synth-sphere-')?'Sphere':'Penny'
       if(!speak(actor,setup,SynthDialogue[setup].text))return false
@@ -9534,7 +9606,7 @@ const ballsywoodRadio=(()=>{
         await voices[slots.get(key)].load().catch(()=>{})
       }
     }
-    return {speak,agent,prop,damage,exchange,tick,draw,preload,
+    return {speak,caption,agent,prop,damage,exchange,tick,draw,preload,
       recording(key){return voices[slots.get(key)??lineIndex[key]]},
       narrate(key){speak('Announcer',key,narrator[key][0],true)},
       clear(){
@@ -14670,9 +14742,10 @@ function synthCasino(root,moving){
     const lever=put(g,handle,.452,1.014,.036)
     lever.rotation.x=.2
     const state={g,lever,reels:null,t:0,result:null}
-    g.userData.spin=won=>{
+    g.userData.spin=(won,onStop)=>{
       if(!g.visible)return
       state.t=0
+      state.onStop=onStop
       // The printed strip
       // sits behind the live reels with a full centimetre of clearance.
       state.result=won?[0,0,0]:prizes[(id+1)%3]
@@ -14684,10 +14757,16 @@ function synthCasino(root,moving){
   function tick(dt){
     for(const state of spinning){
       const {g,lever,reels}=state,t=state.t+=dt
-      if(!g.visible){spinning.delete(state);continue}
+      if(!g.visible){spinning.delete(state);state.onStop=null;continue}
       if(!reduced.matches)lever.rotation.x=.2+.92*sin(PI*Math.min(1,t/.51))
       for(let i=0;i<3;i++)reels[i].geometry=symbols[t>.65+i*.24?state.result[i]:(i+1+Math.floor(t*(reduced.matches?5:18)))%5]
-      if(t>=1.16)spinning.delete(state)
+      if(t>=1.16){
+        // Tile zero is the red seven. Pay only the settled line, once.
+        spinning.delete(state)
+        const notify=state.onStop
+        state.onStop=null
+        notify?.(state.result.every(tile=>tile===0))
+      }
     }
   }
   function makeTable(){
@@ -15787,69 +15866,16 @@ function synthBanter(radio,boss){
       radio.exchange('synth-penny-'+p.beat,'synth-bill-'+p.beat)
     if(started){pending.shift();next=voiceClock+.4}
   }
-  return {cue,host,tick,damage,heard(beat){offered.add('pair:'+beat)}}
+  function markHeard(beat){
+    const id='pair:'+beat
+    offered.add(id)
+    const index=pending.findIndex(p=>p.id===id)
+    if(index!==-1)pending.splice(index,1)
+  }
+  return {cue,host,tick,damage,heard:markHeard}
 }
 
-// The open mic borrows the real cabaret and pauses combat on the film clock.
-function synthKaraoke(root,reduced){
-  const {smoothstep:ease}=T.MathUtils
-  const bill=group(root,26.27,.302,6.43),body=group(bill),head=group(body)
-  const arms=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
-  const move=BillRig.attach(bill,body,head,arms,false)
-  bill.rotation.y=Math.PI/2
-  function pose(t){
-    const wind=ease(t,0,.58),big=ease(t,1.44,2.18),cut=ease(t,2.99,3.31)
-    const reach=(.48*wind+.52*big)*(1-cut),shrug=ease(t,3.47,4)
-    // Bill takes a step off the stand to check whether anyone heard.
-    const step=ease(t,3.07,3.55)
-    bill.position.set(26.27+.14*step,.302+.044*Math.sin(step*Math.PI),6.43+.35*step)
-    const vibrato=reduced.matches?0:Math.sin(t*23)*big*(1-cut)
-    const voice=(.6+.35*Math.sin(11*t)+.23*vibrato)*wind*(1-cut)
-    move('Idle',t*.38,false,voice)
-    bill.userData.trailerVoice=voice
-    body.rotation.set(-.19*wind+.38*big-.27*cut,.11*Math.sin(t*3),.07*reach)
-    head.rotation.set(.05+.24*reach+.05*vibrato-.23*cut,.16*Math.sin(t*5)+.69*shrug,-.14*reach+.21*shrug)
-    for(const {d,arm,elbow} of arms){
-      const flair=d>0?reach:reach*.64
-      arm.rotation.set(.61*flair,0,d*(.08+1.65*flair+.48*shrug))
-      elbow.rotation.x=-.72*flair-.56*shrug
-    }
-  }
-  function frame(t,shot,pan,narrow){
-    if(t<1.52){
-      const u=pan(0,1.52)
-      shot(23.01+.55*u,1.72,8.98-.23*u,26,1.5,6.44,41-5*u+23*narrow)
-    }else if(t<3.08){
-      const u=pan(1.52,3.08)
-      shot(24.54+.27*u,1.62,4.97+.13*u,26.02,1.86,6.44,39+12*narrow)
-    }else shot(23.89,1.82,8.15,26.07,1.68,6.62,37+14*narrow)
-  }
-  function lyrics(t,w,h,rect,text){
-    const mid=w/2,y=h-78,span=Math.min(326,w-20),drop=t>=3.08
-    rect(mid-span/2,y,span,48,'#10091ef5')
-    rect(mid-span/2,y,span,2,drop?'#ff4073':'#43fbe1')
-    text(drop?'EQUIPMENT FAILURE':'BILL KILLEM   /   LIVE',mid,y+16,10,drop?'#ff6085':'#ffda66')
-    if(drop)text('MIC  MUTED',mid,y+38,19,'#fff1d6')
-    else {
-      const lyric='OOPS!  I  DID  IT  AGAIN!'
-      const n=Math.min(18,Math.floor((span-28)/15)),x=mid-(lyric.length*n*.61)/2
-      text(lyric,x,y+38,n,'#fff4cc','left',span-14)
-      const u=reduced.matches?1:ease(t,.24,2.87)
-      ctx.save()
-      ctx.beginPath();ctx.rect(x,y+18,(span-20)*u,28);ctx.clip()
-      text(lyric,x,y+38,n,'#ff529b','left',span-14)
-      ctx.restore()
-    }
-  }
-  function dispose(){
-    bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
-    bill.removeFromParent()
-  }
-  pose(0)
-  return {pose,frame,lyrics,dispose}
-}
-
-function synthFilm(root,radio,neon,sphere,banter,report,show){
+function synthFilm(root,radio,neon,sphere,banter,report){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
@@ -15870,7 +15896,7 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
   const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
   const stage=synthFinale(root,radio,sphere,reduced)
   let finale=stage
-  const length={intro:finalBeat+2.5,exit:finale.duration,death:2.4,karaoke:4.28}
+  const length={intro:finalBeat+2.5,exit:finale.duration,death:2.4}
   let cut=null
   function controls(on){
     trigger=false
@@ -15892,11 +15918,7 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
     cut={kind,age:0,onEnd,hold:0}
     for(const item of items){hide(item.root);hide(item.pad)}
     for(const e of [...effects,...bolts])hide(e.part)
-    if(kind==='karaoke'){
-      for(const f of enemies){hide(f.root);hide(f.shadow)}
-      cut.act=synthKaraoke(root,reduced)
-      radio.preload(['synth-penny-mic','synth-bill-mic'],()=>!!cut?.act)
-    }else if(kind==='death'){
+    if(kind==='death'){
       hurt=0
       cut.clock=ReelSound.start('death')
     }else if(kind==='intro'){
@@ -15921,7 +15943,6 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
     if(!cut)return
     const ended=cut
     cut=null
-    ended.act?.dispose()
     if(ended.kind==='death')ReelSound.stop()
     if(ended.kind==='exit')finale.end()
     radio.clear()
@@ -15929,7 +15950,7 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
     hidden.length=0
     controls(false)
     if(abort)return
-    if(ended.kind==='intro'||ended.kind==='karaoke')gameplayAudio.scene('game')
+    if(ended.kind==='intro')gameplayAudio.scene('game')
     ended.onEnd?.(ended)
   }
   function film(dt){
@@ -15940,11 +15961,7 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
       if(kind==='intro')sphere.tick(dt)
     }
     const passed=t=>age<t&&age+dt>=t
-    if(kind==='karaoke'){
-      show.tick(dt)
-      cut.act.pose(age+dt)
-      if(passed(3.08))sound(360,73,.38,.24,true)
-    }else if(kind==='exit'){
+    if(kind==='exit'){
       // The lethal shot can still emit its tracer after roll() hides the
       // combat pass. Retire it before drawing the first camera move.
       if(!age)for(const e of [...effects,...bolts])hide(e.part)
@@ -16004,9 +16021,7 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
       camera.lookAt(tx,ty,tz)
       camera.fov=angle
     }
-    if(kind==='karaoke'){
-      cut.act.frame(t,shot,pan,narrow)
-    }else if(kind==='intro'){
+    if(kind==='intro'){
       if(t<suite){
         const u=pan(0,suite)
         shot(-1+u*2,7-2*u,18-6*u,0,5,-51,60+18*narrow)
@@ -16074,7 +16089,7 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
   function hud(w,h,rect,text){
     const {kind,age:t}=cut
     const duration=length[kind]
-    const slate={intro:'SYNTH CITY',karaoke:'UNCANNY VALLEY  /  KARAOKE',death:'BACK TO ONE',exit:sphere.spared?'LATE CHECKOUT':'FINAL CUT'}[kind]
+    const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:sphere.spared?'LATE CHECKOUT':'FINAL CUT'}[kind]
     // Introduce the new management in sync with the Sphere reveal.
     // Keep the eyes and the lower third clear, including on narrow phones.
     if(kind==='intro'&&t>=eye&&t<comeback+2.12){
@@ -16086,7 +16101,6 @@ function synthFilm(root,radio,neon,sphere,banter,report,show){
       const load=reduced.matches?(locked?1:0):u
       for(let i=0;i<24;i++)rect(x+6+(len-12)*i/24,y+20,(len-12)/24-2,6,i<load*24?color:'#3c2c50')
     }
-    if(kind==='karaoke')cut.act.lyrics(t,w,h,rect,text)
     if(kind==='intro'&&t>=finalBeat&&t<duration-.2)title(w,h,t-finalBeat,false)
     if(kind==='exit'){
       if(t>finale.title)title(w,h,t-finale.title,true)
@@ -16348,7 +16362,7 @@ function synthCity(root,stash,wrap){
   const practical=PracticalFX.ledger()
   // Revisit the most expensive loss during Penny's checkout shot.
   let loss
-  const cast=synthFilm(root,radio,neon,boss,banter,()=>({...practical.report(),focus:loss?.center}),show)
+  const cast=synthFilm(root,radio,neon,boss,banter,()=>({...practical.report(),focus:loss?.center}))
   // All grounded props share a single soft contact pass. A removed prop
   // retires its own instance when its gameplay volume is destroyed.
   const shadows=[]
@@ -16692,6 +16706,21 @@ function synthCity(root,stash,wrap){
       announce('FIREWALL DOWN   /   NORTH TO THE PIT')
     }else announce('UPLINK '+n.code+' OFFLINE   /   ONE LEFT')
   }
+  function payout(jackpot){
+    if(hp<=0||boss.dead||boss.spared)return
+    banter.cue(jackpot?'win':'loss',3,0)
+    if(!jackpot){
+      sound(610,160,.24,.14)
+      announce('YOU WIN A FREE CREDIT CHECK')
+      return
+    }
+    score+=100
+    hp=Math.min(100,hp+20)
+    midnight.jackpot()
+    sound(800,1760,.24,.14)
+    sound(2640,1360,.41,.12,false,.12)
+    announce('777 JACKPOT   /   LUCKY SEVENS   +100 PTS   +20 HP')
+  }
   function spare(){
     if(hp<=0||cast.cut||feet.z>=-18.5||bike.riding||!boss.spare())return
     score+=2500
@@ -16699,13 +16728,11 @@ function synthCity(root,stash,wrap){
   }
   function hint(){
     if(bike.riding)return bike.hint()
-    if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  SING KARAOKE',()=>{
+    if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  USE MICROPHONE',()=>{
       micUsed=true
-      cast.roll('karaoke',()=>{
-        banter.cue('mic',5,0)
-        announce('DEAD SILENCE   /   CLUB GUNS JAMMED  5s')
-      })
-      sound(1560,1480,.26,.096)
+      banter.heard('show')
+      radio.caption('Bill','I did it my way.',2.1)
+      announce('CLUB GUNS JAMMED  5s')
       for(const foe of enemies){
         const p=foe.root.position
         if(!foe.waiting&&foe.health>0&&p.x>11&&p.z> -2)MidnightFoes.jam(foe,5)
@@ -16726,13 +16753,9 @@ function synthCity(root,stash,wrap){
     if(nearest&&age>spinAt)return ['[E]  PLAY THE SLOTS',()=>{
       spinAt=age+1.45
       const won=!nearest.played&&slots.indexOf(nearest)%3===1
-      nearest.spin(won)
+      nearest.spin(won,payout)
       nearest.played=true
-      banter.cue(won?'win':'loss',3,.72)
       sound(671,1370,.2,.12)
-      sound(800,won?1760:160,.24,.14,false,.62)
-      if(won){score+=100;hp=Math.min(100,hp+20)}
-      announce(won?'JACKPOT   /   +100 PTS   +20 HP':'YOU WIN A FREE CREDIT CHECK')
     }]
   }
   function objective(){
@@ -16851,7 +16874,7 @@ if(midnightMode)midnight=(()=>{
   const requested=Number(new URLSearchParams(location.search).get('midnight'))
   const startIndex=Number.isInteger(requested)&&MidnightMaps[requested-1]?requested-1:0
   const reserve=weapons.map(()=>0)
-  // The two premiere props are optional. Finding one cannot grant the
+  // Premiere props and the jackpot are optional. Finding one cannot grant the
   // higher-floor campaign kit or the other bonus weapon.
   let extras=0,introPending=false,takeNumber=1
   const owned=id=>id>=0&&id<weapons.length&&(id<=unlocked||!!(extras&(1<<id)))
@@ -16918,6 +16941,16 @@ if(midnightMode)midnight=(()=>{
       piece(-.44,-.18,0,.25,.44,.26,0x49292b)
       piece(.33,.12,0,.91,.09,.33,id===1?amber:cyan)
     }
+  }
+  function jackpot(){
+    const id=MidnightGuns.jackpotId,size=weapons[id].size
+    if(!owned(id)){
+      extras|=1<<id
+      reserve[id]=2*size
+    }else reserve[id]=Math.min(5*size,reserve[id]+size)
+    clips[id]=size
+    if(gun===id)reloading=0
+    else select(id)
   }
   function take(item){
     const id=item.id
@@ -17321,17 +17354,18 @@ if(midnightMode)midnight=(()=>{
     text(weapons[gun].name,w-width-2,331,10,gold,'left',width-14)
     text(clips[gun]+' / '+reserve[gun],w-17,347,14,white,'right')
     if(!compact){
-      const step=Math.min(23,(w-width*2-34)/weapons.length)
-      for(let j=0;j<weapons.length;j++){
-        const x=mid+(j-(weapons.length-1)*.5)*step
+      const slots=owned(MidnightGuns.jackpotId)?weapons.length:MidnightGuns.jackpotId
+      const step=Math.min(23,(w-width*2-34)/slots)
+      for(let j=0;j<slots;j++){
+        const x=mid+(j-(slots-1)*.5)*step
         rect(x-step*.43,330,step*.86,18,j===gun?gold:black)
-        text(j+1,x,343,Math.min(11,step*.83),j===gun?'#251428':owned(j)?(j>=7?'#6dffd9':white):'#827782')
+        text((j+1)%10,x,343,Math.min(11,step*.83),j===gun?'#251428':owned(j)?(j>=7?'#6dffd9':white):'#827782')
       }
       text(blue?(index?'◆ BLUE PASS':'◆ RED PASS'):phone?'':'TAB  /  MAP',mid,323,10,blue?(index?teal:'#ff6958'):white)
     }
   }
   enter(startIndex)
-  return {start,tick,use,hud,wound,take,retake,get takeNumber(){return takeNumber},reload,reserve,owned,paused,retry,finish:finishLevel,toggleMap(){showMap=!showMap},
+  return {start,tick,use,hud,wound,take,jackpot,retake,get takeNumber(){return takeNumber},reload,reserve,owned,paused,retry,finish:finishLevel,toggleMap(){showMap=!showMap},
     get root(){return root},get level(){return index+1},get lot(){return lot},get status(){return {blue,power,secret:lot.seen?!!lot.seen.size:secret,armor,found,won}}}
 })()
 
