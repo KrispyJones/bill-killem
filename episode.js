@@ -5092,6 +5092,7 @@ globalThis.LastCallFX=(()=>{
     try{localStorage.setItem(key,JSON.stringify({blood:marker.checked,strength:LastCallDrink.strength}))}catch{}
   }
   LastCallDrink.onDrink=stacks=>{
+    if(midnight?.lot?.hospitality)return
     LastCallEncore.drink(stacks)
     const kind=['sober','whiskey','double'][stacks]
     LastCallLines.react(kind)
@@ -6770,6 +6771,7 @@ function gunHit(foe,amount,point,id,blast=false){
 // A fresh press makes contact immediately. Reload and weapon cooldown
 // continue independently, so a kick never grants ammo or resets fire rate.
 function doKick(){
+  if(midnight?.lot?.hospitality?.stand())return
   kick=bootTime
   const dir=camera.getWorldDirection(new V())
   let range=wallDistance(camera.position,dir,2.45),victim=null
@@ -9453,13 +9455,14 @@ const ballsywoodRadio=(()=>{
       const {actor,text:caption,start,duration,guest}=live
       const at=speaking===live.index?voices[live.index].currentTime:Math.min(voiceClock-start,duration)
       const line=guest?.cues?.find(([end])=>at<end)?.[1]??caption
-      const agentCall=actor==='Penny',color=agentCall?'#69f6df':'#ffd567'
+      const agentCall=actor==='Penny',host=actor==='Sphere'
+      const color=agentCall?'#69f6df':host?'#ffb052':'#ffd567'
       // Leave the middle of the picture clear. In landscape the card sits
       // between both thumbs, just above the permanent status strip.
       const wide=phone&&w>480&&!cinema
       const size=wide?T.MathUtils.clamp(w-404,224,408):Math.min(424,w-16)
       const x=Math.round((w-size)/2)
-      const portrait=agentCall?(size<295?44:56):0
+      const portrait=host?42:agentCall?(size<295?44:56):0
       const left=x+10+portrait,width=x+size-left-8
       // Break long captions at the actor's pause when both phrases fit.
       // Do this only on a new line or after a change of screen orientation.
@@ -9482,7 +9485,23 @@ const ballsywoodRadio=(()=>{
         // Follow the clip, including its breaths, network buffering and pauses.
         pennyPortrait(ctx,x+5,y+Math.floor((height-portrait)/2)-1,portrait,live.key,at,reduced.matches)
       }
-      const header=agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
+      if(host){
+        const boss=midnight.lot.boss,ey= y+Math.floor(height/2),ex=x+26
+        const angry=boss.mood>=3
+        for(let i=-17;i<=17;i++){
+          const r=Math.floor(Math.sqrt(324-i*i))
+          rect(ex-r,ey+i,2*r,1,i>10?'#ff9c21':'#ffda46')
+        }
+        for(const s of [-1,1]){
+          rect(ex+s*7-4,ey-7,8,9,'#fff')
+          rect(ex+s*7-2,ey-5,4,6,'#21142a')
+          rect(ex+s*7-4,ey-10,8,2,'#21142a')
+          if(angry)rect(ex+s*4-2,ey-9,5,3,'#21142a')
+          if(boss.stache)rect(ex+s*5-5,ey+3,10,3,'#21142a')
+        }
+        rect(ex-4,ey+7,8,2+(+guest.mouth[Math.floor(at*12)]||0),'#21142a')
+      }
+      const header=host?'SPHERE  /  GUEST SERVICES':agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
       const label=tip&&width<header.length*6.3+tip.length*6.3+6?actor.toUpperCase():header
       const headWidth=Math.ceil(label.length*6.2)
       const top=y+Math.floor((height-23-rows.length*13)/2)
@@ -14165,7 +14184,8 @@ function synthShow(root,moving){
     fill(c,0,0,512,28,ink)
     tube(c,'M0 0 H512 M0 26 H512',blush)
     label(c,'THE OPEN BAR',256,13,217,22,cream)
-    for(const x of [77,435])label(c,'CLOSED',x,14,119,17,blush)
+    label(c,'SODA',77,14,119,17,'#69f6df')
+    label(c,'WHISKEY',435,14,119,17,blush)
     c.restore()
   }
   const palette=[ink,plum,grape,brass,gold,cream,blush,blue,'#415676','#adc2de','#e1fbff','#7c1238',
@@ -14256,7 +14276,7 @@ function synthShow(root,moving){
   lip(0,2.79,.004,14,.8,.32,[1,643,511,669])
   lip(0,3.59,.003,14,.075,.343,4)
   for(const x of [-5.25,-1.75,1.75,5.25])prop(kit.Reserve,x,1.034,.113)
-  bake('Open bar • Closed',21,15.73,PI)
+  bake('Open bar • House drinks',21,15.73,PI)
   // A twelve-pose LED kick line. Art is drawn once into a tiny flipbook,
   // so two opposite phases need no per-frame texture uploads after warmup.
   function pose(c,w,h,a){
@@ -14662,14 +14682,20 @@ function synthCasino(root,moving){
 // The casino's LED dome. Only the little curved front display changes.
 // The mesh shares the four-vertex face convention used by the Canvas renderer.
 function synthSphere(root){
-  const {PI,sin,cos,abs,min,max,round,hypot}=Math,TAU=2*PI
+  const {PI,sin,cos,abs,min,max,round}=Math,TAU=2*PI
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const bounds=new T.Box3(new V(-5.1,3.7,-43),new V(5.1,9.15,-40.86))
   const rig=group(root),dome=group(rig,0,5,-51),resources=[]
-  rig.name='PIT BOSS  /  Surveillance & Gaming'
+  rig.name='PIT BOSS  /  Guest Services'
   const maxHP=2400
   let life=maxHP,online=false,age=0,death=0,stagger=0,sparkAt=-1
-  let delay=0,volley=0,charge=0,flash=0,frame=0,cascade=0
+  let frame=0,cascade=0,patience=0,whiskers=false,mouth=0
+  function react(level,stache=false){
+    if(life<=0)return
+    patience=max(patience,level)
+    whiskers||=stache
+    frame=0
+  }
   const hot=()=>life<=maxHP*.4
   const ink='#160d24',paper='#fff7dc',gainDay=1.12
 
@@ -14769,10 +14795,9 @@ function synthSphere(root){
     c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,TAU);c.fill()
   }
   function expression(){
-    const broken=life<=0,angry=online||broken
-    const charging=!!charge||flash>0
-    const flinch=stagger>0&&!broken&&!charging
-    const blink=!angry&&age%4.8>4.61
+    const broken=life<=0,angry=patience>=3
+    const flinch=stagger>0&&!broken
+    const blink=age%4.8>4.61
     const offset=round(5*T.MathUtils.clamp(feet.x/12,-1,1))
     const pitch=round(T.MathUtils.clamp(35/max(.01,feet.z+52),0,4))
     c.drawImage(globe.image,192,64,128,96,0,0,128,96)
@@ -14784,7 +14809,7 @@ function synthSphere(root){
     }
     for(const s of [-1,1]){
       const x=64+22*s,y=47
-      const brow=angry?28:s===1?24:29
+      const brow=angry?28:patience?22+(s===1?5:0):s===1?24:29
       if(broken){
         line('#ff684c',7,x-10,37,x+10,57)
         line('#ff684c',7,x+10,37,x-10,57)
@@ -14796,21 +14821,17 @@ function synthSphere(root){
         line(ink,5,x+s*12,41,x-s*10,50,x+s*12,54)
       }else{
         oval(x,y,16,17,angry?ink:'#ce7412')
-        oval(x,y,14.4,15.6,charging?'#fd4228':'#bfdffd')
-        oval(x,y-1,13.6,13,charging?'#ff7936':paper)
+        oval(x,y,14.4,15.6,'#bfdffd')
+        oval(x,y-1,13.6,13,paper)
         const u=x+offset-s*2,v=y+pitch
         oval(u,v,8.75,9.5,ink)
-        if(angry){
-          oval(u,v,5.7,6.7,charging?paper:'#ff344e')
-          if(charging){
-            line('#ff223d',3,u-14,v,u+14,v)
-            line('#ff223d',3,u,v-13,u,v+13)
-            oval(u,v,4,4,paper)
-          }else oval(u,v,2.7,4,ink)
+        if(patience>=2){
+          c.fillStyle=patience>=4?'#ffa037':'#ffd451'
+          c.fillRect(x-17,28,34,patience>=4?14:10)
         }
         oval(u-3,v-4,2.6,2.6,'#ffffff')
       }
-      line(ink,5.6,x+s*14,brow,x+s*6,brow-1,x-s*13,brow+(angry?10:1))
+      line(ink,5.6,x+s*14,brow,x+s*6,brow-1,x-s*13,brow+(angry?8:patience?-4:1))
       if(!angry)oval(x+s*11,66,8,3,'#ff922d')
     }
     if(broken){
@@ -14822,143 +14843,28 @@ function synthSphere(root){
         const y=(i*17+round(death*37))%90
         c.drawImage(ledMap.image,0,y,124,3,4,y,124,3)
       }
-    }else if(charging||flinch){
-      oval(64,75,charging?11:6,charging?13:7,ink)
-      oval(64,79,charging?7:4,charging?6:3,'#fa355d')
+    }else if(mouth||flinch){
+      const gap=flinch?6:2+mouth*2
+      oval(64,77,flinch?6:8+mouth,gap,ink)
+      oval(64,78+gap*.4,5,gap*.32,'#fa5575')
     }else if(angry){
-      line(ink,5,42,70,53,74,73,74,86,68,75,82,64,84,53,82,42,70)
-      line(paper,4,50,74,59,78,70,78,79,74)
-      for(let i=-1;i<=1;i++)line(ink,1.5,64+i*9,74,64+i*8,81)
-    }else line(ink,3.5,55,71,59,75,66,76,72,74,76,69)
+      line(ink,4,51,80,56,76,70,76,77,80)
+    }else if(patience)line(ink,3,54,74,66,75,75,74-patience)
+    else line(ink,3.5,55,71,59,75,66,76,72,74,76,69)
+    if(whiskers&&!broken)for(const s of [-1,1]){
+      line(ink,6,64,67,64+s*7,66,64+s*17,69,64+s*22,67)
+      line(ink,3,64+s*22,67,64+s*25,63)
+    }
     // Keep the moving features legible at the far end of the Strip. The
     // display already has its LED pattern baked into the underlying skin.
     ledMap.needsUpdate=true
     if(!renderer.isWebGLRenderer)renderer.textures.delete(ledMap)
   }
 
-  // The thin chips on the asphalt are the actual targeted areas. A volley
-  // locks to the ground at the start of its countdown and cannot home.
-  const ring=builder()
-  const polar=(i,r)=>[sin(i*TAU/32)*r,0,cos(i*TAU/32)*r]
-  for(let i=0;i<32;i++){
-    ring.quad(polar(i,.93),polar(i,1),polar(i+1,1),polar(i+1,.93),0,0,1,1)
-    if(i%2===0)ring.quad(polar(i,.71),polar(i,.88),polar(i+1,.88),polar(i+1,.71),0,0,1,1)
-  }
-  const ringGeo=ring.geometry()
-  const redLine=bright(0xff2244,2.6),fuse=bright(0xffdf74,2.5)
-  resources.push(redLine,fuse)
-  const bets=[-1,1,0].map(s=>{
-    const g=group(rig)
-    const chip=new T.Mesh(ringGeo,redLine)
-    const lock=new T.Mesh(ringGeo,fuse)
-    g.add(chip,lock)
-    const ray=box(g,0,0,0,.03,.03,1,redLine)
-    g.visible=false
-    return {g,ray,chip,lock,lift:(s+1)*.003,start:new V(s*2.65,6.8,-40.7),end:new V(),aim:new V()}
-  })
-  const direction=new V(),torso=new V()
-  let count=0,radius=0
-  function aim(bet){
-    const {start,ray,end,aim,chip,lock}=bet
-    const d=direction.subVectors(aim,start).length()
-    direction.multiplyScalar(1/d)
-    const length=wallDistance(start,direction,d)
-    end.copy(start).addScaledVector(direction,length)
-    ray.position.lerpVectors(start,end,.5)
-    ray.lookAt(end)
-    ray.scale.z=length
-    // A pillar can stop the beam. Don't display a target through cover.
-    chip.visible=lock.visible=length>d-.04
-    // Adjacent bets can intersect during triple volleys. Stagger only
-    // their visible rings, never the ray endpoints or the damage checks.
-    chip.position.copy(end);chip.position.y+=bet.lift
-    lock.position.copy(chip.position);lock.position.y+=.009
-    chip.scale.setScalar(radius)
-    return chip.visible
-  }
-  function lockOn(){
-    const n=volley%3
-    const side=volley%2?1:-1
-    count=n===0?1:n===1?2:3
-    radius=hot()?1.98:1.72
-    delay=charge=hot()?.94:1.28
-    for(let i=0;i<count;i++){
-      const bet=bets[i]
-      bet.g.visible=true
-      bet.ray.material=redLine
-      bet.start.x=(i===0?side:i===1?-side:0)*2.65
-      bet.aim.set(feet.x+(i===0?0:(i===1?-side:side)*3.36),.065,feet.z)
-      aim(bet)
-    }
-    volley++
-    frame=0
-    sound(295,1330,charge,.115)
-    sound(740,620,.12,.09)
-    sound(940,880,.1,.09,false,charge*.56)
-  }
-  function fire(){
-    // All three beams share one damage event. A late sidestep or a jump
-    // clears the blast. Cover also protects the far side of the splash.
-    let landed=false
-    torso.copy(feet);torso.y+=.84
-    for(let i=0;i<count;i++){
-      const bet=bets[i]
-      const {end,ray,lock}=bet
-      if(aim(bet)&&feet.y<1.07&&hypot(feet.x-end.x,feet.z-end.z)<radius){
-        const dist=direction.subVectors(torso,end).length()
-        if(wallDistance(end,direction.normalize(),dist)>=dist-.01)landed=true
-      }
-      lock.visible=false
-      ray.material=fuse
-      if(!reduced.matches)burst(end,amber,7)
-    }
-    if(landed&&hp>0){
-      midnight.wound(hot()?22:17)
-      if(!hurt&&hp>0)billSays('damage')
-      hurt=.32
-      gameplayAudio.play('hit',.94)
-    }
-    sound(3100,71,.32,.2)
-    sound(192,35,.49,.29)
-    sound(2100,190,.34,.18,true)
-    charge=0;flash=.19
-    frame=0
-  }
-  function disarm(){
-    charge=flash=count=0
-    for(const b of bets)b.g.visible=false
-  }
-  function attack(dt){
-    if(charge){
-      charge=max(0,charge-dt)
-      const fraction=charge/delay
-      for(let i=0;i<count;i++){
-        const {ray,lock}=bets[i]
-        ray.scale.x=ray.scale.y=.027+.055*(1-fraction)
-        lock.scale.setScalar(radius*(.16+.75*fraction))
-      }
-      if(!charge)fire()
-    }
-    if(flash){
-      flash=max(0,flash-dt)
-      for(let i=0;i<count;i++){
-        const {ray,chip}=bets[i]
-        ray.scale.x=ray.scale.y=(reduced.matches?.09:.3)*(flash/.19)
-        chip.scale.setScalar(radius*(1.12-flash))
-      }
-      if(!flash){
-        disarm()
-        delay=hot()?.8:1.18
-        frame=0
-      }
-    }else if(!charge){
-      delay=max(0,delay-dt)
-      if(!delay&&hp>0&&abs(feet.x)<23&&feet.z< -14)lockOn()
-    }
-  }
+  // The hotel's concierge has no targeting, damage or projectile logic.
   function activate(){
     if(online||life<=0)return
-    online=true;delay=1.5;frame=0
+    online=true;react(2)
     sound(123,49,.61,.23)
     sound(1160,193,.64,.16,true)
   }
@@ -14966,6 +14872,7 @@ function synthSphere(root){
     if(!online||life<=0||!(amount>0))return false
     const wasHot=hot()
     life=max(0,life-amount)
+    react(hot()?4:3)
     if(age>=sparkAt){
       if(point&&!reduced.matches)burst(point,cyan,4)
       sound(1420,390,.062,.11,true)
@@ -14976,7 +14883,7 @@ function synthSphere(root){
     }
     if(life===0){
       online=false
-      disarm()
+      mouth=0
       sound(1530,43,1.44,.23)
       sound(4200,71,.74,.2,true)
       frame=0;stagger=0
@@ -15009,14 +14916,14 @@ function synthSphere(root){
       frame=0
     }
   }
-  function tick(dt){
+  function tick(dt,lips=0){
+    mouth=+lips||0
     if(death>=2.5)return
     age+=dt
     if(life===0)collapse(dt)
-    else if(online)attack(dt)
     stagger=max(0,stagger-dt)
     if(life>0){
-      const warmth=(hot()?.6:0)+(charge?.19*(1-charge/delay):0)
+      const warmth=.073*patience
       const gain=gainDay+(reduced.matches?0:stagger*2.6)
       housing.material.color.setRGB(gain,gain*(1-warmth),gain)
       face.material.color.copy(housing.material.color)
@@ -15033,14 +14940,13 @@ function synthSphere(root){
     for(const r of resources)r.dispose()
   }
   expression()
-  return {bounds,tick,activate,hit,dispose,maxHP,
+  return {bounds,tick,activate,hit,dispose,maxHP,react,
+    get mood(){return patience},get stache(){return whiskers},
     get hp(){return life},get active(){return online},get dead(){return !life},
     get finished(){return death>=2.5},
     get phase(){
       if(!life)return 'HOUSE LOSES'
-      if(!online)return 'WATCHING'
-      if(charge||flash)return count===3?'ALL IN  /  JUMP':count===2?'SPLIT BET  /  MOVE':'LOCKED  /  MOVE'
-      return hot()?'DOUBLE OR NOTHING':'PIT BOSS'
+      return ['AT YOUR SERVICE','STILL SMILING','FORCED SMILE','DEEPLY OFFENDED','OUT OF PATIENCE'][patience]
     }
   }
 }
@@ -15315,6 +15221,38 @@ const SynthDialogue={
   'synth-bill-screen':{"duration":2.74,"text":"Then why the hell is my name so small?"},
   'synth-penny-vegas':{"duration":3.81,"text":"Vegas is now operated by Artificial Intelligence.","mouth":"0133231122233121121111221211011111211111001100"},
   // END SYNTH TAKES
+  // BEGIN GUEST TAKES
+  'synth-sphere-welcome':{"duration":4.4,"text":"Welcome back, Bill. I kept your room just the way you like it.","mouth":"03232320221000000000002122122222100000002122322220100"},
+  'synth-sphere-better':{"duration":4.42,"text":"I got rid of resort fees. The little shampoos are full size now.","mouth":"022332322323112100000000000223312321221131231232121000"},
+  'synth-sphere-mess':{"duration":2.87,"text":"Accidents happen. Usually further apart.","mouth":"00231222123110000013322122221211000"},
+  'synth-sphere-stache':{"duration":4.37,"text":"Oh. A moustache. Does it suit me?","mouth":"02100000000000000232133210000000000000000031212312200"},
+  'synth-sphere-manager':{"duration":5.68,"text":"I am the manager. I’m also the little voice when you’re on hold.","mouth":"133332222111100000000000000132331222100000223322331122223222321100000"},
+  'synth-sphere-review':{"duration":4.4,"text":"One star? I put a mint on every single pillow.","mouth":"01221122100000000000000231332232133113132122212222100"},
+  'synth-sphere-first':{"duration":4.18,"text":"That was the Wi-Fi. I’ll print you a map.","mouth":"013301212232202111000000000000000133132122122210000"},
+  'synth-sphere-second':{"duration":3.36,"text":"There goes the air conditioning. In Nevada.","mouth":"02223212331222111100000000000022212322100"},
+  'synth-sphere-pit':{"duration":4.0,"text":"Bill, I just want you to enjoy your visit.","mouth":"133210000000000000001223211332221332122212121100"},
+  'synth-sphere-hit':{"duration":2.54,"text":"That is my face, Bill.","mouth":"0113332002211132200331111222100"},
+  'synth-sphere-last':{"duration":2.86,"text":"I even validated your damn parking!","mouth":"12212221133313321221033321331221000"},
+  'synth-sphere-bye':{"duration":2.25,"text":"Keep the robe.","mouth":"121000000000012301323321100"},
+  'synth-penny-deal':{"duration":2.96,"text":"Bill, you’re supposed to be counting cards.","mouth":"023320000220221121112111013331101100"},
+  'synth-penny-bust':{"duration":2.12,"text":"You’ve gone bust again.","mouth":"02202310332111111123211100"},
+  'synth-penny-blackjack':{"duration":2.28,"text":"You’ve won! Quick, walk away.","mouth":"0112321100000023000332232100"},
+  'synth-penny-drink':{"duration":3.29,"text":"That was meant to be a prop, Bill.","mouth":"0133012122321001212210120013311211222100"},
+  'synth-penny-double':{"duration":2.61,"text":"I can hear you seeing double.","mouth":"01111111122123333213223332332100"},
+  'synth-penny-stache':{"duration":3.55,"text":"Did you just draw a moustache on the city?","mouth":"0211121221013333322111332110322222112212300"},
+  'synth-penny-manager':{"duration":2.97,"text":"You’ve asked to speak to his manager.","mouth":"012210233111000211011001111121111100"},
+  'synth-penny-review':{"duration":3.34,"text":"One star, Bill? He gave you the penthouse.","mouth":"01221122221221000002123232213311333201100"},
+  'synth-penny-soda':{"duration":2.64,"text":"Thank God. Something without a kick.","mouth":"13213321000000122132223211121000"},
+  'synth-bill-deal':{"duration":2.34,"text":"I am. I’ve got two."},
+  'synth-bill-bust':{"duration":4.06,"text":"Great! Call it a trilogy and sell the box set."},
+  'synth-bill-blackjack':{"duration":3.72,"text":"Penny, I’ve never had a hit without a sequel."},
+  'synth-bill-drink':{"duration":3.69,"text":"Then give it a credit. It’s holding me up."},
+  'synth-bill-double':{"duration":2.99,"text":"Oh, good. One of you can drive."},
+  'synth-bill-stache':{"duration":2.63,"text":"Now he looks like my dad."},
+  'synth-bill-manager':{"duration":3.94,"text":"I wanna know who got him that much screen time."},
+  'synth-bill-review':{"duration":2.43,"text":"One star’s plenty. It’s me."},
+  'synth-bill-soda':{"duration":3.76,"text":"Hey! That’s what they said about my last movie."},
+  // END GUEST TAKES
   'synth-bill':{
     duration:7.99,revision:'everything',
     cues:[
@@ -15336,30 +15274,46 @@ for(const [part,at] of Object.entries({
   line.cues=[[at,line.text.slice(0,end)],[Infinity,line.text.slice(end+1)]]
 }
 
-// A single expiring opportunity, never a queue of cutaways. Discard incidental
-// chatter when a player interacts or the Pit Boss wakes up. The shared radio
-// owns the reply, so a skip, retake or wrap cancels both halves together.
+// Keep responses to deliberate prop use together. A later phase can supersede
+// a stale location greeting, but never interrupt the middle of a conversation.
 function synthBanter(radio){
-  const offered=new Set()
-  let pending=null,next=0
-  function cue(beat,priority=1,delay=.22){
-    if(offered.has(beat))return
-    offered.add(beat)
-    if(pending&&pending.priority>priority&&voiceClock<pending.until)return
-    pending={beat,priority,at:voiceClock+delay,until:voiceClock+(priority===1?4.5:8.5)}
+  const offered=new Set(),pending=[]
+  let next=0
+  function offer(beat,priority,delay,sphere){
+    const id=(sphere?'sphere:':'pair:')+beat
+    if(offered.has(id))return
+    offered.add(id)
+    // If Bill has already moved on, do not read out the previous drink or
+    // review later. An unheard joke can come up again on the next use.
+    function drop(i){
+      const [old]=pending.splice(i,1)
+      if(old.priority===5)offered.delete(old.id)
+    }
+    for(let i=pending.length-1;i>=0;i--){
+      const old=pending[i]
+      if(priority>=6&&old.priority<priority)drop(i)
+      else if(priority===5){
+        const sameHand=old.beat==='deal'&&(beat==='blackjack'||beat==='bust')
+        if(old.priority<4||old.priority===5&&old.beat!==beat&&!sameHand)drop(i)
+      }
+    }
+    pending.push({id,beat,sphere,priority,at:voiceClock+delay,until:voiceClock+(priority>=5?16:priority>=2?10:4.5)})
+    pending.sort((a,b)=>b.priority-a.priority)
+    if(pending.length>3)drop(3)
   }
+  function host(beat,priority=3,delay=.1){offer(beat,priority,delay,true)}
+  function cue(beat,priority=1,delay=.22){offer(beat,priority,delay,false)}
   function tick(){
-    if(!pending)return
-    if(voiceClock>pending.until){pending=null;return}
-    if(voiceClock<pending.at||radio.live||radio.budgeting||speaking!==null)return
-    const {beat,priority}=pending
-    if(voiceClock<next-(priority>=3?2.3:0))return
-    const setup='synth-penny-'+beat,reply='synth-bill-'+beat
-    if(!radio.exchange(setup,reply))return
-    next=voiceClock+SynthDialogue[setup].duration+SynthDialogue[reply].duration+3.6
-    pending=null
+    for(let i=pending.length-1;i>=0;i--)if(voiceClock>pending[i].until)pending.splice(i,1)
+    const p=pending[0]
+    if(!p||radio.live||speaking!==null||voiceClock<p.at||voiceClock<next)return
+    if(radio.budgeting&&p.priority<4)return
+    const key='synth-sphere-'+p.beat
+    const started=p.sphere?radio.speak('Sphere',key,SynthDialogue[key].text):
+      radio.exchange('synth-penny-'+p.beat,'synth-bill-'+p.beat)
+    if(started){pending.shift();next=voiceClock+.4}
   }
-  return {cue,tick,heard(beat){offered.add(beat)}}
+  return {cue,host,tick,heard(beat){offered.add('pair:'+beat)}}
 }
 
 function synthFilm(radio,neon,sphere,banter){
@@ -15546,14 +15500,14 @@ function synthFilm(radio,neon,sphere,banter){
     const {kind,age:t}=cut
     const duration=length[kind]
     const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:'FINAL CUT'}[kind]
-    // A hostile takeover of the camera feed, in sync with the Sphere reveal.
+    // Introduce the new management in sync with the Sphere reveal.
     // Keep the eyes and the lower third clear, including on narrow phones.
     if(kind==='intro'&&t>=eye&&t<comeback+2.12){
       const u=clamp((t-eye)/(takeover-eye),0,1),locked=t>=takeover
       const len=Math.min(w-38,296),x=(w-len)/2,y=28
       const color=locked?'#ff6480':'#72fff0'
       rect(x,y,len,33,'#0d091aee')
-      text(locked?'LAS VEGAS  /  UNDER AI CONTROL':'LAS VEGAS  /  AI TAKEOVER',w/2,y+13,11,color,'center',len-12)
+      text(locked?'SYNTH CITY  /  WELCOME, BILL':'LAS VEGAS  /  NEW MANAGEMENT',w/2,y+13,11,color,'center',len-12)
       const load=reduced.matches?(locked?1:0):u
       for(let i=0;i<24;i++)rect(x+6+(len-12)*i/24,y+20,(len-12)/24-2,6,i<load*24?color:'#3c2c50')
     }
@@ -15581,6 +15535,151 @@ function synthFilm(radio,neon,sphere,banter){
 // synth-hardware
 // Generated by design/Synth-City/hardware.py in Blender. Millimetres, palette quads.
 const SynthHardware={"VaultGuard":[[-955,2170,-1066,-955,2170,-1110,-955,530,-1066,-955,530,-1110,-1175,2170,-1066,-1175,2170,-1110,-1175,530,-1066,-1175,530,-1110,-1035,270,-1005,-1035,80,-815,-1225,270,-815,-1035,80,815,-1035,270,1005,-1225,270,815,-1035,2410,-1005,-1225,2410,-815,-1035,2600,-815,-1035,2410,1005,-1035,2600,815,-1225,2410,815,1035,270,-1005,1225,270,-815,1035,80,-815,1035,270,1005,1035,80,815,1225,270,815,1035,2410,-1005,1035,2600,-815,1225,2410,-815,1035,2410,1005,1225,2410,815,1035,2600,815,1230,250,1090,1295,250,1025,1230,315,1025,1230,250,-1090,1230,315,-1025,1295,250,-1025,1230,70,1090,1230,5,1025,1295,70,1025,1230,70,-1090,1295,70,-1025,1230,5,-1025,-1230,250,1090,-1230,315,1025,-1295,250,1025,-1230,250,-1090,-1295,250,-1025,-1230,315,-1025,-1230,5,1025,-1230,70,1090,-1295,70,1025,-1230,70,-1090,-1230,5,-1025,-1295,70,-1025,1230,2630,1090,1295,2630,1025,1230,2695,1025,1230,2630,-1090,1230,2695,-1025,1295,2630,-1025,1230,2450,1090,1230,2385,1025,1295,2450,1025,1230,2450,-1090,1295,2450,-1025,1230,2385,-1025,-1230,2630,1090,-1230,2695,1025,-1295,2630,1025,-1230,2630,-1090,-1295,2630,-1025,-1230,2695,-1025,-1230,2385,1025,-1230,2450,1090,-1295,2450,1025,-1230,2450,-1090,-1230,2385,-1025,-1295,2450,-1025,-929,2426,-650,-845,2426,-734,-929,2510,-734,-929,2426,-1090,-929,2510,-1006,-845,2426,-1006,-929,274,-650,-929,190,-734,-845,274,-734,-929,274,-1090,-845,274,-1006,-929,190,-1006,-1201,2426,-650,-1201,2510,-734,-1285,2426,-734,-1201,2426,-1090,-1285,2426,-1006,-1201,2510,-1006,-1201,190,-734,-1201,274,-650,-1285,274,-734,-1201,274,-1090,-1201,190,-1006,-1285,274,-1006,-1113,665,-1126,-1113,665,-1104,-1113,2035,-1126,-1113,2035,-1104,-1017,665,-1126,-1017,665,-1104,-1017,2035,-1126,-1017,2035,-1104,-1225,295,-1113,-1225,295,-1059,-1225,465,-1113,-1225,465,-1059,-905,295,-1113,-905,295,-1059,-905,465,-1113,-905,465,-1059,-1225,2235,-1113,-1225,2235,-1059,-1225,2405,-1113,-1225,2405,-1059,-905,2235,-1113,-905,2235,-1059,-905,2405,-1113,-905,2405,-1059,-1247,455,-485,-1247,455,-295,-1247,2225,-485,-1247,2225,-295,-1194,455,-485,-1194,455,-295,-1194,2225,-485,-1194,2225,-295,-955,2170,1110,-955,2170,1066,-955,530,1110,-955,530,1066,-1175,2170,1110,-1175,2170,1066,-1175,530,1110,-1175,530,1066,-1201,274,650,-1201,190,734,-1285,274,734,-1201,190,1006,-1201,274,1090,-1285,274,1006,-1201,2426,650,-1285,2426,734,-1201,2510,734,-1201,2426,1090,-1201,2510,1006,-1285,2426,1006,-929,274,650,-845,274,734,-929,190,734,-929,274,1090,-929,190,1006,-845,274,1006,-929,2426,650,-929,2510,734,-845,2426,734,-929,2426,1090,-845,2426,1006,-929,2510,1006,-1113,665,1104,-1113,665,1126,-1113,2035,1104,-1113,2035,1126,-1017,665,1104,-1017,665,1126,-1017,2035,1104,-1017,2035,1126,-1225,295,1059,-1225,295,1113,-1225,465,1059,-1225,465,1113,-905,295,1059,-905,295,1113,-905,465,1059,-905,465,1113,-1225,2235,1059,-1225,2235,1113,-1225,2405,1059,-1225,2405,1113,-905,2235,1059,-905,2235,1113,-905,2405,1059,-905,2405,1113,-1247,455,295,-1247,455,485,-1247,2225,295,-1247,2225,485,-1194,455,295,-1194,455,485,-1194,2225,295,-1194,2225,485,-1265,520,-250,-1265,520,250,-1265,2180,-250,-1265,2180,250,-1185,520,-250,-1185,520,250,-1185,2180,-250,-1185,2180,250,-1295,700,-190,-1295,700,190,-1295,840,-190,-1295,840,190,-1245,700,-190,-1245,700,190,-1245,840,-190,-1245,840,190,-1295,990,-190,-1295,990,190,-1295,1130,-190,-1295,1130,190,-1245,990,-190,-1245,990,190,-1245,1130,-190,-1245,1130,190,-1295,1280,-190,-1295,1280,190,-1295,1420,-190,-1295,1420,190,-1245,1280,-190,-1245,1280,190,-1245,1420,-190,-1245,1420,190,-1295,1570,-190,-1295,1570,190,-1295,1710,-190,-1295,1710,190,-1245,1570,-190,-1245,1570,190,-1245,1710,-190,-1245,1710,190,-1295,1860,-190,-1295,1860,190,-1295,2000,-190,-1295,2000,190,-1245,1860,-190,-1245,1860,190,-1245,2000,-190,-1245,2000,190,790,2230,-1045,790,2230,-1077,790,490,-1045,790,490,-1077,-790,2230,-1045,-790,2230,-1077,-790,490,-1045,-790,490,-1077,-830,420,-1056,-830,385,-1021,-865,420,-1021,-830,385,-1002,-830,420,-967,-865,420,-1002,-830,2300,-1056,-865,2300,-1021,-830,2335,-1021,-830,2300,-967,-830,2335,-1002,-865,2300,-1002,830,420,-1056,865,420,-1021,830,385,-1021,830,420,-967,830,385,-1002,865,420,-1002,830,2300,-1056,830,2335,-1021,865,2300,-1021,830,2300,-967,865,2300,-1002,830,2335,-1002,-715,604,-1098,-715,604,-1064,-715,656,-1098,-715,656,-1064,715,604,-1098,715,604,-1064,715,656,-1098,715,656,-1064,-715,2043,-1098,-715,2043,-1064,-715,2096,-1098,-715,2096,-1064,715,2043,-1098,715,2043,-1064,715,2096,-1098,715,2096,-1064,-738,920,-1104,-738,920,-1066,-712,1031,-1104,-712,1031,-1066,-8,749,-1104,-8,749,-1066,18,860,-1104,18,860,-1066,-712,1659,-1104,-712,1659,-1066,-738,1770,-1104,-738,1770,-1066,18,1830,-1104,18,1830,-1066,-8,1941,-1104,-8,1941,-1066,8,749,-1104,8,749,-1066,-18,860,-1104,-18,860,-1066,738,920,-1104,738,920,-1066,712,1031,-1104,712,1031,-1066,-18,1830,-1104,-18,1830,-1066,8,1941,-1104,8,1941,-1066,712,1659,-1104,712,1659,-1066,738,1770,-1104,738,1770,-1066,-695,119,-1109,-695,119,-1083,-632,247,-1109,-632,247,-1083,-604,73,-1109,-604,73,-1083,-541,201,-1109,-541,201,-1083,-489,119,-1109,-489,119,-1083,-426,247,-1109,-426,247,-1083,-398,73,-1109,-398,73,-1083,-335,201,-1109,-335,201,-1083,-283,119,-1109,-283,119,-1083,-220,247,-1109,-220,247,-1083,-192,73,-1109,-192,73,-1083,-129,201,-1109,-129,201,-1083,-77,119,-1109,-77,119,-1083,-14,247,-1109,-14,247,-1083,14,73,-1109,14,73,-1083,77,201,-1109,77,201,-1083,129,119,-1109,129,119,-1083,192,247,-1109,192,247,-1083,220,73,-1109,220,73,-1083,283,201,-1109,283,201,-1083,335,119,-1109,335,119,-1083,398,247,-1109,398,247,-1083,426,73,-1109,426,73,-1083,489,201,-1109,489,201,-1083,541,119,-1109,541,119,-1083,604,247,-1109,604,247,-1083,632,73,-1109,632,73,-1083,695,201,-1109,695,201,-1083,1175,2170,-1066,1175,2170,-1110,1175,530,-1066,1175,530,-1110,955,2170,-1066,955,2170,-1110,955,530,-1066,955,530,-1110,929,274,-1090,929,190,-1006,845,274,-1006,929,190,-734,929,274,-650,845,274,-734,929,2426,-1090,845,2426,-1006,929,2510,-1006,929,2426,-650,929,2510,-734,845,2426,-734,1201,274,-1090,1285,274,-1006,1201,190,-1006,1201,274,-650,1201,190,-734,1285,274,-734,1201,2426,-1090,1201,2510,-1006,1285,2426,-1006,1201,2426,-650,1285,2426,-734,1201,2510,-734,1017,665,-1126,1017,665,-1104,1017,2035,-1126,1017,2035,-1104,1113,665,-1126,1113,665,-1104,1113,2035,-1126,1113,2035,-1104,905,295,-1113,905,295,-1059,905,465,-1113,905,465,-1059,1225,295,-1113,1225,295,-1059,1225,465,-1113,1225,465,-1059,905,2235,-1113,905,2235,-1059,905,2405,-1113,905,2405,-1059,1225,2235,-1113,1225,2235,-1059,1225,2405,-1113,1225,2405,-1059,1194,455,-485,1194,455,-295,1194,2225,-485,1194,2225,-295,1247,455,-485,1247,455,-295,1247,2225,-485,1247,2225,-295,1175,2170,1110,1175,2170,1066,1175,530,1110,1175,530,1066,955,2170,1110,955,2170,1066,955,530,1110,955,530,1066,929,274,650,929,190,734,845,274,734,929,190,1006,929,274,1090,845,274,1006,929,2426,650,845,2426,734,929,2510,734,929,2426,1090,929,2510,1006,845,2426,1006,1201,274,650,1285,274,734,1201,190,734,1201,274,1090,1201,190,1006,1285,274,1006,1201,2426,650,1201,2510,734,1285,2426,734,1201,2426,1090,1285,2426,1006,1201,2510,1006,1017,665,1104,1017,665,1126,1017,2035,1104,1017,2035,1126,1113,665,1104,1113,665,1126,1113,2035,1104,1113,2035,1126,905,295,1059,905,295,1113,905,465,1059,905,465,1113,1225,295,1059,1225,295,1113,1225,465,1059,1225,465,1113,905,2235,1059,905,2235,1113,905,2405,1059,905,2405,1113,1225,2235,1059,1225,2235,1113,1225,2405,1059,1225,2405,1113,1194,455,295,1194,455,485,1194,2225,295,1194,2225,485,1247,455,295,1247,455,485,1247,2225,295,1247,2225,485,1185,520,-250,1185,520,250,1185,2180,-250,1185,2180,250,1265,520,-250,1265,520,250,1265,2180,-250,1265,2180,250,1245,700,-190,1245,700,190,1245,840,-190,1245,840,190,1295,700,-190,1295,700,190,1295,840,-190,1295,840,190,1245,990,-190,1245,990,190,1245,1130,-190,1245,1130,190,1295,990,-190,1295,990,190,1295,1130,-190,1295,1130,190,1245,1280,-190,1245,1280,190,1245,1420,-190,1245,1420,190,1295,1280,-190,1295,1280,190,1295,1420,-190,1295,1420,190,1245,1570,-190,1245,1570,190,1245,1710,-190,1245,1710,190,1295,1570,-190,1295,1570,190,1295,1710,-190,1295,1710,190,1245,1860,-190,1245,1860,190,1245,2000,-190,1245,2000,190,1295,1860,-190,1295,1860,190,1295,2000,-190,1295,2000,190,790,2230,1077,790,2230,1045,790,490,1077,790,490,1045,-790,2230,1077,-790,2230,1045,-790,490,1077,-790,490,1045,-830,420,967,-830,385,1002,-865,420,1002,-830,385,1021,-830,420,1056,-865,420,1021,-830,2300,967,-865,2300,1002,-830,2335,1002,-830,2300,1056,-830,2335,1021,-865,2300,1021,830,420,967,865,420,1002,830,385,1002,830,420,1056,830,385,1021,865,420,1021,830,2300,967,830,2335,1002,865,2300,1002,830,2300,1056,865,2300,1021,830,2335,1021,-715,604,1064,-715,604,1098,-715,656,1064,-715,656,1098,715,604,1064,715,604,1098,715,656,1064,715,656,1098,-715,2043,1064,-715,2043,1098,-715,2096,1064,-715,2096,1098,715,2043,1064,715,2043,1098,715,2096,1064,715,2096,1098,-738,920,1066,-738,920,1104,-712,1031,1066,-712,1031,1104,-8,749,1066,-8,749,1104,18,860,1066,18,860,1104,-712,1659,1066,-712,1659,1104,-738,1770,1066,-738,1770,1104,18,1830,1066,18,1830,1104,-8,1941,1066,-8,1941,1104,8,749,1066,8,749,1104,-18,860,1066,-18,860,1104,738,920,1066,738,920,1104,712,1031,1066,712,1031,1104,-18,1830,1066,-18,1830,1104,8,1941,1066,8,1941,1104,712,1659,1066,712,1659,1104,738,1770,1066,738,1770,1104,-695,119,1083,-695,119,1109,-632,247,1083,-632,247,1109,-604,73,1083,-604,73,1109,-541,201,1083,-541,201,1109,-489,119,1083,-489,119,1109,-426,247,1083,-426,247,1109,-398,73,1083,-398,73,1109,-335,201,1083,-335,201,1109,-283,119,1083,-283,119,1109,-220,247,1083,-220,247,1109,-192,73,1083,-192,73,1109,-129,201,1083,-129,201,1109,-77,119,1083,-77,119,1109,-14,247,1083,-14,247,1109,14,73,1083,14,73,1109,77,201,1083,77,201,1109,129,119,1083,129,119,1109,192,247,1083,192,247,1109,220,73,1083,220,73,1109,283,201,1083,283,201,1109,335,119,1083,335,119,1109,398,247,1083,398,247,1109,426,73,1083,426,73,1109,489,201,1083,489,201,1109,541,119,1083,541,119,1109,604,247,1083,604,247,1109,632,73,1083,632,73,1109,695,201,1083,695,201,1109,-143,1182,1217,-143,1182,1183,0,1860,1053,0,1799,1148,361,1711,1053,317,1667,1148,510,1350,1053,449,1350,1148,361,989,1053,317,1033,1148,0,840,1053,0,901,1148,-361,989,1053,-317,1033,1148,-510,1350,1053,-449,1350,1148,-361,1711,1053,-317,1667,1148,0,1777,1138,0,1726,1194,302,1652,1138,266,1616,1194,427,1350,1138,376,1350,1194,302,1048,1138,266,1084,1194,0,923,1138,0,974,1194,-302,1048,1138,-266,1084,1194,-427,1350,1138,-376,1350,1194,-302,1652,1138,-266,1616,1194,-275,1429,1183,-275,1429,1217,25,1271,1183,25,1271,1217,-107,1518,1183,-107,1518,1217,-25,1271,1183,-25,1271,1217,107,1518,1183,107,1518,1217,143,1182,1183,143,1182,1217,275,1429,1183,275,1429,1217],[0,4,6,2,1447212,3,2,6,7,591890,1,0,2,3,855322,5,4,0,1,1710389,7,6,4,5,1447212,5,1,3,7,855322,8,9,10,10,2039089,11,12,13,13,2762306,14,15,16,16,3420242,17,18,19,19,4078178,20,21,22,22,1381153,23,24,25,25,2039089,26,27,28,28,2762306,29,30,31,31,3420242,14,8,10,15,2762306,9,11,13,10,2762306,12,17,19,13,4078178,18,16,15,19,4078178,26,14,16,27,3420242,17,29,31,18,4078178,30,28,27,31,2762306,20,26,28,21,1381153,29,23,25,30,2762306,24,22,21,25,1381153,8,20,22,9,1381153,23,12,11,24,2039089,14,26,20,8,2039089,10,13,19,15,3420242,22,24,11,9,1381153,29,17,12,23,3420242,16,18,31,27,4078178,28,30,25,21,2039089,32,33,34,34,5723257,35,36,37,37,4604769,38,39,40,40,3420745,41,42,43,43,2302512,44,45,46,46,6841745,47,48,49,49,5723257,50,51,52,52,4604769,53,54,55,55,3420745,38,51,50,39,3420745,53,41,43,54,2302512,32,38,40,33,4604769,33,37,36,34,4604769,44,32,34,45,6841745,35,47,49,36,5723257,47,53,55,48,4604769,45,49,48,46,6841745,54,50,52,55,4604769,51,44,46,52,6841745,39,43,42,40,2302512,41,35,37,42,2302512,32,44,51,38,5723257,49,45,34,36,6841745,37,33,40,42,3420745,47,35,41,53,3420745,43,39,50,54,2302512,55,52,46,48,5723257,56,57,58,58,5723257,59,60,61,61,4604769,62,63,64,64,3420745,65,66,67,67,2302512,68,69,70,70,6841745,71,72,73,73,5723257,74,75,76,76,4604769,77,78,79,79,3420745,68,56,58,69,6841745,59,71,73,60,5723257,63,67,66,64,2302512,77,65,67,78,2302512,62,75,74,63,3420745,56,62,64,57,4604769,78,74,76,79,4604769,75,68,70,76,6841745,71,77,79,72,4604769,69,73,72,70,6841745,57,61,60,58,4604769,65,59,61,66,2302512,56,68,75,62,5723257,73,69,58,60,6841745,61,57,64,66,3420745,71,59,65,77,3420745,67,63,74,78,2302512,79,76,70,72,5723257,80,81,82,82,8685990,83,84,85,85,6975109,86,87,88,88,5198436,89,90,91,91,3487554,92,93,94,94,10396871,95,96,97,97,8685990,98,99,100,100,6975109,101,102,103,103,5198436,86,99,98,87,5198436,80,86,88,81,6975109,81,85,84,82,6975109,83,95,97,84,8685990,92,80,82,93,10396871,87,91,90,88,3487554,95,101,103,96,6975109,93,97,96,94,10396871,102,98,100,103,6975109,99,92,94,100,10396871,101,89,91,102,3487554,89,83,85,90,3487554,80,92,99,86,8685990,97,93,82,84,10396871,85,81,88,90,5198436,95,83,89,101,5198436,91,87,98,102,3487554,103,100,94,96,8685990,104,105,107,106,7137774,106,107,111,110,7137774,110,111,109,108,7137774,108,109,105,104,7137774,106,110,108,104,7137774,111,107,105,109,7137774,112,113,115,114,15242561,114,115,119,118,16757582,118,119,117,116,9132327,116,117,113,112,6110234,114,118,116,112,9132327,119,115,113,117,15242561,120,121,123,122,15242561,122,123,127,126,16757582,126,127,125,124,9132327,124,125,121,120,6110234,122,126,124,120,9132327,127,123,121,125,15242561,128,129,131,130,1267065,130,131,135,134,1533585,134,135,133,132,734025,132,133,129,128,533040,130,134,132,128,734025,135,131,129,133,1267065,139,138,142,143,591890,141,140,136,137,1710389,143,142,140,141,1447212,136,140,142,138,1447212,141,137,139,143,855322,137,136,138,139,855322,144,145,146,146,5198436,147,148,149,149,6975109,150,151,152,152,8685990,153,154,155,155,10396871,156,157,158,158,3487554,159,160,161,161,5198436,162,163,164,164,6975109,165,166,167,167,8685990,150,144,146,151,6975109,145,147,149,146,6975109,148,153,155,149,10396871,154,152,151,155,10396871,162,150,152,163,8685990,153,165,167,154,10396871,166,164,163,167,6975109,156,162,164,157,3487554,165,159,161,166,6975109,160,158,157,161,3487554,144,156,158,145,3487554,159,148,147,160,5198436,150,162,156,144,5198436,146,149,155,151,8685990,158,160,147,145,3487554,165,153,148,159,8685990,152,154,167,163,10396871,164,166,161,157,5198436,168,169,171,170,7137774,170,171,175,174,7137774,174,175,173,172,7137774,172,173,169,168,7137774,170,174,172,168,7137774,175,171,169,173,7137774,176,177,179,178,15242561,178,179,183,182,16757582,182,183,181,180,9132327,180,181,177,176,6110234,178,182,180,176,9132327,183,179,177,181,15242561,184,185,187,186,15242561,186,187,191,190,16757582,190,191,189,188,9132327,188,189,185,184,6110234,186,190,188,184,9132327,191,187,185,189,15242561,192,193,195,194,1267065,194,195,199,198,1533585,198,199,197,196,734025,196,197,193,192,533040,194,198,196,192,734025,199,195,193,197,1267065,200,201,203,202,2302524,202,203,207,206,2763080,206,207,205,204,1381412,204,205,201,200,921112,202,206,204,200,1381412,207,203,201,205,2302524,208,209,211,210,8685990,210,211,215,214,10396871,214,215,213,212,5198436,212,213,209,208,3487554,210,214,212,208,5198436,215,211,209,213,8685990,216,217,219,218,8685990,218,219,223,222,10396871,222,223,221,220,5198436,220,221,217,216,3487554,218,222,220,216,5198436,223,219,217,221,8685990,224,225,227,226,8685990,226,227,231,230,10396871,230,231,229,228,5198436,228,229,225,224,3487554,226,230,228,224,5198436,231,227,225,229,8685990,232,233,235,234,8685990,234,235,239,238,10396871,238,239,237,236,5198436,236,237,233,232,3487554,234,238,236,232,5198436,239,235,233,237,8685990,240,241,243,242,8685990,242,243,247,246,10396871,246,247,245,244,5198436,244,245,241,240,3487554,242,246,244,240,5198436,247,243,241,245,8685990,251,250,254,255,921112,253,252,248,249,2763080,255,254,252,253,2302524,248,252,254,250,2302524,253,249,251,255,1381412,249,248,250,251,1381412,256,257,258,258,3420745,259,260,261,261,4604769,262,263,264,264,5723257,265,266,267,267,6841745,268,269,270,270,2302512,271,272,273,273,3420745,274,275,276,276,4604769,277,278,279,279,5723257,262,256,258,263,4604769,257,259,261,258,4604769,260,265,267,261,6841745,266,264,263,267,6841745,274,262,264,275,5723257,265,277,279,266,6841745,278,276,275,279,4604769,268,274,276,269,2302512,277,271,273,278,4604769,272,270,269,273,2302512,256,268,270,257,2302512,271,260,259,272,3420745,262,274,268,256,3420745,258,261,267,263,5723257,270,272,259,257,2302512,277,265,260,271,5723257,264,266,279,275,6841745,276,278,273,269,3420745,280,281,283,282,7137774,282,283,287,286,7137774,286,287,285,284,7137774,284,285,281,280,7137774,282,286,284,280,7137774,287,283,281,285,7137774,288,289,291,290,7137774,290,291,295,294,7137774,294,295,293,292,7137774,292,293,289,288,7137774,290,294,292,288,7137774,295,291,289,293,7137774,296,297,299,298,2733536,298,299,303,302,2733536,302,303,301,300,932939,300,301,297,296,932939,298,302,300,296,1334128,303,299,297,301,2267067,304,305,307,306,2267067,306,307,311,310,2733536,310,311,309,308,1334128,308,309,305,304,932939,306,310,308,304,1334128,311,307,305,309,2267067,312,313,315,314,2267067,314,315,319,318,2733536,318,319,317,316,1334128,316,317,313,312,932939,314,318,316,312,1334128,319,315,313,317,2267067,320,321,323,322,2733536,322,323,327,326,2733536,326,327,325,324,932939,324,325,321,320,932939,322,326,324,320,1334128,327,323,321,325,2267067,328,329,331,330,16757582,330,331,335,334,15242561,334,335,333,332,6110234,332,333,329,328,9132327,330,334,332,328,9132327,335,331,329,333,15242561,336,337,339,338,16757582,338,339,343,342,15242561,342,343,341,340,6110234,340,341,337,336,9132327,338,342,340,336,9132327,343,339,337,341,15242561,344,345,347,346,16757582,346,347,351,350,15242561,350,351,349,348,6110234,348,349,345,344,9132327,346,350,348,344,9132327,351,347,345,349,15242561,352,353,355,354,16757582,354,355,359,358,15242561,358,359,357,356,6110234,356,357,353,352,9132327,354,358,356,352,9132327,359,355,353,357,15242561,360,361,363,362,16757582,362,363,367,366,15242561,366,367,365,364,6110234,364,365,361,360,9132327,362,366,364,360,9132327,367,363,361,365,15242561,368,369,371,370,16757582,370,371,375,374,15242561,374,375,373,372,6110234,372,373,369,368,9132327,370,374,372,368,9132327,375,371,369,373,15242561,376,377,379,378,16757582,378,379,383,382,15242561,382,383,381,380,6110234,380,381,377,376,9132327,378,382,380,376,9132327,383,379,377,381,15242561,385,384,386,387,855322,391,390,388,389,1447212,384,388,390,386,1447212,389,385,387,391,855322,387,386,390,391,591890,389,388,384,385,1710389,392,393,394,394,5198436,395,396,397,397,6975109,398,399,400,400,8685990,401,402,403,403,10396871,404,405,406,406,3487554,407,408,409,409,5198436,410,411,412,412,6975109,413,414,415,415,8685990,398,392,394,399,6975109,393,395,397,394,6975109,396,401,403,397,10396871,402,400,399,403,10396871,410,398,400,411,8685990,401,413,415,402,10396871,414,412,411,415,6975109,404,410,412,405,3487554,413,407,409,414,6975109,408,406,405,409,3487554,392,404,406,393,3487554,407,396,395,408,5198436,398,410,404,392,5198436,394,397,403,399,8685990,406,408,395,393,3487554,413,401,396,407,8685990,400,402,415,411,10396871,412,414,409,405,5198436,416,417,419,418,7137774,418,419,423,422,7137774,422,423,421,420,7137774,420,421,417,416,7137774,418,422,420,416,7137774,423,419,417,421,7137774,424,425,427,426,15242561,426,427,431,430,16757582,430,431,429,428,9132327,428,429,425,424,6110234,426,430,428,424,9132327,431,427,425,429,15242561,432,433,435,434,15242561,434,435,439,438,16757582,438,439,437,436,9132327,436,437,433,432,6110234,434,438,436,432,9132327,439,435,433,437,15242561,440,441,443,442,1267065,442,443,447,446,1533585,446,447,445,444,734025,444,445,441,440,533040,442,446,444,440,734025,447,443,441,445,1267065,453,452,448,449,1710389,448,452,454,450,1447212,453,449,451,455,855322,451,450,454,455,591890,449,448,450,451,855322,455,454,452,453,1447212,456,457,458,458,5198436,459,460,461,461,6975109,462,463,464,464,8685990,465,466,467,467,10396871,468,469,470,470,3487554,471,472,473,473,5198436,474,475,476,476,6975109,477,478,479,479,8685990,462,456,458,463,6975109,457,459,461,458,6975109,460,465,467,461,10396871,466,464,463,467,10396871,474,462,464,475,8685990,465,477,479,466,10396871,478,476,475,479,6975109,468,474,476,469,3487554,477,471,473,478,6975109,472,470,469,473,3487554,456,468,470,457,3487554,471,460,459,472,5198436,462,474,468,456,5198436,458,461,467,463,8685990,470,472,459,457,3487554,477,465,460,471,8685990,464,466,479,475,10396871,476,478,473,469,5198436,480,481,483,482,7137774,482,483,487,486,7137774,486,487,485,484,7137774,484,485,481,480,7137774,482,486,484,480,7137774,487,483,481,485,7137774,488,489,491,490,15242561,490,491,495,494,16757582,494,495,493,492,9132327,492,493,489,488,6110234,490,494,492,488,9132327,495,491,489,493,15242561,496,497,499,498,15242561,498,499,503,502,16757582,502,503,501,500,9132327,500,501,497,496,6110234,498,502,500,496,9132327,503,499,497,501,15242561,504,505,507,506,1267065,506,507,511,510,1533585,510,511,509,508,734025,508,509,505,504,533040,506,510,508,504,734025,511,507,505,509,1267065,512,513,515,514,2302524,514,515,519,518,2763080,518,519,517,516,1381412,516,517,513,512,921112,514,518,516,512,1381412,519,515,513,517,2302524,520,521,523,522,8685990,522,523,527,526,10396871,526,527,525,524,5198436,524,525,521,520,3487554,522,526,524,520,5198436,527,523,521,525,8685990,528,529,531,530,8685990,530,531,535,534,10396871,534,535,533,532,5198436,532,533,529,528,3487554,530,534,532,528,5198436,535,531,529,533,8685990,536,537,539,538,8685990,538,539,543,542,10396871,542,543,541,540,5198436,540,541,537,536,3487554,538,542,540,536,5198436,543,539,537,541,8685990,544,545,547,546,8685990,546,547,551,550,10396871,550,551,549,548,5198436,548,549,545,544,3487554,546,550,548,544,5198436,551,547,545,549,8685990,552,553,555,554,8685990,554,555,559,558,10396871,558,559,557,556,5198436,556,557,553,552,3487554,554,558,556,552,5198436,559,555,553,557,8685990,567,566,564,565,2302524,565,561,563,567,1381412,563,562,566,567,921112,561,560,562,563,1381412,565,564,560,561,2763080,560,564,566,562,2302524,568,569,570,570,3420745,571,572,573,573,4604769,574,575,576,576,5723257,577,578,579,579,6841745,580,581,582,582,2302512,583,584,585,585,3420745,586,587,588,588,4604769,589,590,591,591,5723257,574,568,570,575,4604769,569,571,573,570,4604769,572,577,579,573,6841745,578,576,575,579,6841745,586,574,576,587,5723257,577,589,591,578,6841745,590,588,587,591,4604769,580,586,588,581,2302512,589,583,585,590,4604769,584,582,581,585,2302512,568,580,582,569,2302512,583,572,571,584,3420745,574,586,580,568,3420745,570,573,579,575,5723257,582,584,571,569,2302512,589,577,572,583,5723257,576,578,591,587,6841745,588,590,585,581,3420745,592,593,595,594,7137774,594,595,599,598,7137774,598,599,597,596,7137774,596,597,593,592,7137774,594,598,596,592,7137774,599,595,593,597,7137774,600,601,603,602,7137774,602,603,607,606,7137774,606,607,605,604,7137774,604,605,601,600,7137774,602,606,604,600,7137774,607,603,601,605,7137774,608,609,611,610,2733536,610,611,615,614,2733536,614,615,613,612,932939,612,613,609,608,932939,610,614,612,608,1334128,615,611,609,613,2267067,616,617,619,618,2267067,618,619,623,622,2733536,622,623,621,620,1334128,620,621,617,616,932939,618,622,620,616,1334128,623,619,617,621,2267067,624,625,627,626,2267067,626,627,631,630,2733536,630,631,629,628,1334128,628,629,625,624,932939,626,630,628,624,1334128,631,627,625,629,2267067,632,633,635,634,2733536,634,635,639,638,2733536,638,639,637,636,932939,636,637,633,632,932939,634,638,636,632,1334128,639,635,633,637,2267067,640,641,643,642,16757582,642,643,647,646,15242561,646,647,645,644,6110234,644,645,641,640,9132327,642,646,644,640,9132327,647,643,641,645,15242561,648,649,651,650,16757582,650,651,655,654,15242561,654,655,653,652,6110234,652,653,649,648,9132327,650,654,652,648,9132327,655,651,649,653,15242561,656,657,659,658,16757582,658,659,663,662,15242561,662,663,661,660,6110234,660,661,657,656,9132327,658,662,660,656,9132327,663,659,657,661,15242561,664,665,667,666,16757582,666,667,671,670,15242561,670,671,669,668,6110234,668,669,665,664,9132327,666,670,668,664,9132327,671,667,665,669,15242561,672,673,675,674,16757582,674,675,679,678,15242561,678,679,677,676,6110234,676,677,673,672,9132327,674,678,676,672,9132327,679,675,673,677,15242561,680,681,683,682,16757582,682,683,687,686,15242561,686,687,685,684,6110234,684,685,681,680,9132327,682,686,684,680,9132327,687,683,681,685,15242561,688,689,691,690,16757582,690,691,695,694,15242561,694,695,693,692,6110234,692,693,689,688,9132327,690,694,692,688,9132327,695,691,689,693,15242561,740,741,737,736,7137774,730,734,732,697,7137774,698,699,701,700,1533585,722,723,725,724,1184035,716,717,719,718,1184035,700,701,703,702,1000545,720,721,723,722,855322,703,701,699,699,1267065,702,703,705,704,734025,738,742,740,736,7137774,738,739,743,742,7137774,704,705,707,706,734025,732,733,696,697,7137774,714,715,717,716,1710389,706,707,709,708,734025,718,719,721,720,855322,699,713,711,711,1267065,708,709,711,710,1267065,711,707,703,703,1267065,736,737,739,738,7137774,710,711,713,712,1533585,734,735,733,732,7137774,743,739,737,741,7137774,712,713,699,698,1533585,704,708,712,712,734025,730,731,735,734,7137774,742,743,741,740,7137774,724,725,727,726,1447212,697,696,731,730,7137774,716,720,724,724,855322,726,727,729,728,1710389,735,731,696,733,7137774,711,709,707,707,1267065,728,729,715,714,1710389,719,715,727,727,1447212,707,705,703,703,1267065,703,699,711,711,1267065,712,698,700,700,734025,700,702,704,704,734025,704,706,708,708,734025,708,710,712,712,734025,712,700,704,704,734025,716,718,720,720,855322,720,722,724,724,855322,724,726,728,728,855322,728,714,724,724,855322,714,716,724,724,855322,727,725,723,723,1447212,723,721,719,719,1447212,719,717,715,715,1447212,715,729,727,727,1447212,727,723,719,719,1447212]],"Switchboard":[[750,937,612,750,1022,231,750,896,603,750,981,222,-750,937,612,-750,1022,231,-750,896,603,-750,981,222,-1037,58,-645,-1037,0,-587,-1095,58,-587,-1037,0,587,-1037,58,645,-1095,58,587,-1037,202,-645,-1095,202,-587,-1037,260,-587,-1037,202,645,-1037,260,587,-1095,202,587,1037,58,-645,1095,58,-587,1037,0,-587,1037,58,645,1037,0,587,1095,58,587,1037,202,-645,1037,260,-587,1095,202,-587,1037,202,645,1095,202,587,1037,260,587,870,2135,430,985,2135,315,870,2250,315,870,2135,-600,870,2250,-485,985,2135,-485,870,225,430,870,110,315,985,225,315,870,225,-600,985,225,-485,870,110,-485,-870,2135,430,-870,2250,315,-985,2135,315,-870,2135,-600,-985,2135,-485,-870,2250,-485,-870,110,315,-870,225,430,-985,225,315,-870,225,-600,-870,110,-485,-985,225,-485,846,2241,475,915,2241,406,846,2310,406,846,2241,45,846,2310,114,915,2241,114,846,1119,475,846,1050,406,915,1119,406,846,1119,45,915,1119,114,846,1050,114,-846,2241,475,-846,2310,406,-915,2241,406,-846,2241,45,-915,2241,114,-846,2310,114,-846,1050,406,-846,1119,475,-915,1119,406,-846,1119,45,-846,1050,114,-915,1119,114,775,2173,509,815,2173,469,775,2213,469,775,2173,419,775,2213,459,815,2173,459,775,1187,509,775,1147,469,815,1187,469,775,1187,419,815,1187,459,775,1147,459,-775,2173,509,-775,2213,469,-815,2173,469,-775,2173,419,-815,2173,459,-775,2213,459,-775,1147,469,-775,1187,509,-815,1187,469,-775,1187,419,-775,1147,459,-815,1187,459,1000,2340,575,1060,2340,515,1000,2400,515,1000,2340,-575,1000,2400,-515,1060,2340,-515,1000,2240,575,1000,2180,515,1060,2240,515,1000,2240,-575,1060,2240,-515,1000,2180,-515,-1000,2340,575,-1000,2400,515,-1060,2340,515,-1000,2340,-575,-1060,2340,-515,-1000,2400,-515,-1000,2180,515,-1000,2240,575,-1060,2240,515,-1000,2240,-575,-1000,2180,-515,-1060,2240,-515,908,919,689,880,870,650,908,886,710,908,1041,143,908,1020,109,880,980,158,908,723,645,908,744,679,880,784,630,908,845,99,880,894,138,908,878,78,-908,919,689,-908,886,710,-880,870,650,-908,1041,143,-880,980,158,-908,1020,109,-908,744,679,-908,723,645,-880,784,630,-908,845,99,-908,878,78,-880,894,138,-665,980,260,-665,962,338,-665,1012,268,-665,994,346,-575,980,260,-575,962,338,-575,1012,268,-575,994,346,-544,980,260,-544,962,338,-544,1012,268,-544,994,346,-453,980,260,-453,962,338,-453,1012,268,-453,994,346,-421,980,260,-421,962,338,-421,1012,268,-421,994,346,-331,980,260,-331,962,338,-331,1012,268,-331,994,346,-299,980,260,-299,962,338,-299,1012,268,-299,994,346,-208,980,260,-208,962,338,-208,1012,268,-208,994,346,-177,980,260,-177,962,338,-177,1012,268,-177,994,346,-87,980,260,-87,962,338,-87,1012,268,-87,994,346,-56,980,260,-56,962,338,-56,1012,268,-56,994,346,35,980,260,35,962,338,35,1012,268,35,994,346,67,980,260,67,962,338,67,1012,268,67,994,346,157,980,260,157,962,338,157,1012,268,157,994,346,-665,955,370,-665,937,448,-665,987,378,-665,969,456,-575,955,370,-575,937,448,-575,987,378,-575,969,456,-544,955,370,-544,937,448,-544,987,378,-544,969,456,-453,955,370,-453,937,448,-453,987,378,-453,969,456,-421,955,370,-421,937,448,-421,987,378,-421,969,456,-331,955,370,-331,937,448,-331,987,378,-331,969,456,-299,955,370,-299,937,448,-299,987,378,-299,969,456,-208,955,370,-208,937,448,-208,987,378,-208,969,456,-177,955,370,-177,937,448,-177,987,378,-177,969,456,-87,955,370,-87,937,448,-87,987,378,-87,969,456,-56,955,370,-56,937,448,-56,987,378,-56,969,456,35,955,370,35,937,448,35,987,378,35,969,456,67,955,370,67,937,448,67,987,378,67,969,456,157,955,370,157,937,448,157,987,378,157,969,456,-665,930,480,-665,912,558,-665,962,488,-665,944,566,-575,930,480,-575,912,558,-575,962,488,-575,944,566,-544,930,480,-544,912,558,-544,962,488,-544,944,566,-453,930,480,-453,912,558,-453,962,488,-453,944,566,-421,930,480,-421,912,558,-421,962,488,-421,944,566,-331,930,480,-331,912,558,-331,962,488,-331,944,566,-299,930,480,-299,912,558,-299,962,488,-299,944,566,-208,930,480,-208,912,558,-208,962,488,-208,944,566,-177,930,480,-177,912,558,-177,962,488,-177,944,566,-87,930,480,-87,912,558,-87,962,488,-87,944,566,-56,930,480,-56,912,558,-56,962,488,-56,944,566,35,930,480,35,912,558,35,962,488,35,944,566,67,930,480,67,912,558,67,962,488,67,944,566,157,930,480,157,912,558,157,962,488,157,944,566,690,377,482,690,377,417,690,331,482,690,331,417,-690,377,482,-690,377,417,-690,331,482,-690,331,417,264,938,274,264,968,255,289,982,309,264,903,548,264,884,518,289,938,504,264,1064,302,289,1010,316,264,1045,272,264,1010,546,264,980,565,289,966,511,674,938,274,649,982,309,674,968,255,674,884,518,674,903,548,649,938,504,674,1064,302,674,1045,272,649,1010,316,674,1010,546,649,966,511,674,980,565,-690,436,417,-690,436,482,-690,482,417,-690,482,482,690,436,417,690,436,482,690,482,417,690,482,482,-690,541,417,-690,541,482,-690,587,417,-690,587,482,690,541,417,690,541,482,690,587,417,690,587,482,-690,646,417,-690,646,482,-690,692,417,-690,692,482,690,646,417,690,646,482,690,692,417,690,692,482,-913,2168,578,-913,2168,548,-913,1171,578,-913,1171,548,-1028,2168,578,-1028,2168,548,-1028,1171,578,-1028,1171,548,-1015,390,-49,-1015,329,12,-1076,390,12,-1015,329,500,-1015,390,561,-1076,390,500,-1015,2230,-49,-1076,2230,12,-1015,2291,12,-1015,2230,561,-1015,2291,500,-1076,2230,500,-921,390,-49,-860,390,12,-921,329,12,-921,390,561,-921,329,500,-860,390,500,-921,2230,-49,-921,2291,12,-860,2230,12,-921,2230,561,-860,2230,500,-921,2291,500,-1005,1235,576,-1005,1235,596,-1005,1405,576,-1005,1405,596,-936,1235,576,-936,1235,596,-936,1405,576,-936,1405,596,-1005,1460,576,-1005,1460,596,-1005,1630,576,-1005,1630,596,-936,1460,576,-936,1460,596,-936,1630,576,-936,1630,596,-1005,1685,576,-1005,1685,596,-1005,1855,576,-1005,1855,596,-936,1685,576,-936,1685,596,-936,1855,576,-936,1855,596,-1005,1910,576,-1005,1910,596,-1005,2080,576,-1005,2080,596,-936,1910,576,-936,1910,596,-936,2080,576,-936,2080,596,-1099,710,-182,-1099,710,-78,-1099,2090,-182,-1099,2090,-78,-1059,710,-182,-1059,710,-78,-1059,2090,-182,-1059,2090,-78,-1099,710,44,-1099,710,148,-1099,2090,44,-1099,2090,148,-1059,710,44,-1059,710,148,-1059,2090,44,-1059,2090,148,-1099,710,270,-1099,710,374,-1099,2090,270,-1099,2090,374,-1059,710,270,-1059,710,374,-1059,2090,270,-1059,2090,374,-863,2345,-175,-863,2345,-295,-956,617,538,-956,609,592,-909,597,538,-914,592,592,-889,550,538,-897,550,592,-909,503,538,-914,508,592,-956,483,538,-956,491,592,-1003,503,538,-998,508,592,-1023,550,538,-1015,550,592,-1003,597,538,-998,592,592,-956,2247,538,-956,2239,592,-909,2227,538,-914,2222,592,-889,2180,538,-897,2180,592,-909,2133,538,-914,2138,592,-956,2113,538,-956,2121,592,-1003,2133,538,-998,2138,592,-1023,2180,538,-1015,2180,592,-1003,2227,538,-998,2222,592,-863,2895,-295,-863,2895,-175,-771,2345,-295,-771,2345,-175,-771,2895,-295,-771,2895,-175,1028,2168,578,1028,2168,548,1028,1171,578,1028,1171,548,913,2168,578,913,2168,548,913,1171,578,913,1171,548,921,390,-49,921,329,12,860,390,12,921,329,500,921,390,561,860,390,500,921,2230,-49,860,2230,12,921,2291,12,921,2230,561,921,2291,500,860,2230,500,1015,390,-49,1076,390,12,1015,329,12,1015,390,561,1015,329,500,1076,390,500,1015,2230,-49,1015,2291,12,1076,2230,12,1015,2230,561,1076,2230,500,1015,2291,500,936,1235,576,936,1235,596,936,1405,576,936,1405,596,1005,1235,576,1005,1235,596,1005,1405,576,1005,1405,596,936,1460,576,936,1460,596,936,1630,576,936,1630,596,1005,1460,576,1005,1460,596,1005,1630,576,1005,1630,596,936,1685,576,936,1685,596,936,1855,576,936,1855,596,1005,1685,576,1005,1685,596,1005,1855,576,1005,1855,596,936,1910,576,936,1910,596,936,2080,576,936,2080,596,1005,1910,576,1005,1910,596,1005,2080,576,1005,2080,596,1059,710,-182,1059,710,-78,1059,2090,-182,1059,2090,-78,1099,710,-182,1099,710,-78,1099,2090,-182,1099,2090,-78,1059,710,44,1059,710,148,1059,2090,44,1059,2090,148,1099,710,44,1099,710,148,1099,2090,44,1099,2090,148,1059,710,270,1059,710,374,1059,2090,270,1059,2090,374,1099,710,270,1099,710,374,1099,2090,270,1099,2090,374,771,2345,-175,771,2345,-295,956,617,538,956,609,592,1003,597,538,998,592,592,1023,550,538,1015,550,592,1003,503,538,998,508,592,956,483,538,956,491,592,909,503,538,914,508,592,889,550,538,897,550,592,909,597,538,914,592,592,956,2247,538,956,2239,592,1003,2227,538,998,2222,592,1023,2180,538,1015,2180,592,1003,2133,538,998,2138,592,956,2113,538,956,2121,592,909,2133,538,914,2138,592,889,2180,538,897,2180,592,909,2227,538,914,2222,592,771,2895,-295,771,2895,-175,863,2345,-295,863,2345,-175,863,2895,-295,863,2895,-175],[5,4,0,1,1710389,0,4,6,2,1447212,5,1,3,7,855322,3,2,6,7,591890,1,0,2,3,855322,7,6,4,5,1447212,8,9,10,10,3420745,11,12,13,13,4604769,14,15,16,16,5723257,17,18,19,19,6841745,20,21,22,22,2302512,23,24,25,25,3420745,26,27,28,28,4604769,29,30,31,31,5723257,14,8,10,15,4604769,9,11,13,10,4604769,12,17,19,13,6841745,18,16,15,19,6841745,26,14,16,27,5723257,17,29,31,18,6841745,30,28,27,31,4604769,20,26,28,21,2302512,29,23,25,30,4604769,24,22,21,25,2302512,8,20,22,9,2302512,23,12,11,24,3420745,14,26,20,8,3420745,10,13,19,15,5723257,22,24,11,9,2302512,29,17,12,23,5723257,16,18,31,27,6841745,28,30,25,21,3420745,32,33,34,34,2302524,35,36,37,37,1841968,38,39,40,40,1381412,41,42,43,43,921112,44,45,46,46,2763080,47,48,49,49,2302524,50,51,52,52,1841968,53,54,55,55,1381412,38,51,50,39,1381412,53,41,43,54,921112,32,38,40,33,1841968,33,37,36,34,1841968,44,32,34,45,2763080,35,47,49,36,2302524,47,53,55,48,1841968,45,49,48,46,2763080,54,50,52,55,1841968,51,44,46,52,2763080,39,43,42,40,921112,41,35,37,42,921112,32,44,51,38,2302524,49,45,34,36,2763080,37,33,40,42,1381412,47,35,41,53,1381412,43,39,50,54,921112,55,52,46,48,2302524,56,57,58,58,5723257,59,60,61,61,4604769,62,63,64,64,3420745,65,66,67,67,2302512,68,69,70,70,6841745,71,72,73,73,5723257,74,75,76,76,4604769,77,78,79,79,3420745,68,56,58,69,6841745,59,71,73,60,5723257,63,67,66,64,2302512,77,65,67,78,2302512,62,75,74,63,3420745,56,62,64,57,4604769,78,74,76,79,4604769,75,68,70,76,6841745,71,77,79,72,4604769,69,73,72,70,6841745,57,61,60,58,4604769,65,59,61,66,2302512,56,68,75,62,5723257,73,69,58,60,6841745,61,57,64,66,3420745,71,59,65,77,3420745,67,63,74,78,2302512,79,76,70,72,5723257,80,81,82,82,1447212,83,84,85,85,1184035,86,87,88,88,855322,89,90,91,91,591890,92,93,94,94,1710389,95,96,97,97,1447212,98,99,100,100,1184035,101,102,103,103,855322,86,99,98,87,855322,80,86,88,81,1184035,81,85,84,82,1184035,83,95,97,84,1447212,92,80,82,93,1710389,87,91,90,88,591890,95,101,103,96,1184035,93,97,96,94,1710389,102,98,100,103,1184035,99,92,94,100,1710389,101,89,91,102,591890,89,83,85,90,591890,80,92,99,86,1447212,97,93,82,84,1710389,85,81,88,90,855322,95,83,89,101,855322,91,87,98,102,591890,103,100,94,96,1447212,104,105,106,106,8685990,107,108,109,109,6975109,110,111,112,112,5198436,113,114,115,115,3487554,116,117,118,118,10396871,119,120,121,121,8685990,122,123,124,124,6975109,125,126,127,127,5198436,116,104,106,117,10396871,111,115,114,112,3487554,125,113,115,126,3487554,104,110,112,105,6975109,110,123,122,111,5198436,105,109,108,106,6975109,126,122,124,127,6975109,123,116,118,124,10396871,119,125,127,120,6975109,117,121,120,118,10396871,107,119,121,108,8685990,113,107,109,114,3487554,104,116,123,110,8685990,121,117,106,108,10396871,109,105,112,114,5198436,119,107,113,125,5198436,115,111,122,126,3487554,127,124,118,120,8685990,128,129,130,130,10396871,131,132,133,133,10396871,134,135,136,136,8685990,137,138,139,139,6975109,140,141,142,142,6975109,143,144,145,145,5198436,146,147,148,148,3487554,149,150,151,151,3487554,134,147,146,135,8685990,129,133,132,130,3487554,131,143,145,132,5198436,135,139,138,136,8685990,140,128,130,141,3487554,149,137,139,150,10396871,143,149,151,144,8685990,141,145,144,142,5198436,150,146,148,151,10396871,147,140,142,148,6975109,128,134,136,129,5198436,137,131,133,138,6975109,128,140,147,134,8685990,145,141,130,132,10396871,133,129,136,138,5198436,143,131,137,149,5198436,139,135,146,150,3487554,151,148,142,144,8685990,152,153,155,154,7137774,154,155,159,158,7137774,158,159,157,156,7137774,156,157,153,152,7137774,154,158,156,152,7137774,159,155,153,157,7137774,160,161,163,162,12303557,162,163,167,166,14738156,166,167,165,164,7369078,164,165,161,160,4934479,162,166,164,160,7369078,167,163,161,165,12303557,168,169,171,170,12303557,170,171,175,174,14738156,174,175,173,172,7369078,172,173,169,168,4934479,170,174,172,168,7369078,175,171,169,173,12303557,176,177,179,178,12303557,178,179,183,182,14738156,182,183,181,180,7369078,180,181,177,176,4934479,178,182,180,176,7369078,183,179,177,181,12303557,184,185,187,186,7137774,186,187,191,190,7137774,190,191,189,188,7137774,188,189,185,184,7137774,186,190,188,184,7137774,191,187,185,189,7137774,192,193,195,194,12303557,194,195,199,198,14738156,198,199,197,196,7369078,196,197,193,192,4934479,194,198,196,192,7369078,199,195,193,197,12303557,200,201,203,202,12303557,202,203,207,206,14738156,206,207,205,204,7369078,204,205,201,200,4934479,202,206,204,200,7369078,207,203,201,205,12303557,208,209,211,210,12303557,210,211,215,214,14738156,214,215,213,212,7369078,212,213,209,208,4934479,210,214,212,208,7369078,215,211,209,213,12303557,216,217,219,218,12303557,218,219,223,222,14738156,222,223,221,220,7369078,220,221,217,216,4934479,218,222,220,216,7369078,223,219,217,221,12303557,224,225,227,226,12303557,226,227,231,230,14738156,230,231,229,228,7369078,228,229,225,224,4934479,226,230,228,224,7369078,231,227,225,229,12303557,232,233,235,234,7137774,234,235,239,238,7137774,238,239,237,236,7137774,236,237,233,232,7137774,234,238,236,232,7137774,239,235,233,237,7137774,240,241,243,242,12303557,242,243,247,246,14738156,246,247,245,244,7369078,244,245,241,240,4934479,242,246,244,240,7369078,247,243,241,245,12303557,248,249,251,250,12303557,250,251,255,254,14738156,254,255,253,252,7369078,252,253,249,248,4934479,250,254,252,248,7369078,255,251,249,253,12303557,256,257,259,258,12303557,258,259,263,262,14738156,262,263,261,260,7369078,260,261,257,256,4934479,258,262,260,256,7369078,263,259,257,261,12303557,264,265,267,266,12303557,266,267,271,270,14738156,270,271,269,268,7369078,268,269,265,264,4934479,266,270,268,264,7369078,271,267,265,269,12303557,272,273,275,274,12303557,274,275,279,278,14738156,278,279,277,276,7369078,276,277,273,272,4934479,274,278,276,272,7369078,279,275,273,277,12303557,280,281,283,282,7137774,282,283,287,286,7137774,286,287,285,284,7137774,284,285,281,280,7137774,282,286,284,280,7137774,287,283,281,285,7137774,288,289,291,290,12303557,290,291,295,294,14738156,294,295,293,292,7369078,292,293,289,288,4934479,290,294,292,288,7369078,295,291,289,293,12303557,296,297,299,298,12303557,298,299,303,302,14738156,302,303,301,300,7369078,300,301,297,296,4934479,298,302,300,296,7369078,303,299,297,301,12303557,304,305,307,306,12303557,306,307,311,310,14738156,310,311,309,308,7369078,308,309,305,304,4934479,306,310,308,304,7369078,311,307,305,309,12303557,312,313,315,314,7137774,314,315,319,318,7137774,318,319,317,316,7137774,316,317,313,312,7137774,314,318,316,312,7137774,319,315,313,317,7137774,325,324,320,321,6841745,320,324,326,322,5723257,325,321,323,327,3420745,323,322,326,327,2302512,321,320,322,323,3420745,327,326,324,325,5723257,328,329,330,330,5116957,331,332,333,333,5116957,334,335,336,336,7740971,337,338,339,339,10299450,340,341,342,342,10299450,343,344,345,345,12857928,346,347,348,348,15416406,349,350,351,351,15416406,334,328,330,335,12857928,329,331,333,330,15416406,332,337,339,333,10299450,338,336,335,339,7740971,346,334,336,347,7740971,337,349,351,338,5116957,350,348,347,351,5116957,340,346,348,341,10299450,349,343,345,350,7740971,344,342,341,345,12857928,328,340,342,329,15416406,343,332,331,344,12857928,334,346,340,328,7740971,330,333,339,335,12857928,342,344,331,329,5116957,349,337,332,343,12857928,336,338,351,347,15416406,348,350,345,341,7740971,352,353,355,354,5723257,354,355,359,358,6841745,358,359,357,356,3420745,356,357,353,352,2302512,354,358,356,352,3420745,359,355,353,357,5723257,360,361,363,362,5723257,362,363,367,366,6841745,366,367,365,364,3420745,364,365,361,360,2302512,362,366,364,360,3420745,367,363,361,365,5723257,368,369,371,370,5723257,370,371,375,374,6841745,374,375,373,372,3420745,372,373,369,368,2302512,370,374,372,368,3420745,375,371,369,373,5723257,377,376,378,379,855322,383,382,380,381,1447212,376,380,382,378,1447212,381,377,379,383,855322,379,378,382,383,591890,381,380,376,377,1710389,384,385,386,386,3420745,387,388,389,389,4604769,390,391,392,392,5723257,393,394,395,395,6841745,396,397,398,398,2302512,399,400,401,401,3420745,402,403,404,404,4604769,405,406,407,407,5723257,390,384,386,391,4604769,385,387,389,386,4604769,388,393,395,389,6841745,394,392,391,395,6841745,402,390,392,403,5723257,393,405,407,394,6841745,406,404,403,407,4604769,396,402,404,397,2302512,405,399,401,406,4604769,400,398,397,401,2302512,384,396,398,385,2302512,399,388,387,400,3420745,390,402,396,384,3420745,386,389,395,391,5723257,398,400,387,385,2302512,405,393,388,399,5723257,392,394,407,403,6841745,404,406,401,397,3420745,408,409,411,410,7137774,410,411,415,414,7137774,414,415,413,412,7137774,412,413,409,408,7137774,410,414,412,408,7137774,415,411,409,413,7137774,416,417,419,418,7137774,418,419,423,422,7137774,422,423,421,420,7137774,420,421,417,416,7137774,418,422,420,416,7137774,423,419,417,421,7137774,424,425,427,426,7137774,426,427,431,430,7137774,430,431,429,428,7137774,428,429,425,424,7137774,426,430,428,424,7137774,431,427,425,429,7137774,432,433,435,434,7137774,434,435,439,438,7137774,438,439,437,436,7137774,436,437,433,432,7137774,434,438,436,432,7137774,439,435,433,437,7137774,440,441,443,442,2267067,442,443,447,446,2733536,446,447,445,444,1334128,444,445,441,440,932939,442,446,444,440,1334128,447,443,441,445,2267067,448,449,451,450,2267067,450,451,455,454,2733536,454,455,453,452,1334128,452,453,449,448,932939,450,454,452,448,1334128,455,451,449,453,2267067,456,457,459,458,2267067,458,459,463,462,2733536,462,463,461,460,1334128,460,461,457,456,932939,458,462,460,456,1334128,463,459,457,461,2267067,511,510,508,509,1447212,498,502,500,465,3420745,466,467,469,468,15242561,490,491,493,492,9132327,484,485,487,486,12220212,468,469,471,470,12220212,488,489,491,490,6110234,512,513,514,514,3420745,470,471,473,472,6110234,509,508,504,505,1710389,509,505,507,511,855322,472,473,475,474,6110234,500,501,464,465,2302512,482,483,485,484,15242561,474,475,477,476,9132327,486,487,489,488,6110234,515,516,517,517,4604769,476,477,479,478,15242561,467,479,475,475,15242561,504,508,510,506,1447212,478,479,481,480,16757582,502,503,501,500,3420745,505,504,506,507,855322,480,481,467,466,16757582,472,476,480,480,9132327,498,499,503,502,6841745,507,506,510,511,591890,492,493,495,494,15242561,465,464,499,498,5723257,482,484,492,492,9132327,494,495,497,496,16757582,503,499,464,501,5723257,518,519,520,520,5723257,496,497,483,482,16757582,491,487,483,483,15242561,521,522,523,523,6841745,524,525,526,526,2302512,527,528,529,529,3420745,530,531,532,532,4604769,533,534,535,535,5723257,518,512,514,519,4604769,516,521,523,517,6841745,522,520,519,523,6841745,513,515,517,514,4604769,530,518,520,531,5723257,521,533,535,522,6841745,534,532,531,535,4604769,524,530,532,525,2302512,533,527,529,534,4604769,528,526,525,529,2302512,512,524,526,513,2302512,527,516,515,528,3420745,518,530,524,512,3420745,514,517,523,519,5723257,526,528,515,513,2302512,533,521,516,527,5723257,520,522,535,531,6841745,532,534,529,525,3420745,536,537,539,538,7137774,538,539,543,542,7137774,542,543,541,540,7137774,540,541,537,536,7137774,538,542,540,536,7137774,543,539,537,541,7137774,544,545,547,546,7137774,546,547,551,550,7137774,550,551,549,548,7137774,548,549,545,544,7137774,546,550,548,544,7137774,551,547,545,549,7137774,552,553,555,554,7137774,554,555,559,558,7137774,558,559,557,556,7137774,556,557,553,552,7137774,554,558,556,552,7137774,559,555,553,557,7137774,560,561,563,562,7137774,562,563,567,566,7137774,566,567,565,564,7137774,564,565,561,560,7137774,562,566,564,560,7137774,567,563,561,565,7137774,568,569,571,570,2267067,570,571,575,574,2733536,574,575,573,572,1334128,572,573,569,568,932939,570,574,572,568,1334128,575,571,569,573,2267067,576,577,579,578,2267067,578,579,583,582,2733536,582,583,581,580,1334128,580,581,577,576,932939,578,582,580,576,1334128,583,579,577,581,2267067,584,585,587,586,2267067,586,587,591,590,2733536,590,591,589,588,1334128,588,589,585,584,932939,586,590,588,584,1334128,591,587,585,589,2267067,475,473,471,471,15242561,626,630,628,593,3420745,594,595,597,596,15242561,618,619,621,620,9132327,612,613,615,614,12220212,596,597,599,598,12220212,616,617,619,618,6110234,468,470,480,480,9132327,598,599,601,600,6110234,471,467,475,475,15242561,467,481,479,479,15242561,600,601,603,602,6110234,628,629,592,593,2302512,610,611,613,612,15242561,602,603,605,604,9132327,614,615,617,616,6110234,470,472,480,480,9132327,604,605,607,606,15242561,595,607,603,603,15242561,471,469,467,467,15242561,606,607,609,608,16757582,630,631,629,628,3420745,480,466,468,468,9132327,608,609,595,594,16757582,606,608,600,600,9132327,626,627,631,630,6841745,479,477,475,475,15242561,620,621,623,622,15242561,593,592,627,626,5723257,612,616,620,620,9132327,622,623,625,624,16757582,631,627,592,629,5723257,472,474,476,476,9132327,624,625,611,610,16757582,619,615,611,611,15242561,476,478,480,480,9132327,484,486,492,492,9132327,486,488,492,492,9132327,488,490,492,492,9132327,492,494,496,496,9132327,496,482,492,492,9132327,495,493,491,491,15242561,491,489,487,487,15242561,487,485,483,483,15242561,483,497,495,495,15242561,495,491,483,483,15242561,599,597,595,595,15242561,595,609,607,607,15242561,607,605,603,603,15242561,603,601,599,599,15242561,599,595,603,603,15242561,608,594,600,600,9132327,594,596,600,600,9132327,596,598,600,600,9132327,600,602,604,604,9132327,604,606,600,600,9132327,612,614,616,616,9132327,616,618,620,620,9132327,620,622,624,624,9132327,624,610,620,620,9132327,610,612,620,620,9132327,623,621,619,619,15242561,619,617,615,615,15242561,615,613,611,611,15242561,611,625,623,623,15242561,623,619,611,611,15242561]],"Fan":[[-141,-32,-1,-141,-32,52,-604,1979,-1,-604,1979,52,141,32,-1,141,32,52,-321,2044,-1,-321,2044,52,-106,19,43,-106,19,65,-549,1948,43,-549,1948,65,87,64,43,87,64,65,-356,1992,43,-356,1992,65,-130,-63,24,-130,-63,76,-986,1698,24,-986,1698,76,130,63,24,130,63,76,-725,1825,24,-725,1825,76,-108,-5,68,-108,-5,90,-926,1680,68,-926,1680,90,70,81,68,70,81,90,-748,1766,68,-748,1766,90,-113,-91,49,-113,-91,101,-1275,1351,49,-1275,1351,101,113,91,49,113,91,101,-1049,1533,49,-1049,1533,101,-104,-29,93,-104,-29,116,-1212,1347,93,-1212,1347,116,50,95,93,50,95,116,-1058,1471,93,-1058,1471,116,-90,-114,73,-90,-114,126,-1462,966,73,-1462,966,126,90,114,73,90,114,126,-1282,1194,73,-1282,1194,126,-95,-52,117,-95,-52,140,-1400,976,117,-1400,976,140,28,104,117,28,104,140,-1277,1131,117,-1277,1131,140,-62,-131,98,-62,-131,152,-1545,569,98,-1545,569,152,62,131,98,62,131,152,-1421,831,98,-1421,831,152,-81,-71,142,-81,-71,166,-1487,592,142,-1487,592,166,4,108,142,4,108,166,-1403,771,142,-1403,771,166,-141,32,-1,-141,32,52,321,2044,-1,321,2044,52,141,-32,-1,141,-32,52,604,1979,-1,604,1979,52,-87,64,43,-87,64,65,356,1992,43,356,1992,65,106,19,43,106,19,65,549,1948,43,549,1948,65,-130,63,24,-130,63,76,725,1825,24,725,1825,76,130,-63,24,130,-63,76,986,1698,24,986,1698,76,-70,81,68,-70,81,90,748,1766,68,748,1766,90,108,-5,68,108,-5,90,926,1680,68,926,1680,90,-113,91,49,-113,91,101,1049,1533,49,1049,1533,101,113,-91,49,113,-91,101,1275,1351,49,1275,1351,101,-50,95,93,-50,95,116,1058,1471,93,1058,1471,116,104,-29,93,104,-29,116,1212,1347,93,1212,1347,116,-90,114,73,-90,114,126,1282,1194,73,1282,1194,126,90,-114,73,90,-114,126,1462,966,73,1462,966,126,-28,104,117,-28,104,140,1277,1131,117,1277,1131,140,95,-52,117,95,-52,140,1400,976,117,1400,976,140,-62,131,98,-62,131,152,1421,831,98,1421,831,152,62,-131,98,62,-131,152,1545,569,98,1545,569,152,-4,108,142,-4,108,166,1403,771,142,1403,771,166,81,-71,142,81,-71,166,1487,592,142,1487,592,166,-184,1475,337,-184,1475,301,-184,-115,337,-184,-115,301,-289,1475,337,-289,1475,301,-289,-115,337,-289,-115,301,-305,-170,135,-305,-210,175,-345,-170,175,-305,-210,265,-305,-170,305,-345,-170,265,-305,1530,135,-345,1530,175,-305,1570,175,-305,1530,305,-305,1570,265,-345,1530,265,-167,-170,135,-127,-170,175,-167,-210,175,-167,-170,305,-167,-210,265,-127,-170,265,-167,1530,135,-167,1570,175,-127,1530,175,-167,1530,305,-127,1530,265,-167,1570,265,52,1795,337,52,1795,301,52,-435,337,52,-435,301,-52,1795,337,-52,1795,301,-52,-435,337,-52,-435,301,-68,-490,135,-68,-530,175,-108,-490,175,-68,-530,265,-68,-490,305,-108,-490,265,-68,1850,135,-108,1850,175,-68,1890,175,-68,1850,305,-68,1890,265,-108,1850,265,68,-490,135,108,-490,175,68,-530,175,68,-490,305,68,-530,265,108,-490,265,68,1850,135,68,1890,175,108,1850,175,68,1850,305,108,1850,265,68,1890,265,289,1475,337,289,1475,301,289,-115,337,289,-115,301,184,1475,337,184,1475,301,184,-115,337,184,-115,301,167,-170,135,167,-210,175,127,-170,175,167,-210,265,167,-170,305,127,-170,265,167,1530,135,127,1530,175,167,1570,175,167,1530,305,167,1570,265,127,1530,265,305,-170,135,345,-170,175,305,-210,175,305,-170,305,305,-210,265,345,-170,265,305,1530,135,305,1570,175,345,1530,175,305,1530,305,345,1530,265,305,1570,265,-405,80,284,-405,30,334,-455,80,334,-405,30,364,-405,80,414,-455,80,364,-405,160,284,-455,160,334,-405,210,334,-405,160,414,-405,210,364,-455,160,364,405,80,284,455,80,334,405,30,334,405,80,414,405,30,364,455,80,364,405,160,284,405,210,334,455,160,334,405,160,414,455,160,364,405,210,364],[0,1,3,2,7553846,2,3,7,6,9064513,6,7,5,4,4532256,4,5,1,0,3021590,2,6,4,0,4532256,7,3,1,5,7553846,8,9,11,10,15242561,10,11,15,14,16757582,14,15,13,12,9132327,12,13,9,8,6110234,10,14,12,8,9132327,15,11,9,13,15242561,16,17,19,18,6043179,18,19,23,22,9064513,22,23,21,20,6043179,20,21,17,16,3021590,18,22,20,16,4532256,23,19,17,21,7553846,24,25,27,26,15620483,26,27,31,30,15620483,30,31,29,28,15620483,28,29,25,24,15620483,26,30,28,24,15620483,31,27,25,29,15620483,32,33,35,34,6043179,34,35,39,38,9064513,38,39,37,36,6043179,36,37,33,32,3021590,34,38,36,32,4532256,39,35,33,37,7553846,40,41,43,42,12220212,42,43,47,46,16757582,46,47,45,44,12220212,44,45,41,40,6110234,42,46,44,40,9132327,47,43,41,45,15242561,48,49,51,50,4532256,50,51,55,54,9064513,54,55,53,52,7553846,52,53,49,48,3021590,50,54,52,48,4532256,55,51,49,53,7553846,56,57,59,58,15620483,58,59,63,62,15620483,62,63,61,60,15620483,60,61,57,56,15620483,58,62,60,56,15620483,63,59,57,61,15620483,64,65,67,66,4532256,66,67,71,70,9064513,70,71,69,68,7553846,68,69,65,64,3021590,66,70,68,64,4532256,71,67,65,69,7553846,72,73,75,74,9132327,74,75,79,78,16757582,78,79,77,76,15242561,76,77,73,72,6110234,74,78,76,72,9132327,79,75,73,77,15242561,80,81,83,82,9064513,82,83,87,86,9064513,86,87,85,84,3021590,84,85,81,80,3021590,82,86,84,80,4532256,87,83,81,85,7553846,88,89,91,90,16757582,90,91,95,94,16757582,94,95,93,92,6110234,92,93,89,88,6110234,90,94,92,88,9132327,95,91,89,93,15242561,96,97,99,98,9064513,98,99,103,102,7553846,102,103,101,100,3021590,100,101,97,96,4532256,98,102,100,96,4532256,103,99,97,101,7553846,104,105,107,106,15620483,106,107,111,110,15620483,110,111,109,108,15620483,108,109,105,104,15620483,106,110,108,104,15620483,111,107,105,109,15620483,112,113,115,114,9064513,114,115,119,118,7553846,118,119,117,116,3021590,116,117,113,112,4532256,114,118,116,112,4532256,119,115,113,117,7553846,120,121,123,122,16757582,122,123,127,126,15242561,126,127,125,124,6110234,124,125,121,120,9132327,122,126,124,120,9132327,127,123,121,125,15242561,128,129,131,130,9064513,130,131,135,134,6043179,134,135,133,132,3021590,132,133,129,128,6043179,130,134,132,128,4532256,135,131,129,133,7553846,136,137,139,138,15620483,138,139,143,142,15620483,142,143,141,140,15620483,140,141,137,136,15620483,138,142,140,136,15620483,143,139,137,141,15620483,144,145,147,146,9064513,146,147,151,150,6043179,150,151,149,148,3021590,148,149,145,144,6043179,146,150,148,144,4532256,151,147,145,149,7553846,152,153,155,154,16757582,154,155,159,158,12220212,158,159,157,156,6110234,156,157,153,152,12220212,154,158,156,152,9132327,159,155,153,157,15242561,160,164,166,162,16705948,163,162,166,167,16705948,161,160,162,163,16705948,165,164,160,161,16705948,167,166,164,165,16705948,165,161,163,167,16705948,168,169,170,170,9132327,171,172,173,173,12220212,174,175,176,176,15242561,177,178,179,179,16757582,180,181,182,182,6110234,183,184,185,185,9132327,186,187,188,188,12220212,189,190,191,191,15242561,174,168,170,175,12220212,169,171,173,170,12220212,172,177,179,173,16757582,178,176,175,179,16757582,186,174,176,187,15242561,177,189,191,178,16757582,190,188,187,191,12220212,180,186,188,181,6110234,189,183,185,190,12220212,184,182,181,185,6110234,168,180,182,169,6110234,183,172,171,184,9132327,174,186,180,168,9132327,170,173,179,175,15242561,182,184,171,169,6110234,189,177,172,183,15242561,176,178,191,187,16757582,188,190,185,181,9132327,192,196,198,194,16705948,195,194,198,199,16705948,193,192,194,195,16705948,197,196,192,193,16705948,199,198,196,197,16705948,197,193,195,199,16705948,200,201,202,202,9132327,203,204,205,205,12220212,206,207,208,208,15242561,209,210,211,211,16757582,212,213,214,214,6110234,215,216,217,217,9132327,218,219,220,220,12220212,221,222,223,223,15242561,206,200,202,207,12220212,201,203,205,202,12220212,204,209,211,205,16757582,210,208,207,211,16757582,218,206,208,219,15242561,209,221,223,210,16757582,222,220,219,223,12220212,212,218,220,213,6110234,221,215,217,222,12220212,216,214,213,217,6110234,200,212,214,201,6110234,215,204,203,216,9132327,206,218,212,200,9132327,202,205,211,207,15242561,214,216,203,201,6110234,221,209,204,215,15242561,208,210,223,219,16757582,220,222,217,213,9132327,224,228,230,226,16705948,227,226,230,231,16705948,225,224,226,227,16705948,229,228,224,225,16705948,231,230,228,229,16705948,229,225,227,231,16705948,232,233,234,234,9132327,235,236,237,237,12220212,238,239,240,240,15242561,241,242,243,243,16757582,244,245,246,246,6110234,247,248,249,249,9132327,250,251,252,252,12220212,253,254,255,255,15242561,238,232,234,239,12220212,233,235,237,234,12220212,236,241,243,237,16757582,242,240,239,243,16757582,250,238,240,251,15242561,241,253,255,242,16757582,254,252,251,255,12220212,244,250,252,245,6110234,253,247,249,254,12220212,248,246,245,249,6110234,232,244,246,233,6110234,247,236,235,248,9132327,238,250,244,232,9132327,234,237,243,239,15242561,246,248,235,233,6110234,253,241,236,247,15242561,240,242,255,251,16757582,252,254,249,245,9132327,256,257,258,258,4532256,259,260,261,261,6043179,262,263,264,264,7553846,265,266,267,267,9064513,268,269,270,270,3021590,271,272,273,273,4532256,274,275,276,276,6043179,277,278,279,279,7553846,262,256,258,263,6043179,257,259,261,258,6043179,260,265,267,261,9064513,266,264,263,267,9064513,274,262,264,275,7553846,265,277,279,266,9064513,278,276,275,279,6043179,268,274,276,269,3021590,277,271,273,278,6043179,272,270,269,273,3021590,256,268,270,257,3021590,271,260,259,272,4532256,262,274,268,256,4532256,258,261,267,263,7553846,270,272,259,257,3021590,277,265,260,271,7553846,264,266,279,275,9064513,276,278,273,269,4532256]]}
+
+;
+
+// synth-use
+// One free hand at a time. No pause, chip purchases, score deductions or aim lock.
+function synthHospitality(boss,banter,radio){
+  const tables=[],screens=[],paid=new Set()
+  let hand=null,now=0,lastUse=0,pranks=0,breaks=0,glassUntil=0
+  const within=t=>!t.item.gone&&Math.abs(feet.y)<1.5&&
+    Math.hypot(Math.max(0,Math.abs(feet.x-t.x)-1.5),Math.max(0,Math.abs(feet.z-t.z)-.76))<1.55
+  function buttons(on){
+    phone?.cards?.(on)
+  }
+  function clear(){
+    if(hand)buttons(false)
+    hand=null
+  }
+  function value(cards){
+    let total=0,aces=0
+    for(const card of cards){
+      const face=1+card%13
+      if(face===1)aces++
+      total+=Math.min(10,face)
+    }
+    return aces&&total<=11?total+10:total
+  }
+  function draw(h,cards){
+    const i=Math.floor(Math.random()*h.deck.length)
+    cards.push(h.deck.splice(i,1)[0])
+    h.dealt=now
+  }
+  function resolve(){
+    const h=hand,p=value(h.player)
+    if(p<=21)while(value(h.house)<17)draw(h,h.house)
+    const d=value(h.house)
+    const natural=p===21&&h.player.length===2,dealer=d===21&&h.house.length===2
+    const result=p>21?'BUST':natural&&!dealer?'BLACKJACK':dealer&&!natural?'HOUSE WINS':
+      d>21||p>d?'YOU WIN':p===d?'PUSH':'HOUSE WINS'
+    const won=result==='YOU WIN'||result==='BLACKJACK'
+    const bonus=won&&!paid.has(h.table)?(natural?250:150):0
+    if(bonus){score+=bonus;paid.add(h.table)}
+    h.result=result+(bonus?'  +'+bonus+' PTS':'')
+    h.end=now+3
+    buttons(false)
+    sound(640,won?1670:340,.26,.12)
+    if(won)sound(1070,1880,.15,.12,false,.17)
+    if(won||p>21)banter.cue(won?'blackjack':'bust',5,.22)
+  }
+  function stand(){
+    if(!hand||!within(hand.table))return false
+    // A quick second press as the dealer reveals should not smash the table.
+    if(hand.result)return now<hand.end-2.3
+    resolve()
+    return true
+  }
+  function play(table){
+    if(now<lastUse)return
+    lastUse=now+.21
+    sound(1120,240,.085,.09,true)
+    if(!hand){
+      hand={table,deck:Array.from({length:52},(_,i)=>i),player:[],house:[]}
+      for(let i=0;i<2;i++){draw(hand,hand.player);draw(hand,hand.house)}
+      buttons(true)
+      if(value(hand.player)<21&&value(hand.house)<21)banter.cue('deal',5,0)
+    }else draw(hand,hand.player)
+    if(value(hand.player)>=21||value(hand.house)===21)resolve()
+  }
+  function prank(){
+    const key=['stache','manager','review'][pranks++%3]
+    boss.react(Math.min(2,pranks),key==='stache')
+    for(const s of screens)s.repaint(key)
+    sound(420,1300,.15,.1);sound(1130,840,.18,.11,false,.16)
+    announce({stache:'FACIAL HAIR RECOGNITION',manager:'PLEASE HOLD   /   FOR YOURSELF',review:'★  /  5     VERIFIED GUEST'}[key])
+    banter.cue(key,5,0)
+    banter.host(key,5,.2)
+    lastUse=now+1
+  }
+  function hint(){
+    if(hand&&within(hand.table)){
+      if(hand.result){
+        const table=hand.table
+        return now>hand.end-2.3?['[E]  DEAL AGAIN',()=>{clear();play(table)}]:['']
+      }
+      return [phone?'HIT   •   STAND':'[E] HIT    [F] STAND',()=>play(hand.table)]
+    }
+    if(Math.abs(feet.y)>1.5)return
+    if(feet.x>=14&&feet.x<=28&&feet.z>=13.1&&feet.z<15.9){
+      const drink=feet.x>21?'soda':'whiskey'
+      return ['[E]  '+LastCallDrink.prompt(drink),()=>{
+        if(now<lastUse||!LastCallDrink.use(drink))return
+        lastUse=now+.45;glassUntil=now+.7
+        banter.cue(drink==='soda'?'soda':LastCallDrink.stacks===2?'double':'drink',5,0)
+      }]
+    }
+    if(!boss.dead&&screens.some(s=>s.near())&&now>=lastUse)
+      return ['[E]  '+['DRAW A MOUSTACHE','ASK FOR THE MANAGER','LEAVE ONE STAR'][pranks%3],prank]
+    const table=handTable()
+    if(table)return ['[E]  PLAY BLACKJACK',()=>{clear();play(table)}]
+  }
+  function handTable(){return tables.find(within)}
+  function tick(dt){
+    now+=dt
+    if(hand&&(!within(hand.table)||now>=hand.end||hp<=0))clear()
+    if(!boss.active&&!boss.dead){
+      if(now>.35)banter.host('welcome',4,0)
+      if(now>7&&boss.mood===0)banter.host('better',2,0)
+    }
+    const line=radio.live
+    const lips=line?.actor==='Sphere'?line.guest.mouth[Math.floor(radio.recording(line.key).currentTime*12)]:0
+    boss.tick(dt,lips)
+  }
+  function mess(){
+    if(++breaks===3&&!boss.active&&!boss.dead){
+      boss.react(1)
+      banter.host('mess',3)
+    }
+  }
+  function hud(w,h,rect,text){
+    if(LastCallDrink.stacks||now<glassUntil)LastCallDrink.hud(w,h,rect,text)
+    if(!hand)return
+    const x=Math.round(w/2)-125,y=84
+    rect(x,y,250,83,'#160d20fa')
+    rect(x,y,250,2,'#ffd478')
+    rect(x+3,y+21,244,59,'#074432f2')
+    const title=hand.result||'BLACKJACK   /   DEALER STANDS ON 17'
+    text(title,x+125,y+15,10,'#ffda80','center',240)
+    function row(cards,hide,label,top){
+      text(label,x+10,top+16,10,'#fcdfab','left')
+      cards.forEach((c,i)=>{
+        const left=x+60+i*Math.min(23,Math.floor(149/cards.length)),red=c>=26
+        const slide=!hide&&i===cards.length-1&&!hand.result?Math.max(0,Math.round(7-(now-hand.dealt)*64)):0
+        const y=top-slide
+        rect(left,y,19,24,'#281431')
+        rect(left,y,18,23,'#fff6d9')
+        if(i===1&&hide){rect(left+2,y+2,14,19,'#af2158');return}
+        text(['A','2','3','4','5','6','7','8','9','10','J','Q','K'][c%13],left+7,y+10,10,red?'#bd1630':'#201a35','center',12)
+        text('♠♣♥♦'[Math.floor(c/13)],left+7,y+21,11,red?'#bd1630':'#201a35','center',12)
+      })
+      text(hide?'?':String(value(cards)),x+226,top+17,14,'#ffdc89','center')
+    }
+    row(hand.house,!hand.result,'HOUSE',y+24)
+    row(hand.player,false,'BILL',y+53)
+  }
+  return {tables,screens,hint,tick,stand,clear,hud,mess,get hand(){return hand}}
+}
 
 ;
 
@@ -15672,6 +15771,7 @@ function synthCity(root,stash,wrap){
   neon.skyline()
   const boss=synthSphere(root),bike=synthBike(root)
   const radio=ballsywoodRadio(reduced),banter=synthBanter(radio)
+  const hospitality=synthHospitality(boss,banter,radio)
   const cast=synthFilm(radio,neon,boss,banter)
   const practical=PracticalFX.ledger()
   // All grounded props share a single soft contact pass. A removed prop
@@ -15705,6 +15805,7 @@ function synthCity(root,stash,wrap){
       shade.instanceMatrix.needsUpdate=true
     }
     score+=practical.record(item.code,time)
+    hospitality.mess()
     radio.damage(item.budget??item.kind)
   })
   const impact=p=>{if(!reduced.matches)burst(p,amber,2)}
@@ -15804,7 +15905,8 @@ function synthCity(root,stash,wrap){
   // Two independent casino security loops. The service passages also give
   // each fight a flank and a short route back to the strip.
   // Neon eye posters in the casinos switch as each district loses its feed.
-  const eyes=[false,true].map(off=>art(256,128,(g,w,h)=>{
+  const eyes=['GUEST SERVICES','ENJOY YOUR PRIVACY','NICE MOUSTACHE','SPEAKING','★ ☆ ☆ ☆ ☆'].map((caption,index)=>art(256,128,(g,w,h)=>{
+    const off=index===1
     g.fillStyle='#110f25';g.fillRect(0,0,w,h)
     g.fillStyle=off?'#5ae9b1':'#ffb344'
     g.beginPath();g.arc(128,47,36,0,PI*2);g.fill()
@@ -15817,7 +15919,13 @@ function synthCity(root,stash,wrap){
     g.fillStyle='#210e34';g.fillRect(121,67,14,4)
     g.fillStyle=off?'#5ae9b1':'#ffb344'
     g.font='900 21px monospace';g.textAlign='center'
-    g.fillText(off?'ENJOY YOUR PRIVACY':'I KNOW YOUR PIN',128,112,235)
+    g.fillText(caption,128,112,235)
+    if(index>=2){
+      g.fillStyle='#2d1425'
+      for(const s of [-1,1]){
+        g.beginPath();g.ellipse(128+8*s,61,11,5,s*.25,0,2*PI);g.fill()
+      }
+    }
     for(let y=0;y<h;y+=4){g.fillStyle='#15103044';g.fillRect(0,y,w,1)}
   }))
   const controls=[],slots=[],staff=[]
@@ -15863,6 +15971,14 @@ function synthCity(root,stash,wrap){
       watchers.push(card(-4*30.765,1.96,z*4,16,2,eyes[0],E,moving))
     }
     for(const x of [14.3,24.85])watchers.push(card(4*s*x,2.6,-1.776*4,14.5,1.82,eyes[0],0,moving))
+    for(const panel of watchers){
+      const p=panel.position
+      hospitality.screens.push({
+        near:()=>p.x< -30?feet.x< -28.4&&Math.abs(p.z-feet.z)<2:
+          feet.z> -1.8&&feet.z<.65&&Math.abs(p.x-feet.x)<2,
+        repaint:key=>panel.material=eyes[{stache:2,manager:3,review:4}[key]]
+      })
+    }
     const shutter=group(moving,s*11,0,-7)
     const body=hull(s*11,2,-7,.32,4,2.08)
     solids.push(body)
@@ -15884,7 +16000,8 @@ function synthCity(root,stash,wrap){
     }
   }
   for(const x of [-25.4,-18.6])for(const z of [3.86,10.13]){
-    prop('Felt','wood',casino.table(x,z,0),x,z,3,1.12,1.52)
+    const item=prop('Felt','wood',casino.table(x,z,0),x,z,3,1.12,1.52)
+    hospitality.tables.push({item,x,z})
   }
   for(const z of [2,12])for(const y of [.2,.5,2.84,4.82])deco(-30.69,y,z, .2,.13,5,gold)
   for(const x of [-15.4,-28.5])for(const z of [2.2,11.8]){
@@ -15898,7 +16015,10 @@ function synthCity(root,stash,wrap){
   }
   // Uncanny Valley. Low stage is walkable with a normal step.
   solids.push(hull(27.4,.15,7,6.8,.30,10))
-  for(const z of [3.45,10.55])prop('Felt','wood',casino.table(18.2,z,0),18.2,z,3,1.12,1.45)
+  for(const z of [3.45,10.55]){
+    const item=prop('Felt','wood',casino.table(18.2,z,0),18.2,z,3,1.12,1.45)
+    hospitality.tables.push({item,x:18.2,z})
+  }
   for(const x of [14,17.5,21,24.5,28])deco(x,3,15.52,.08,5.8,.12,rose)
   tnt(-23.6,1);tnt(23,12.14)
   // The Pit. The high gate slides away when both hard lines are down.
@@ -15906,7 +16026,7 @@ function synthCity(root,stash,wrap){
   solids.push(gateBody)
   box(gate,0,2,0,13,4,.42,ink)
   for(let i=-6;i<=6;i++)box(gate,i,2,.243,.075,3.81,.08,rose)
-  sign(0,2.16,.32,9,1.1,'PIT BOSS    /    ACCESS DENIED',0,'#ff4f7d',gate)
+  sign(0,2.16,.32,9,1.1,'GUEST SERVICES    /    NORTH ENTRANCE',0,'#ff4f7d',gate)
   for(const s of [-1,1]){
     solid(13.5*s,3.4,-16,14,6.8,.55,wall,[14,6.86,.55])
     neon.facade(13.5*s,-15.7,14,7,0,s<0?'CASH OUT':'BUY BACK',s<0?2:1)
@@ -15927,7 +16047,7 @@ function synthCity(root,stash,wrap){
   }
   solid(0,1.35,-38,40,2.7,.7,ink,[40,2.74,.7])
   for(const y of [.6,2.56])deco(0,y,-37.61,39.4,.085,.1,rose)
-  sign(0,1.66,-37.6,13,1.14,'PIT BOSS   •   ALL BETS ARE FINAL')
+  sign(0,1.66,-37.6,13,1.14,'GUEST SERVICES   •   HERE FOR YOU')
   // Supply caches and optional detours.
   const secrets=[['HONEYMOON SUITE',-8,37],['THE HIGH ROLLER',-29,14],['SOUND CHECK',29,7]]
   for(const drop of [[7,-8,37,3.65],['armor',1.2,21.7,0],[3,0,20],[4,-17,7],[5,17,7],[8,-29,14],['armor',29,7,.32],['health',-24,-7],['health',24,-7],['ammo',0,-5],['armor',0,-12],[5,0,-19],[6,0,-23],['ammo',0,-28],['health',0,-34]])supply(...drop)
@@ -15961,7 +16081,11 @@ function synthCity(root,stash,wrap){
     if(boss.hit(amount,at)){
       hit=.14
       MidnightGuns.mark(boss.dead,false)
-      if(boss.dead){score+=2500;announce('PIT BOSS   /   ACCOUNT DELETED')}
+      if(boss.dead){
+        score+=2500
+        radio.speak('Sphere','synth-sphere-bye',SynthDialogue['synth-sphere-bye'].text,true)
+        announce('GUEST SERVICES   /   OFFLINE')
+      }
     }
   }
   installShadows()
@@ -15984,6 +16108,8 @@ function synthCity(root,stash,wrap){
     score+=350
     sound(1160,310,.42,.15)
     burst(n.led.position,cyan,9)
+    boss.react(unlockedGate()?2:1)
+    banter.host(unlockedGate()?'second':'first',5)
     banter.cue(unlockedGate()?'gate':'feed',2)
     if(unlockedGate()){
       gateBody.makeEmpty()
@@ -16010,6 +16136,8 @@ function synthCity(root,stash,wrap){
     if(!unlockedGate()&&Math.abs(feet.x)<6.65&&feet.z< -12.6)return ['LOCKED   /   CUT BOTH UPLINKS']
     const ride=bike.hint()
     if(ride)return ride
+    const use=hospitality.hint()
+    if(use)return use
     let nearest
     for(const s of slots)if(!s.item.gone&&dist(s)<2&&(!nearest||dist(s)<dist(nearest)))nearest=s
     if(nearest&&age>spinAt)return ['[E]  PLAY THE SLOTS',()=>{
@@ -16040,7 +16168,10 @@ function synthCity(root,stash,wrap){
       if(gate.position.y>=12)gate.visible=false
       if(feet.z< -18.5&&!boss.active&&!boss.dead){
         boss.activate()
-        banter.cue('boss',4)
+        // The last line plays over the brief shutdown, so decode it early.
+        radio.recording('synth-sphere-bye')?.load?.()?.catch(()=>{})
+        banter.host('pit',6,0)
+        banter.cue('boss',2)
         announce('PIT BOSS   /   SHOOT ITS FACE')
       }
     }
@@ -16056,10 +16187,12 @@ function synthCity(root,stash,wrap){
       if(seen.has(key)||Math.hypot(x-feet.x,z-feet.z)>1.85)continue
       seen.add(key);score+=500;announce('SECRET  /  '+key);sound(360,1250,.33)
     }
-    boss.tick(dt)
+    hospitality.tick(dt)
     if(!boss.dead&&hp>0){
       if(boss.active){
-        if(boss.hp<=boss.maxHP*.4)banter.cue('screen',4)
+        if(boss.hp<=boss.maxHP*.4)banter.host('last',8,0)
+        else if(boss.hp<boss.maxHP)banter.host('hit',7,0)
+        if(boss.hp<=boss.maxHP*.4)banter.cue('screen',3)
       }else{
         if(bike.riding)banter.cue('bike',3)
         if(feet.z<22&&feet.z>12)banter.cue('strip',1,1.1)
@@ -16072,7 +16205,7 @@ function synthCity(root,stash,wrap){
       resupply-=dt
       if(resupply<=0&&midnight.reserve[0]+clips[0]<8){
         midnight.reserve[0]+=24;resupply=5
-        announce('LAST CHANCE   /   +24 SIDEARM')
+        announce('COMPLIMENTS OF THE HOUSE   /   +24 SIDEARM')
       }
     }
     if(boss.finished&&!rolling&&hp>0){
@@ -16082,7 +16215,8 @@ function synthCity(root,stash,wrap){
     }
   }
   function statusHud(w,h,rect,text){
-    if(!boss.active)return
+    hospitality.hud(w,h,rect,text)
+    if(!boss.active||hospitality.hand)return
     const span=Math.min(275,w-36),x=(w-span)/2,y=noticeTime>0?84:59
     rect(x,y,span,22,'#12091bea')
     text(boss.phase,w/2,y+12,10,'#ffe384','center',span-5)
@@ -16120,11 +16254,11 @@ function synthCity(root,stash,wrap){
     text((phone?'MAP':'TAB')+'  •  CLOSE     ACTION CONTINUES',mx,h-12,10,aqua)
   }
   function dispose(){
-    cast.dispose();radio.dispose();feedback.dispose()
+    hospitality.clear();cast.dispose();radio.dispose();feedback.dispose()
     bike.dispose();boss.dispose();casino.dispose();show.dispose();neon.dispose()
     for(const r of garbage)r.dispose()
   }
-  return {shell,radio,cast,story:{pending:false},doors:[],boss,bike,controls,seen,secretCount:3,
+  return {shell,radio,cast,hospitality,story:{pending:false},doors:[],boss,bike,controls,seen,secretCount:3,
     practical,breakables,impact,animate,hint,objective,floorPlan,statusHud,...feedback,dispose}
 }
 
@@ -17180,6 +17314,10 @@ if(midnight&&touchEpisode){
     const held=new Map(),contacts=new Set()
     let look=null,fire=null,canUse=false
     const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,counter,
+      cards(on){
+        use.textContent=on?'HIT':'USE'
+        kickButton.textContent=on?'STAND':'KICK'
+      },
       get isAiming(){return !!look||!!fire}}
     function offer(ready){
       if(canUse===ready)return
