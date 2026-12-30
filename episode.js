@@ -2860,7 +2860,7 @@ function updateBillVoice(dt){
   const id=choice??billIndex(call.event)
   if(id==null||voiceClock<(recent.get(id)??-100)+8&&call.event!=='retake')return
   if(call.event==='damage')nextDamageLine=voiceClock+12
-  if(canJoin){punchline=pair[1];voices[punchline].load?.()}
+  if(canJoin){punchline=pair[1];voices[punchline].load?.()?.catch(()=>{})}
   respondent=call.dancer
   speaking=id
   startLine()
@@ -2996,7 +2996,8 @@ function wireEffects(ac,bus){
 }
 function prepareAudio(){
   if(!audioContext){
-    const ac=audioContext=new AudioContext()
+    const Context=window.AudioContext||window.webkitAudioContext
+    const ac=audioContext=new Context()
     fxBus=ac.createGain()
     wireEffects(ac,fxBus)
     noiseBuffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate)
@@ -3021,9 +3022,16 @@ function prepareAudio(){
     applyMix()
   }
 }
+function resumeGameAudio(){
+  // A denied resume is recoverable on a subsequent gesture. Keep scene
+  // preparation running even if a browser rejects the first attempt.
+  audioContext.resume().catch(()=>{})
+}
 function startAudio(){
+  if(midnightMode)phone?.playbackSession()
   prepareAudio()
-  audioContext.resume()
+  resumeGameAudio()
+  if(midnightMode)phone?.primeVoices()
   window.StudioSpeech?.resumeClip()
   if(roseVoice?.paused)roseVoice.resume()
   if(speaking!==null) playVoice(voices[speaking])
@@ -3046,7 +3054,7 @@ function pauseAudio(){
   if(speaking!==null) voices[speaking].pause()
   theme.pause()
   clubTrack.pause()
-  audioContext?.suspend()
+  audioContext?.suspend().catch(()=>{})
 }
 function sound(high,low,duration,volume=.1,noise=false,delay=0,pan=0){
   const ac=audioContext
@@ -6163,6 +6171,9 @@ const weapons=[
 ]
 const midnightMode=document.documentElement.hasAttribute('data-episode')||
   (parent===window&&new URLSearchParams(location.search).has('midnight'))
+const touchEpisode=midnightMode&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches||
+  new URLSearchParams(location.search).has('touch'))
+const webAudioVoices=touchEpisode&&/^https?:$/.test(location.protocol)
 let phone=null,phoneVideo=null
 let midnight=null
 if(midnightMode)weapons.push(...MidnightGuns.weapons)
@@ -9010,7 +9021,7 @@ const ballsywoodRadio=(()=>{
       if(slots.has(key))continue
       const audio=new Audio()
       // The edited intro already includes this take in its dialogue stem.
-      audio.preload=key==='opening'?'none':'auto'
+      audio.preload=webAudioVoices||key==='opening'?'none':'auto'
       audio.src='voice/lot-'+key+'.wav'
       slots.set(key,voices.length)
       voices.push(audio);subtitles.push(text)
@@ -13459,8 +13470,7 @@ const PhoneAim=(()=>{
 // phone
 // Pointer ownership stays with each thumb across the screen. A shot can be
 // steered without lifting the movement thumb or giving up the trigger.
-if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches||
-    new URLSearchParams(location.search).has('touch'))){
+if(midnight&&touchEpisode){
   phone=(()=>{
     document.body.classList.add('handheld')
     const overlay=document.createElement('div')
@@ -13685,6 +13695,130 @@ if(midnight&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
     return state
   })()
   resize()
+}
+
+;
+
+// phone-audio
+// Touch browsers can require a separate gesture for each HTML audio element.
+// Give all hosted dialogue the same unlocked context as the score and guns.
+// Opening index.html from disk keeps native media playback (no file: fetch).
+if(phone){
+  const cache=new Map()
+  function getBuffer(src){
+    let job=cache.get(src)
+    if(job)cache.delete(src)
+    else{
+      // A stalled request must not hold the dialogue channel indefinitely.
+      const timeout=window.AbortSignal?.timeout?.(6000)
+      job=fetch(src,{signal:timeout}).then(response=>{
+        if(!response.ok)throw Error('Voice unavailable: '+response.status)
+        return response.arrayBuffer()
+      }).then(bytes=>audioContext.decodeAudioData(bytes))
+      // Don't keep a transient error, or delete a newer request for this line.
+      job.catch(()=>{if(cache.get(src)===job)cache.delete(src)})
+    }
+    cache.set(src,job)
+    if(cache.size>14)cache.delete(cache.keys().next().value)
+    return job
+  }
+  // The dialogue scheduler already owns the subtitle, priority and completion
+  // callback. A fresh source per play lets a skip retire even a pending decode.
+  class PhoneVoice{
+    constructor(src){
+      this.src=src
+      this.offset=0
+      this.level=1
+      this.run=null
+    }
+    get paused(){return !this.run}
+    get currentTime(){
+      const t=this.run?.start
+      return t==null?this.offset:Math.min(this.duration,this.offset+audioContext.currentTime-t)
+    }
+    set currentTime(t){this.offset=t}
+    get volume(){return this.level}
+    set volume(v){
+      this.level=v
+      if(this.run?.gain)this.run.gain.gain.value=v
+    }
+    async load(){
+      const buffer=await getBuffer(this.src)
+      this.duration=buffer.duration
+      return buffer
+    }
+    pause(){
+      const run=this.run
+      if(!run)return
+      this.offset=this.currentTime
+      this.run=null
+      if(!run.source)return
+      run.source.onended=null
+      run.source.stop()
+      run.source.disconnect()
+      run.gain.disconnect()
+    }
+    async play(){
+      if(this.run)return
+      const run=this.run={}
+      try{
+        // An immediate cinematic cut can supersede a line on this same tick.
+        await Promise.resolve()
+        if(this.run!==run)return
+        const buffer=await this.load()
+        if(this.run!==run)return
+        const ac=audioContext
+        const source=run.source=ac.createBufferSource(),gain=run.gain=ac.createGain()
+        gain.gain.value=this.level
+        source.buffer=buffer
+        source.connect(gain).connect(ac.destination)
+        source.onended=()=>{
+          if(this.run!==run)return
+          this.run=null
+          this.offset=buffer.duration
+          source.disconnect()
+          gain.disconnect()
+          this.onended?.()
+        }
+        run.start=ac.currentTime
+        source.start(0,this.offset)
+      }catch(error){
+        if(this.run!==run)return
+        this.run=null
+        throw error
+      }
+    }
+  }
+  // The episode registers its Bill and radio slots before building the controls.
+  if(webAudioVoices){
+    for(let i=0;i<voices.length;i++)voices[i]=new PhoneVoice(voices[i].src)
+  }
+  let primed=false
+  phone.playbackSession=()=>{
+    // Request the media route before constructing or resuming the context.
+    // Some embedded browsers expose a read-only or unsupported session.
+    try{
+      if(navigator.audioSession)navigator.audioSession.type='playback'
+    }catch{}
+  }
+  phone.primeVoices=()=>{
+    if(!webAudioVoices||primed)return
+    primed=true
+    for(const clip of voices){
+      if(/\/(?:lot-penny-(?:call|exposure)|bill02-(?:sixTakes|shotgun))\.wav$/.test(clip.src))
+        clip.load().catch(()=>{})
+    }
+  }
+  // The OS can interrupt a running game without showing the pause screen.
+  // Retry inside the next real gesture. Never wake a paused or hidden game.
+  function recover(){
+    if(!active||document.hidden||!audioContext||audioContext.state==='running')return
+    phone.playbackSession()
+    resumeGameAudio()
+  }
+  for(const name of ['touchend','pointerup','focus','pageshow'])
+    window.addEventListener(name,recover,{passive:true,capture:true})
+  document.addEventListener('visibilitychange',recover)
 }
 
 ;
