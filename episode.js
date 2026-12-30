@@ -3151,11 +3151,11 @@ function fireSound(id){
     return
   }
   const shotgun=id===1
-  sound(shotgun?155:215,35,shotgun?.52:.26,.41)
+  sound(shotgun?122:194,shotgun?28:43,shotgun?.46:.21,shotgun?.49:.42)
   sound(8500,190,shotgun?.49:.23,.68,true)
   sound(1600,130,.39,shotgun?.37:.2,true,.043,-.32)
   if(shotgun){
-    sound(2400,320,.18,.35,true,.29)
+    sound(2150,275,.15,.38,true,.29)
     sound(520,95,.12,.22,false,.42)
     sound(3900,780,.12,.28,true,.42)
   }
@@ -4393,11 +4393,11 @@ const LastCallGore=(()=>{
     return wall
   }
 
-  function kill(foe,point,gun,kicked){
+  function kill(foe,point,gun,kicked,launchedBoots=false){
     if(foe.lastCall)return foe.lastCall.kind
     const p=foe.root.position,alien=foe.rig.mask.visible
     const distance=point.distanceTo(camera.position)
-    const boots=gun===1&&!kicked&&!foe.flying&&distance<=8
+    const boots=launchedBoots||(gun===1&&!kicked&&!foe.flying&&distance<=8)
     const jet=foe.flying&&kicked
     const kind=boots?'boots':jet?'jet':'mess'
     const dir=Math.atan2(p.x-camera.position.x,p.z-camera.position.z)
@@ -5684,6 +5684,59 @@ const MidnightGuns=(()=>{
   const dark=0x28233a
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
   let fatal=false,bootHit=false,heat=0
+  // Camera-space travel, climb, roll and seconds to settle. Presentation
+  // follows accepted shots on the game clock and never modifies the aim ray.
+  const response=[
+    {back:.085,lift:.245,roll:-.086,span:.18,accent:0xffb52e,pop:.26}, // Sidearm
+    {back:.145,lift:.319,roll:.099,span:.272,accent:0xff973a,pop:.47}, // Door Prize
+    {back:.035,lift:.059,roll:.028,span:.054,accent:0x4ceaff,pop:.13}, // Long Exposure
+    {back:.092,lift:.222,roll:.115,span:.185,accent:0xffb52e,pop:.34}, // Ratchet
+    {back:.067,lift:.163,roll:-.15,span:.207,accent:0x49ffcf,pop:.23}, // Flash Fry
+    {back:.168,lift:.359,roll:-.129,span:.385,accent:0xff5425,pop:.45}, // Hellbender
+    {back:.188,lift:.196,roll:.03,span:.32,accent:0xcf84ff,pop:.51}, // Last Word
+    {back:.049,lift:.089,roll:-.043,span:.1,accent:0xff6b17,pop:.15}, // Hot Cut
+    {back:.084,lift:.152,roll:.234,span:.245,accent:0x74ff46,pop:.32} // Bank Shot
+  ]
+  let firedAt=-Infinity,firedId=-1
+  function fired(id){firedAt=time;firedId=id}
+  function cancelShot(){firedId=-1}
+  function cycle(id){return id===firedId?time-firedAt:Infinity}
+  function lightPulse(id){
+    const age=cycle(id)
+    const fade=id===2?.044:id===7?.06:id===1||id===5?.095:.075
+    return (1-T.MathUtils.smoothstep(age,.012,fade))*(reduced.matches?.3:1)
+  }
+  function recoilPose(model,id){
+    const age=cycle(id),spec=response[id]
+    const {slide,pump,spent,rails}=model.userData
+    const motion=reduced.matches?.32:1
+    const t=Math.min(1,age/spec.span)
+    const impulse=(1-T.MathUtils.smoothstep(t,.06,.8))-.145*Math.sin(Math.PI*T.MathUtils.smoothstep(t,.57,1))
+    const drive=motion*impulse
+    model.position.z+=spec.back*model.scale.x*drive
+    model.rotation.x+=spec.lift*drive
+    model.rotation.z+=spec.roll*drive*(id===2&&clips[id]%2?-1:1)
+    if(slide)slide.position.z=.078*(1-T.MathUtils.smoothstep(age,.027,.115))*motion
+    if(pump){
+      const rack=T.MathUtils.smoothstep(age,.204,.303)*(1-T.MathUtils.smoothstep(age,.342,.441))*motion
+      pump.position.z=rack*.154
+      model.rotation.z+=rack*.186
+      model.rotation.x-=rack*.056
+      model.position.y+=rack*.026
+    }
+    if(rails){
+      const wave=Math.floor(age*112)
+      for(let i=0;i<rails.length;i++)rails[i].position.y=.097+(i===wave?.024*motion:0)
+    }
+    if(spent){
+      const u=(age-(id===1?.268:.022))/(id===1?.27:.157)
+      spent.visible=!reduced.matches&&u>=0&&u<1&&kick<=0&&reloading<=0
+      if(spent.visible){
+        spent.position.set(.115+.825*u,.069+1.11*u-1.47*u*u,.02+.09*u)
+        spent.rotation.set(.25+u*6.1,.42+u*4.06,-.53-u*3.2)
+      }
+    }
+  }
   function mark(killed,kicked){
     fatal=killed
     bootHit=kicked
@@ -5901,8 +5954,9 @@ const MidnightGuns=(()=>{
       model.rotation.z-=.175
     }
     flash.visible=false
-    flare.visible=power>.44&&kick<=0
-    flare.scale.setScalar(.3+power)
+    const pulse=lightPulse(gun)
+    flare.visible=pulse>.1&&kick<=0
+    flare.scale.setScalar(.25+.76*pulse)
     flare.rotation.z=time*21
     // lightWeapon sets this frame’s muzzle color before both passes.
   }
@@ -5936,7 +5990,7 @@ const MidnightGuns=(()=>{
   function slug(dir,w,pierce){
     const {hits,end,crate,impact}=trace(camera.position,dir,65,pierce)
     for(const {foe,point} of hits){
-      damage(foe,w.damage*(point.y-foe.root.position.y>1.5?1.5:1),point)
+      gunHit(foe,w.damage*(point.y-foe.root.position.y>1.5?1.5:1),point,gun)
       if(pierce)burst(point,lamp(6),6)
     }
     if(!crate&&!hits.length&&impact)midnight.lot?.impact?.(end)
@@ -5969,7 +6023,7 @@ const MidnightGuns=(()=>{
     const struck=new Set()
     for(let jump=0;jump<4&&foe;jump++){
       struck.add(foe)
-      damage(foe,Math.ceil(w.damage*.73**jump),point)
+      gunHit(foe,Math.ceil(w.damage*.73**jump),point,4)
       burst(point,lamp(4),4)
       let range=5,candidate,nearest
       for(const other of enemies){
@@ -6019,7 +6073,7 @@ const MidnightGuns=(()=>{
       return
     }
     const {foe,point}=hits[0]
-    damage(foe,w.damage+Math.round(heat*12),point)
+    gunHit(foe,w.damage+Math.round(heat*12),point,7)
     if(foe.health>0){
       // Refresh one burn per target. Continuous fire never stacks timers.
       const state=burning.get(foe)??{next:.18,left:0}
@@ -6072,7 +6126,7 @@ const MidnightGuns=(()=>{
       for(const {foe,point} of hits){
         if(struck.has(foe))continue
         struck.add(foe)
-        damage(foe,w.damage+bounce*22,point)
+        gunHit(foe,w.damage+bounce*22,point,8)
         burst(point,lamp(8),5)
       }
       if(crate){LastCallFX.fire(crate);return}
@@ -6104,7 +6158,7 @@ const MidnightGuns=(()=>{
       }
       r.root.removeFromParent()
       rockets.splice(i,1)
-      if(hits.length)damage(hits[0].foe,weapons[2].damage,end,true)
+      if(hits.length)gunHit(hits[0].foe,weapons[2].damage,end,5,true)
       if(!crate&&!hits.length)midnight.lot?.impact?.(end)
       if(crate)LastCallFX.fire(crate,weapons[5].damage)
       // Back off the impact face so the struck wall blocks splash only
@@ -6116,6 +6170,7 @@ const MidnightGuns=(()=>{
     }
   }
   function reset(){
+    cancelShot()
     burning.clear()
     heat=0
     for(const r of rockets)r.root.removeFromParent()
@@ -6127,7 +6182,7 @@ const MidnightGuns=(()=>{
     recoil=w.kick
     weaponImpact(gun)
     if(gun===3){
-      sound(217,49,.2,.239)
+      sound(190,46,.175,.29)
       sound(5200,431,.16,.34,true)
       sound(1730,440,.067,.14,true,.074)
       const spread=new V(.023,0,0).applyQuaternion(camera.quaternion)
@@ -6144,23 +6199,24 @@ const MidnightGuns=(()=>{
       launch(dir)
     }else if(gun===6){
       sound(2710,117,.27,.16)
-      sound(290,33,.63,.377)
-      sound(7200,388,.48,.448,true)
+      sound(222,29,.56,.415)
+      sound(5950,263,.41,.455,true)
       sound(157,1870,.41,.096,false,.18)
       slug(dir,w,true)
     }else if(gun===7){
       sound(1890,350,.263,.264,true)
-      sound(315+heat*126,93,.144,.069,false,.008)
+      sound(280+heat*160,87,.147,.105,false,.008)
       sound(4080,740,.12,.103,true,.052,-.26)
       flareJet(dir,w)
     }else if(gun===8){
       sound(4310,105,.258,.387,true)
-      sound(1140,219,.302,.136)
+      sound(1270,167,.281,.178)
       sound(610,1960,.18,.086,false,.062,.37)
       bankShot(dir,w)
     }
   }
-  return {weapons,model,pickup,pose,fire,tick,reset,mark,reticle,streak}
+  return {weapons,model,pickup,pose,fire,tick,reset,mark,reticle,streak,
+    response,fired,cancelShot,recoilPose,lightPulse}
 })()
 
 ;
@@ -6238,7 +6294,7 @@ scene.add(muzzleLight)
 function lightWeapon(){
   const indoors=T.MathUtils.smoothstep(camera.position.z,21,27)
   const energy=gun===2&&weapons[gun].name!=='M16'&&weapons[gun].name!=='LEVER RIFLE'
-  const pulse=lapShow?0:gun>=3?recoil/weapons[gun].kick:T.MathUtils.smoothstep(recoil,energy?.01:.4,energy?.23:.78)
+  const pulse=lapShow?0:midnight?MidnightGuns.lightPulse(gun):T.MathUtils.smoothstep(recoil,energy?.01:.4,energy?.23:.78)
   keyLight.color.lerpColors(dayKey,nightKey,indoors)
   rimLight.color.lerpColors(dayRim,nightRim,indoors)
   muzzleLight.color.setHex(gun>=3?weapons[gun].color:energy?0x4ceaff:0xffb563)
@@ -6259,17 +6315,26 @@ const models=weapons.map((weapon,id)=>{
   box(root,0,-.14,.18,.19,.145,.21,0x583635)
   box(root,0,-.2,.28,.21,.17,.18,black)
   box(root,0,-.08,.19,.18,.035,.07,accent)
-  box(root,0,0,0,.156,.126,.43,metal)
-  box(root,0,.068,0,.128,.025,.42,steel)
-  box(root,0,.02,.212,.146,.104,.02,black)
-  box(root,0,.024,.225,.11,.077,.01,surface(0x70677b,'breech',0))
+  const receiver=midnightMode&&id===0?(root.userData.slide=group(root)):root
+  box(receiver,0,0,0,.156,.126,.43,metal)
+  box(receiver,0,.068,0,.128,.025,.42,steel)
+  box(receiver,0,.02,.212,.146,.104,.02,black)
+  box(receiver,0,.024,.225,.11,.077,.01,surface(0x70677b,'breech',0))
   for(const side of [-1,1]){
-    box(root,side*.052,.089,.17,.036,.043,.045,black)
-    box(root,side*.052,.091,.196,.015,.012,.009,light)
-    box(root,side*.08,0,0,.012,.041,.38,accent)
-    for(let i=0;i<5;i++) box(root,side*.081,.035,.15-i*.029,.018,.063,.013,black)
+    box(receiver,side*.052,.089,.17,.036,.043,.045,black)
+    box(receiver,side*.052,.091,.196,.015,.012,.009,light)
+    box(receiver,side*.08,0,0,.012,.041,.38,accent)
+    for(let i=0;i<5;i++) box(receiver,side*.081,.035,.15-i*.029,.018,.063,.013,black)
   }
-  box(root,0,.092,-.16,.018,.032,.03,red)
+  box(receiver,0,.092,-.16,.018,.032,.03,red)
+  if(midnightMode&&id<2){
+    const spent=root.userData.spent=group(root)
+    const r=id?.043:.029,d=id?.124:.073
+    box(spent,0,0,0,r,r,d,id?red:0xd39b3d)
+    box(spent,0,0,d*.45,r*1.11,r*1.11,d*.22,0xffce69)
+    box(spent,0,0,-d*.51,r*.71,r*.71,.003,black)
+    spent.visible=false
+  }
   if(id===0){
     box(root,0,.01,-.245,.1,.09,.085,black)
   }else{
@@ -6279,9 +6344,16 @@ const models=weapons.map((weapon,id)=>{
       box(root,side*.069,.02,-.61,.139,.155,.065,metal)
       box(root,side*.096,-.028,.045,.065,.12,.31,accent)
     }
-    box(root,-.095,-.115,-.24,.23,.12,.22,0x583635)
-    box(root,-.16,-.21,-.11,.18,.14,.32,black).rotation.x=.5
-    for(let i=0;i<6;i++) box(root,0,.097,-.12-i*.069,.13,.014,.035,id===2?cyan:metal)
+    const support=midnightMode&&id===1?(root.userData.pump=group(root)):root
+    box(support,-.095,-.115,-.24,.23,.12,.22,0x583635)
+    box(support,-.16,-.21,-.11,.18,.14,.32,black).rotation.x=.5
+    if(support!==root){
+      box(support,0,-.041,-.388,.292,.099,.23,accent)
+      for(let j=0;j<5;j++)box(support,0,-.04,-.47+j*.04,.306,.108,.023,black)
+    }
+    const rails=[]
+    for(let i=0;i<6;i++)rails.push(box(root,0,.097,-.12-i*.069,.13,.014,.035,id===2?cyan:metal))
+    if(id===2&&midnightMode)root.userData.rails=rails
   }
   return root
 })
@@ -6348,14 +6420,15 @@ function drawGun(id=gun,ready=1){
   const size=(id===0?.81:.74)-.11*narrow
   model.scale.setScalar(size)
   model.position.set(.174-.062*narrow+Math.sin(walk)*.018*bob,
-    -.25+.01*narrow+Math.cos(2*walk)*.011*bob-lower*.25,-.66+recoil*.085*size)
+    -.25+.01*narrow+Math.cos(2*walk)*.011*bob-lower*.25,-.66+(midnight?0:recoil*.085*size))
   // Ease the barrel out of the way for the punchline. A fresh shot cancels it.
   if(lastScatter!=null){
     const t=time-lastScatter
     if(t>=1.58)lastScatter=null
-    else model.position.y-=.2*T.MathUtils.smoothstep(t,.03,.36)*(1-T.MathUtils.smoothstep(t,1.2,1.58))
+    else model.position.y-=.2*T.MathUtils.smoothstep(t,midnight?.46:.03,midnight?.74:.36)*(1-T.MathUtils.smoothstep(t,1.2,1.58))
   }
-  model.rotation.set(recoil*.28-lower*.6,.19,-lower*.6)
+  model.rotation.set((midnight?0:recoil*.28)-lower*.6,.19,-lower*.6)
+  if(midnight)MidnightGuns.recoilPose(model,id)
   if(ready<1){
     const low=1-ready
     model.position.y-=.46*low
@@ -6366,11 +6439,12 @@ function drawGun(id=gun,ready=1){
   if(squint)model.rotation.z-=.16+.028*Math.sin(time*1.8)
   if(attitude==='spy')model.rotation.z+=.177
   if(attitude==='jungle')model.position.x+=.009*Math.sin(walk*2)
-  flash.visible=recoil>.61 && (id!==2||weapons[id].name==='LEVER RIFLE')
+  const muzzle=midnight?MidnightGuns.lightPulse(id):1
+  flash.visible=midnight?id<2&&muzzle>.12:recoil>.61&&(id!==2||weapons[id].name==='LEVER RIFLE')
   if(flash.visible&&id<3){
     // The other six guns have their own muzzle meshes.
     flash.position.set(0,.022,id===0?-.29:-.665).multiplyScalar(size).applyQuaternion(model.quaternion).add(model.position)
-    flash.scale.setScalar(size)
+    flash.scale.setScalar(size*(midnight?(.2+.66*muzzle):1))
   }
   flash.rotation.z=time*31
   boot.visible=kick>0
@@ -6491,7 +6565,8 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false)
     foe.stun=.14
     hit=.14
   }
-  if(!kicked||!foe.kickFlight)burst(point,foe.midnight?.blood??0xb3f142,3)
+  // The launched actor and the contact cue already fill the near field.
+  if(!foe.kickFlight||(!kicked&&weapon!==1))burst(point,foe.midnight?.blood??0xb3f142,3)
   if(foe.health<=0){
     kills++
     production?.action("kill")
@@ -6499,7 +6574,9 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false)
     foe.deathHeight=foe.root.position.y-foe.base
     LastCallEncore.mess()
     // Score the hit now. The launched body owns its death effects until contact.
-    const finish=foe.kickFlight||foe.midnight?.machine?'mess':LastCallGore.kill(foe,point,blast?-1:weapon,kicked)
+    const flight=foe.kickFlight
+    if(flight?.scatter&&weapon===1&&!kicked&&!blast&&!ally&&!foe.midnight.machine&&point.distanceTo(camera.position)<=8)flight.boots=true
+    const finish=flight?.boots?'boots':flight||foe.midnight?.machine?'mess':LastCallGore.kill(foe,point,blast?-1:weapon,kicked)
     if(!blast&&!ally){
       if(finish==='boots')lastScatter=time
       const quip=finish==='mess'?'gib':finish
@@ -6544,6 +6621,7 @@ function select(id){
   if(id===gun||(midnight?!midnight.owned(id):id>unlocked))return
   lastScatter=null
   gun=id
+  if(midnight)MidnightGuns.cancelShot()
   reloading=0
   cooldown=Math.max(cooldown,.13)
   recoil=0
@@ -6559,7 +6637,10 @@ function shoot(overrun=0){
   clips[gun]--
   // Each combat tick is at most 1/120 s, shorter than every firing delay.
   cooldown=w.delay-overrun
-  if(midnight)MidnightAI.gunshot()
+  if(midnight){
+    MidnightAI.gunshot()
+    MidnightGuns.fired(gun)
+  }
   if(gun>=3)return MidnightGuns.fire()
   recoil=w.name==='LEVER RIFLE'?.91:[.78,1.35,.26][gun]
   production?.action("shot")
@@ -6571,6 +6652,9 @@ function shoot(overrun=0){
   else fireSound(gun)
   const forward=camera.getWorldDirection(new V())
   if(phone&&midnight)PhoneAim.shot(forward,gun)
+  // Let the whole shell see the same victim before resolving a lethal hit.
+  // Otherwise the remaining pellets pass straight through the disappearing body.
+  const shell=gun===1&&midnight?.lot?.kicks?new Map():null
   for(let i=0;i<w.count;i++){
     const dir=forward.clone()
     if(i) dir.add(new V().randomDirection().multiplyScalar(w.spread*Math.random())).normalize()
@@ -6579,21 +6663,27 @@ function shoot(overrun=0){
     if(crate)distance=crate.distance
     const targets=[]
     for(const foe of enemies){
-      if(foe.health<=0 || !ray.intersectBox(foe.bounds,scratch)) continue
+      if(foe.health<=0 || foe.waiting || !ray.intersectBox(foe.bounds,scratch)) continue
       const range=camera.position.distanceTo(scratch)
       if(range<distance) targets.push({foe,range,point:scratch.clone()})
     }
     targets.sort((a,b)=>a.range-b.range)
     for(const {foe,range,point} of targets){
       const head=point.y-foe.root.position.y>1.5
-      damage(foe,w.damage*(head?2:1),point)
+      const amount=w.damage*(head?2:1)
+      if(shell&&foe.midnight){
+        let load=shell.get(foe)
+        if(!load)shell.set(foe,load={point,range,pellets:0,amount:0})
+        load.pellets++
+        load.amount+=amount
+      }else gunHit(foe,amount,point,gun)
       if(gun!==2||w.name==='M16'||w.name==='LEVER RIFLE'){distance=range;break}
     }
     if(crate&&distance===crate.distance)LastCallFX.fire(crate)
     if(production?.mission)distance=production.mission.shot(dir,distance)
     const end=camera.position.clone().addScaledVector(dir,distance)
     if(!crate&&!targets.length)midnight?.lot?.impact?.(end)
-    if(!targets.length && distance<65&&!production?.view?.flank()) burst(end,amber,2)
+    if(!targets.length && distance<65&&!production?.view?.flank()&&(!shell||i<3))burst(end,amber,2)
     if(!i && !targets.length && distance<35&&!production?.view?.flank() && gun!==2){
       sound(3800,720,.17,.12,true,.03+distance/340)
       sound(1950,470,.18,.04,false,.045+distance/340,.35)
@@ -6608,6 +6698,18 @@ function shoot(overrun=0){
       e.life=gun===2?.07:.04
     }
   }
+  if(shell)for(const [foe,load] of shell){
+    if(foe.health<=0)continue
+    midnight.lot.kicks.scatter(foe,forward,load.point,load.pellets,load.range)
+    gunHit(foe,load.amount,load.point,1)
+  }
+}
+// Player weapon contacts only. Splash, lingering fire and ally fire keep
+// their own feedback. A delayed rocket keeps its identity after a switch.
+function gunHit(foe,amount,point,id,blast=false){
+  if(foe.health<=0)return
+  if(foe.midnight)midnight?.lot?.gunHit?.(foe,point,id)
+  damage(foe,amount,point,blast,id)
 }
 // A fresh press makes contact immediately. Reload and weapon cooldown
 // continue independently, so a kick never grants ammo or resets fire rate.
@@ -7860,9 +7962,9 @@ const BallsywoodAudio=(()=>{
     return play(pattern,spec[0]/(1+Math.max(0,range-2)*.087),pan,spec[1]*(1-round*.032))
   }
   const arsenal=[
-    ['pistol',1.13,1],['pump',1.63,1],['auto',.65,1.08],
-    ['burst',1.1,.89],['rail',1.15,1.12],['shell',1.43,1.03],
-    ['rail',1.54,.81],['auto',.54,.79],['double',1.24,1.04]
+    ['pistol',1.16,.91],['pump',1.62,.885],['auto',.68,1.16],
+    ['burst',1.15,.81],['rail',1.19,1.24],['shell',1.46,.88],
+    ['rail',1.56,.72],['auto',.59,.74],['double',1.27,.93]
   ]
   function player(id){
     const [key,loudness,rate]=arsenal[id]
@@ -8599,7 +8701,17 @@ const MidnightFoes=(()=>{
       arm.rotation.z=side*(slash?.17+.871*charge:.07)
     }
     core.scale.setScalar(.076+.172*charge+.05*f.recoil)
-    flashAlien(f,f.stun>.09)
+    // Directional torso snap on top of the authored pose. Leave the
+    // navigation root, attack timing and collision bounds alone.
+    const elapsed=time-f.shotAt
+    if(elapsed<.18){
+      const punch=f.shotImpulse*(1-T.MathUtils.smoothstep(elapsed,.018,.18))
+      chest.rotation.y+=punch*f.shotSide
+      chest.rotation.x-=punch*.48
+      head.rotation.x-=punch*.64
+      for(const {arm,side} of sides)arm.rotation.z+=punch*side
+    }
+    flashAlien(f,elapsed<.18?elapsed<.018&&f.shotImpulse>0:f.stun>.09)
   }
   function fall(f,dt){
     if(!f.root.parent)return
@@ -8731,7 +8843,7 @@ return api;
 globalThis.EverFeel.startFeedback=function(THREE,scope,options={}){
  const fx=globalThis.EverFeel(THREE).connectGame({"version":1,"bindings":{"scene":"scene","camera":"camera","renderer":"renderer"},"routes":{}},scope,options)
  const probe=globalThis.__everfeelTest
- for(const [event,preset] of [["ballsywood.collect",{"format":"EverFeel","version":1,"name":"Marquee flecks","length":320,"clips":[{"id":69,"start":0,"duration":320,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.kick",{"format":"EverFeel","version":1,"name":"Stunt boot","length":216,"clips":[{"id":69,"start":0,"duration":216,"value":9,"ease":"Linear","muted":false}]}],["ballsywood.fan",{"format":"EverFeel","version":1,"name":"Short circuit","length":410,"clips":[{"id":69,"start":0,"duration":410,"value":13,"ease":"Linear","muted":false}]}]])fx.bind(event,probe?.select?.(event,preset)??preset)
+ for(const [event,preset] of [["ballsywood.collect",{"format":"EverFeel","version":1,"name":"Marquee flecks","length":320,"clips":[{"id":69,"start":0,"duration":320,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.kick",{"format":"EverFeel","version":1,"name":"Stunt boot","length":216,"clips":[{"id":69,"start":0,"duration":216,"value":9,"ease":"Linear","muted":false}]}],["ballsywood.impact",{"format":"EverFeel","version":1,"name":"Hard hit","length":135,"clips":[{"id":69,"start":0,"duration":135,"value":5,"ease":"Linear","muted":false}]}],["ballsywood.arc",{"format":"EverFeel","version":1,"name":"Arc snap","length":152,"clips":[{"id":69,"start":0,"duration":152,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.blast",{"format":"EverFeel","version":1,"name":"Buckshot and heavy ordnance","length":191,"clips":[{"id":69,"start":0,"duration":191,"value":10,"ease":"Linear","muted":false}]}],["ballsywood.fan",{"format":"EverFeel","version":1,"name":"Short circuit","length":410,"clips":[{"id":69,"start":0,"duration":410,"value":13,"ease":"Linear","muted":false}]}]])fx.bind(event,probe?.select?.(event,preset)??preset)
  if(probe?.record){
   const {play,render,setEnabled}=fx
   fx.setEnabled=enabled=>setEnabled(enabled&&!probe.off)
@@ -12232,24 +12344,35 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
 ;
 
 // ballsywood-kick
-// A kicked foe stays in the normal combat update until it lands. A lethal
+// A kicked or blasted foe stays in the normal combat update until it lands. A lethal
 // hit has already counted as a kill, so this never awards points directly.
 function ballsywoodKicks(breakables,reduced,impact,cue){
   const dressing=new Set(breakables.pieces.flatMap(item=>item.hulls))
   const pos=new V(),point=new V(),contacts=[]
   const stepTime=1/120
-  function launch(f,aim,hitPoint){
+  // Resolve a shell once per actor. Stray pellets still damage, but cannot
+  // launch a heavy. Only momentum falls off, never pellet damage.
+  function scatter(f,aim,hitPoint,pellets,range){
+    const minimum=f.kind==='tank'?6:f.midnight.machine?4:3
+    if(pellets<minimum||range>=14)return
+    const strength=(.41+.075*pellets)*(1-.58*T.MathUtils.smoothstep(range,3,14))
+    launch(f,aim,hitPoint,strength)
+  }
+  function launch(f,aim,hitPoint,scatterForce=0){
     const dir=new V(aim.x,0,aim.z)
     if(dir.lengthSq()<.001)dir.subVectors(f.root.position,feet).setY(0)
     if(dir.lengthSq()<.001)dir.set(0,0,-1)
     dir.normalize()
     MidnightAI.stagger(f)
     const tank=f.kind==='tank',machine=f.midnight.machine
-    f.kickFlight={dir,speed:tank?12:machine?16:21,vy:(tank?3.9:machine?4.7:5.5)+Math.max(0,aim.y)*2,
+    const force=scatterForce||1
+    f.kickFlight={dir,speed:(tank?12:machine?16:21)*force,
+      vy:(tank?3.9:machine?4.7:5.5)*Math.sqrt(force)+Math.max(0,aim.y)*2,
+      scatter:!!scatterForce,boots:false,
       radius:tank?.65:.49,age:0,carry:0,wall:false}
     f.root.rotation.y=Math.atan2(-dir.x,-dir.z)
     f.pace=f.recoil=0
-    cue(f,hitPoint)
+    if(!scatterForce)cue(f,hitPoint)
   }
 
   // Sweep the actor's footprint along the whole step, including thin ropes
@@ -12306,10 +12429,11 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
   }
   function finish(f){
     const p=f.root.position
+    const boots=f.kickFlight.boots
     f.kickFlight=null
     flashAlien(f,false)
     if(f.health<=0){
-      if(!f.midnight.machine)LastCallGore.kill(f,p,-1,true)
+      if(!f.midnight.machine)LastCallGore.kill(f,p,-1,true,boots)
       else f.deathTime=.54 // reuse the machine's terminal metal burst next tick
       return
     }
@@ -12401,7 +12525,7 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
       advance(f,k)
     }
   }
-  return {launch,step}
+  return {launch,scatter,step}
 }
 
 ;
@@ -13257,6 +13381,29 @@ function ballsywood(root,makeItem){
     fx.play('ballsywood.kick',{target:f.root,position:point.clone(),accentColor:0xffc366,
       eventId:'kick:'+(++stunt),unit:T.MathUtils.clamp(.21*camera.position.distanceTo(point),.05,.28)})
   })
+  // Keep the hit marker and flinch on every contact. The short-lived
+  // world emitter is shared across pellets, piercing shots and chain arcs.
+  let nextSpark=-Infinity
+  const projected=new V()
+  function gunHit(f,point,id){
+    const style=MidnightGuns.response[id]
+    f.shotAt=time
+    f.shotImpulse=reduced.matches?0:style.pop*(f.kind==='tank'?.52:1)
+    f.shotSide=Math.sign(point.x-f.root.position.x)||1
+    if(!fx||reduced.matches||time<nextSpark)return
+    const distance=camera.position.distanceTo(point)
+    if(distance>28)return
+    projected.copy(point).project(camera)
+    if(Math.abs(projected.x)>1.05||Math.abs(projected.y)>1.05||Math.abs(projected.z)>1)return
+    const heavy=id===1||id===5||id===6
+    const mode=heavy?'blast':id===2||id===4||id===7?'arc':'impact'
+    const size=heavy?.225:.159
+    if(fx.play('ballsywood.'+mode,{target:f.root,position:point.clone(),
+      accentColor:f.midnight.machine&&id===0?0xffedb3:style.accent,
+      eventId:'hit:'+(++stunt),unit:T.MathUtils.clamp(distance*size,.065,heavy?.82:.56)})){
+      nextSpark=time+(heavy?.195:.16)
+    }
+  }
   function collected(item){
     if(item.id==='pass')story.pass()
     const tint={health:0xff4c63,armor:0x50dcff,pass:0xff335a}
@@ -13307,7 +13454,7 @@ function ballsywood(root,makeItem){
     }
   },radio.speak)
   animate(0,false)
-  return {shell,breakables,practical,kicks,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,breakables,practical,kicks,gunHit,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
 }
 
 
