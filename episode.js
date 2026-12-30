@@ -4523,9 +4523,34 @@ const LastCallGore=(()=>{
     }
   }
 
-  function explode(point){
+  function explode(point,scale=0,reduced=false){
     if(blasts.length===2)blasts.shift()
-    blasts.push({x:point.x,y:point.y,z:point.z,age:0})
+    // Lock the split to the sightline at ignition, even if Bill turns away.
+    const yaw=scale?Math.atan2(camera.position.x-point.x,camera.position.z-point.z):0
+    blasts.push({x:point.x,y:point.y,z:point.z,age:0,scale,reduced,yaw})
+  }
+  // Open the center of the fireball as the bodies take off. The close
+  // blast scales down in world space so it never fills the player's view.
+  function stuntPlume({x,y,z,age:t,scale,reduced,yaw}){
+    if(!reduced&&t<.08){
+      const s=scale*.8*(1-t/.08)
+      draw(fire[2],x,y,z,s,s,s,.3,1,.5)
+    }
+    for(let i=0;i<12;i+=reduced?2:1){
+      const p=(t-.004*i)/.72
+      if(p<=0||p>=1)continue
+      const a=2.4*i,c=Math.cos(a),s=Math.sin(a)
+      const side=(c<0?-1:1)*(.45+.66*Math.abs(c)),depth=s*.76
+      const dx=side*Math.cos(yaw)+depth*Math.sin(yaw),dz=depth*Math.cos(yaw)-side*Math.sin(yaw)
+      const d=scale*(.24+Math.sqrt(p)*(1.65+i%4*.43))
+      const size=scale*(reduced?.32:.69)*(1-p)*(.7+i%3*.15)
+      const color=p<.19?fire[i%3]:p<.39?fire[0]:p<.55?0xc53b21:0x493e48
+      draw(color,x+dx*d,y+scale*p*(1.5+i%5*.73),z+dz*d,size,size*1.5,size,a,p*3,a+p)
+      if(!reduced&&i<9&&p<.7){
+        const w=scale*.066
+        draw(fire[(i+1)%3],x+c*d*1.5,y+scale*p*(6+i%3-10*p),z+s*d*1.5,w,w*4*(1-p),w,0,a,p*12)
+      }
+    }
   }
   function plume({x,y,z,age:t}){
     // The yellow center goes first. Distinct tongues break into darker smoke.
@@ -4547,6 +4572,7 @@ const LastCallGore=(()=>{
       const b=blasts[i]
       b.age+=dt
       if(b.age>=.92)blasts.splice(i,1)
+      else if(b.scale)stuntPlume(b)
       else plume(b)
     }
     for(let i=deaths.length-1;i>=0;i--){
@@ -5079,31 +5105,48 @@ globalThis.LastCallFX=(()=>{
     for(const p of powder)p.root.removeFromParent()
     powder.length=fuses.length=0
   }
-  function detonate(p,kind='boom',radius=0){
-    LastCallGore.explode(p)
+  // Finish each wave before evaluating newly exposed targets. A destroyed
+  // charge or car can enqueue its own wave from inside breakables.splash().
+  const chain=[]
+  function detonate(p,kind='boom',radius=0,source='blast',direct=null){
+    chain.push({p:new V().copy(p),kind,radius,source,direct})
+    if(chain.length>1)return
+    try{
+      for(let i=0;i<chain.length;i++)resolveBlast(chain[i],i)
+    }finally{chain.length=0}
+  }
+  function resolveBlast({p,kind,radius,source,direct},index){
+    const lot=midnight?.lot
+    if(radius&&lot?.detonation)lot.detonation(p,source)
+    else LastCallGore.explode(p)
     LastCallEncore.signal('blast',p)
-    const vol=Math.min(1,10/Math.max(1,p.distanceTo(camera.position)))
-    sound(4350,137,.42,.44*vol,true)
-    sound(141,27,.76,.38*vol,false,.025)
-    sound(417,42,.93,.37*vol,true,.11)
-    sound(1751,248,.27,.065*vol,true,.45)
+    const vol=Math.min(1,10/Math.max(1,p.distanceTo(camera.position)))/(1+index*.7)
+    if(index<3){
+      sound(4350,137,.42,.44*vol,true)
+      sound(141,27,.76,.38*vol,false,.025)
+      sound(417,42,.93,.37*vol,true,.11)
+      sound(1751,248,.27,.065*vol,true,.45)
+    }
     if(radius){
-      midnight?.lot?.breakables?.splash(p,radius)
-      // Stage charges only hurt exposed hostiles. Keep jobs, bystanders and Bill safe.
+      // Test cover before the scenery gives way. Airborne casualties can
+      // change course but damage and kill credit belong to living foes only.
       const target=new V(),dir=new V()
       for(const foe of enemies){
-        if(foe.health<=0||foe.waiting||!foe.root.visible||!foe.root.parent?.visible)continue
+        if((foe.health<=0&&!foe.kickFlight)||foe.waiting||!foe.root.visible||!foe.root.parent?.visible)continue
         target.copy(foe.root.position)
         target.y+=1
         const range=dir.subVectors(target,p).length()
         if(range>=radius||wallDistance(p,dir.normalize(),range)<range-.02)continue
-        damage(foe,Math.ceil(156*(1-range/radius)),target.clone(),true)
+        const pressure=1-range/radius
+        if(foe.midnight&&foe!==direct)lot?.kicks?.blast(foe,dir,pressure)
+        if(foe.health>0)damage(foe,Math.ceil(156*pressure),target.clone(),true)
       }
+      lot?.breakables?.splash(p,radius)
     }
     production?.town?.lot?.life?.react('danger',p)
     production?.action(kind)
-    if(midnight?.lot?.radio){
-      if(vol>.55)billSays('boom')
+    if(lot?.radio){
+      if(!index&&vol>.55)billSays('boom')
     }else LastCallLines.react(kind)
   }
   function barrel(item){
@@ -6158,13 +6201,18 @@ const MidnightGuns=(()=>{
       }
       r.root.removeFromParent()
       rockets.splice(i,1)
-      if(hits.length)gunHit(hits[0].foe,weapons[2].damage,end,5,true)
+      const direct=hits[0]?.foe
+      if(direct){
+        // A lethal direct hit must be in flight before damage retires it.
+        midnight.lot?.kicks?.blast(direct,r.dir,1)
+        gunHit(direct,weapons[2].damage,end,5,true)
+      }
       if(!crate&&!hits.length)midnight.lot?.impact?.(end)
       if(crate)LastCallFX.fire(crate,weapons[5].damage)
       // Back off the impact face so the struck wall blocks splash only
       // on its far side. The same cover rule applies to Bill and enemies.
       const center=end.clone().addScaledVector(r.dir,-.044)
-      LastCallFX.detonate(center,'boom',5)
+      LastCallFX.detonate(center,'boom',5,'rocket',direct)
       const back=camera.position.clone().sub(center),d=back.length()
       if(d<4.2&&wallDistance(center,back.normalize(),d)>=d)midnight.wound(Math.ceil(32*(1-d/4.2)))
     }
@@ -6566,7 +6614,7 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false)
     hit=.14
   }
   // The launched actor and the contact cue already fill the near field.
-  if(!foe.kickFlight||(!kicked&&weapon!==1))burst(point,foe.midnight?.blood??0xb3f142,3)
+  if(!foe.kickFlight||(!blast&&!kicked&&weapon!==1))burst(point,foe.midnight?.blood??0xb3f142,3)
   if(foe.health<=0){
     kills++
     production?.action("kill")
@@ -6575,7 +6623,7 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false)
     LastCallEncore.mess()
     // Score the hit now. The launched body owns its death effects until contact.
     const flight=foe.kickFlight
-    if(flight?.scatter&&weapon===1&&!kicked&&!blast&&!ally&&!foe.midnight.machine&&point.distanceTo(camera.position)<=8)flight.boots=true
+    if(flight?.source==='scatter'&&weapon===1&&!kicked&&!blast&&!ally&&!foe.midnight.machine&&point.distanceTo(camera.position)<=8)flight.boots=true
     const finish=flight?.boots?'boots':flight||foe.midnight?.machine?'mess':LastCallGore.kill(foe,point,blast?-1:weapon,kicked)
     if(!blast&&!ally){
       if(finish==='boots')lastScatter=time
@@ -8843,7 +8891,7 @@ return api;
 globalThis.EverFeel.startFeedback=function(THREE,scope,options={}){
  const fx=globalThis.EverFeel(THREE).connectGame({"version":1,"bindings":{"scene":"scene","camera":"camera","renderer":"renderer"},"routes":{}},scope,options)
  const probe=globalThis.__everfeelTest
- for(const [event,preset] of [["ballsywood.collect",{"format":"EverFeel","version":1,"name":"Marquee flecks","length":320,"clips":[{"id":69,"start":0,"duration":320,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.kick",{"format":"EverFeel","version":1,"name":"Stunt boot","length":216,"clips":[{"id":69,"start":0,"duration":216,"value":9,"ease":"Linear","muted":false}]}],["ballsywood.impact",{"format":"EverFeel","version":1,"name":"Hard hit","length":135,"clips":[{"id":69,"start":0,"duration":135,"value":5,"ease":"Linear","muted":false}]}],["ballsywood.arc",{"format":"EverFeel","version":1,"name":"Arc snap","length":152,"clips":[{"id":69,"start":0,"duration":152,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.blast",{"format":"EverFeel","version":1,"name":"Buckshot and heavy ordnance","length":191,"clips":[{"id":69,"start":0,"duration":191,"value":10,"ease":"Linear","muted":false}]}],["ballsywood.fan",{"format":"EverFeel","version":1,"name":"Short circuit","length":410,"clips":[{"id":69,"start":0,"duration":410,"value":13,"ease":"Linear","muted":false}]}]])fx.bind(event,probe?.select?.(event,preset)??preset)
+ for(const [event,preset] of [["ballsywood.collect",{"format":"EverFeel","version":1,"name":"Marquee flecks","length":320,"clips":[{"id":69,"start":0,"duration":320,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.kick",{"format":"EverFeel","version":1,"name":"Stunt boot","length":216,"clips":[{"id":69,"start":0,"duration":216,"value":9,"ease":"Linear","muted":false}]}],["ballsywood.impact",{"format":"EverFeel","version":1,"name":"Hard hit","length":135,"clips":[{"id":69,"start":0,"duration":135,"value":5,"ease":"Linear","muted":false}]}],["ballsywood.arc",{"format":"EverFeel","version":1,"name":"Arc snap","length":152,"clips":[{"id":69,"start":0,"duration":152,"value":6,"ease":"Linear","muted":false}]}],["ballsywood.blast",{"format":"EverFeel","version":1,"name":"Buckshot and heavy ordnance","length":191,"clips":[{"id":69,"start":0,"duration":191,"value":10,"ease":"Linear","muted":false}]}],["ballsywood.detonation",{"format":"EverFeel","version":1,"name":"Practical pyro","length":246,"clips":[{"id":69,"start":0,"duration":246,"value":12,"ease":"Linear","muted":false}]}],["ballsywood.fan",{"format":"EverFeel","version":1,"name":"Short circuit","length":410,"clips":[{"id":69,"start":0,"duration":410,"value":13,"ease":"Linear","muted":false}]}]])fx.bind(event,probe?.select?.(event,preset)??preset)
  if(probe?.record){
   const {play,render,setEnabled}=fx
   fx.setEnabled=enabled=>setEnabled(enabled&&!probe.off)
@@ -10756,7 +10804,7 @@ function ballsywoodBreakables(city,moving,reduced,onDestroyed){
       // Retire both cover hulls before testing splash visibility. The same
       // car can be struck by several pellets but only detonate once.
       wreck(item)
-      LastCallFX.detonate(item.center,'boom',4.35)
+      LastCallFX.detonate(item.center,'boom',4.35,'car')
       gameplayAudio.play('boom',1.65*volume)
       return
     }
@@ -12356,23 +12404,49 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
     const minimum=f.kind==='tank'?6:f.midnight.machine?4:3
     if(pellets<minimum||range>=14)return
     const strength=(.41+.075*pellets)*(1-.58*T.MathUtils.smoothstep(range,3,14))
-    launch(f,aim,hitPoint,strength)
+    launch(f,aim,hitPoint,strength,'scatter')
   }
-  function launch(f,aim,hitPoint,scatterForce=0){
+  function horizontal(f,aim){
     const dir=new V(aim.x,0,aim.z)
     if(dir.lengthSq()<.001)dir.subVectors(f.root.position,feet).setY(0)
     if(dir.lengthSq()<.001)dir.set(0,0,-1)
-    dir.normalize()
+    return dir.normalize()
+  }
+  function launch(f,aim,hitPoint,force=1,source='kick'){
+    const dir=horizontal(f,aim)
     MidnightAI.stagger(f)
     const tank=f.kind==='tank',machine=f.midnight.machine
-    const force=scatterForce||1
-    f.kickFlight={dir,speed:(tank?12:machine?16:21)*force,
-      vy:(tank?3.9:machine?4.7:5.5)*Math.sqrt(force)+Math.max(0,aim.y)*2,
-      scatter:!!scatterForce,boots:false,
+    const speed=tank?12:machine?16:21
+    const lift=(tank?3.9:machine?4.7:5.5)*Math.sqrt(force)
+    f.kickFlight={dir,speed:speed*force,
+      vy:source==='blast'?Math.min(6,lift):lift+Math.max(0,aim.y)*2,
+      source,boots:false,rebounds:0,
       radius:tank?.65:.49,age:0,carry:0,wall:false}
     f.root.rotation.y=Math.atan2(-dir.x,-dir.z)
     f.pace=f.recoil=0
-    if(!scatterForce)cue(f,hitPoint)
+    if(source==='kick')cue(f,hitPoint)
+  }
+  // Direct rocket hits use the incoming vector. Splash uses outward pressure,
+  // from a small shove at the edge to a full stunt near the center.
+  function blast(f,aim,pressure){
+    const force=.34+.94*pressure
+    const k=f.kickFlight
+    if(!k)return launch(f,aim,null,force,'blast')
+    // The moving actor may have just struck the explosive inside advance().
+    // Redirect the same flight so its fixed-step remainder and kill survive.
+    const dir=horizontal(f,aim)
+    const speed=f.kind==='tank'?12:f.midnight.machine?16:21
+    const momentum=k.dir.clone().multiplyScalar(k.speed*.55).addScaledVector(dir,speed*force)
+    k.speed=Math.min(speed*1.3,momentum.length())
+    k.dir.copy(momentum).normalize()
+    const height=Math.max(0,f.root.position.y-f.base)
+    const headroom=Math.sqrt(Math.max(0,36*(1.13-height)))
+    k.vy=Math.min(headroom,Math.max(0,k.vy*.45)+(f.kind==='tank'?3.5:4.9)*force)
+    k.wall=false
+    k.source='blast'
+    k.rebounds++
+    k.age=0
+    f.root.rotation.y=Math.atan2(-k.dir.x,-k.dir.z)
   }
 
   // Sweep the actor's footprint along the whole step, including thin ropes
@@ -12407,10 +12481,11 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
   function pose(f,k){
     const {hips,chest,head,sides,core}=f.rig
     const swing=Math.min(1,k.age*10)*(reduced.matches?.42:1)
-    const roll=Math.sin(f.phase+6*k.age)*swing
+    const blasted=k.source==='blast'
+    const roll=Math.sin(f.phase+(blasted?10:6)*k.age)*swing
     hips.position.y=.59
     hips.rotation.x=-(k.wall?.21:.87)*swing
-    hips.rotation.z=.28*roll
+    hips.rotation.z=(blasted?.55:.28)*roll
     chest.rotation.x=-.19*swing
     head.rotation.x=-.32*swing
     core.scale.setScalar(.076)
@@ -12420,7 +12495,7 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
       thigh.rotation.x=(-.65+side*.34)*swing
       knee.rotation.x=(.79-side*.44)*swing
     }
-    flashAlien(f,!reduced.matches&&k.age<.025)
+    flashAlien(f,!blasted&&!reduced.matches&&k.age<.025)
   }
   function slam(p){
     const volume=Math.min(1,6/Math.max(1,camera.position.distanceTo(p)))
@@ -12499,13 +12574,16 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
     if(contacts.length>1)contacts.sort((a,b)=>a.first-b.first)
     p.copy(pos)
     f.shadow.position.set(p.x,floor+.012,p.z)
+    const rebounds=k.rebounds
     for(const {item,face} of contacts){
       if(item.gone)continue // linked rope or blast from an earlier contact
       face.clampPoint(p,point)
       breakables.strike(item,point,item.hp)
-      k.speed*=.97
+      if(rebounds===k.rebounds)k.speed*=.97
     }
     pose(f,k)
+    // A new explosion at contact overrides the old landing or wall hit.
+    if(k.rebounds!==rebounds)return
     if(wall){
       wall.clampPoint(p,point)
       impact(point)
@@ -12525,7 +12603,7 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
       advance(f,k)
     }
   }
-  return {launch,scatter,step}
+  return {launch,scatter,blast,step}
 }
 
 ;
@@ -13357,7 +13435,7 @@ function ballsywood(root,makeItem){
   // damage share the same fuse, price and one-shot destruction state.
   function stageCharge(mesh,bounds){
     const prop=breakables.add('Charge','charge',[bounds],[mesh])
-    prop.onBreak=()=>LastCallFX.detonate(mesh.position,'boom',5.1)
+    prop.onBreak=()=>LastCallFX.detonate(mesh.position,'boom',5.1,'tnt')
   }
   for(const [x,z] of [[142,88],[217,176],[190,278],[283,237],[352,203]])LastCallFX.charge(x/4,z/4,root,props.charge,stageCharge)
   props.install()
@@ -13385,7 +13463,20 @@ function ballsywood(root,makeItem){
   // world emitter is shared across pellets, piercing shots and chain arcs.
   let nextSpark=-Infinity
   const projected=new V()
+  function detonation(point,source){
+    const distance=camera.position.distanceTo(point)
+    // Scale the old fireball down when Bill is within the blast. One
+    // emitter per chain leaves the center open for airborne silhouettes.
+    LastCallGore.explode(point,T.MathUtils.clamp(distance/5,.22,1),reduced.matches)
+    if(!fx||reduced.matches||time<nextSpark||distance>34)return
+    projected.copy(point).project(camera)
+    if(Math.abs(projected.x)>1.05||Math.abs(projected.y)>1.05||Math.abs(projected.z)>1)return
+    const accentColor=source==='car'?0xffb146:source==='tnt'?0xff682b:0xffd566
+    if(fx.play('ballsywood.detonation',{target:moving,position:point.clone(),accentColor,
+      eventId:'pyro:'+(++stunt),unit:T.MathUtils.clamp(distance*.225,.1,1.35)}))nextSpark=time+.25
+  }
   function gunHit(f,point,id){
+    if(id===5)return // the rocket's detonation owns its cue
     const style=MidnightGuns.response[id]
     f.shotAt=time
     f.shotImpulse=reduced.matches?0:style.pop*(f.kind==='tank'?.52:1)
@@ -13395,7 +13486,7 @@ function ballsywood(root,makeItem){
     if(distance>28)return
     projected.copy(point).project(camera)
     if(Math.abs(projected.x)>1.05||Math.abs(projected.y)>1.05||Math.abs(projected.z)>1)return
-    const heavy=id===1||id===5||id===6
+    const heavy=id===1||id===6
     const mode=heavy?'blast':id===2||id===4||id===7?'arc':'impact'
     const size=heavy?.225:.159
     if(fx.play('ballsywood.'+mode,{target:f.root,position:point.clone(),
@@ -13454,7 +13545,7 @@ function ballsywood(root,makeItem){
     }
   },radio.speak)
   animate(0,false)
-  return {shell,breakables,practical,kicks,gunHit,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,breakables,practical,kicks,gunHit,detonation,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
 }
 
 
