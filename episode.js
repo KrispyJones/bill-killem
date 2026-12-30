@@ -15624,10 +15624,273 @@ function synthFinale(root,radio,sphere,reduced){
 
 ;
 
+// synth-walkout
+// Film-only cast. The simulation is frozen, so no chairs, spills, door
+// animation or departing guests enter collision, scoring or gameplay AI.
+function synthWalkout(parent,reduced,sign,staffDoor){
+  const {sin,cos,PI}=Math,{smoothstep:ease,lerp:mix,clamp}=T.MathUtils
+  const scene=group(parent),gpu=renderer.isWebGLRenderer
+  scene.name='Uncanny Valley • Walkout'
+  const rig=gpu?new T.Group():scene
+  const guests=[],drinks=[],batches=new Map(),palette=new Map()
+  const ink=0x241630,gold=0xffba40,white=0xfff2cd,red=0xc2194d
+  const doorHeight=staffDoor.position.y
+  // Use the same four-corner faces as the CPU renderer for tapered profiles.
+  function lathe(profile,n=8){
+    const v=[],idx=[]
+    function point(i,[y,r]){const a=(i+.5)*2*PI/n;v.push(r*sin(a),y,r*cos(a))}
+    for(let j=1;j<profile.length;j++)for(let i=0;i<n;i++){
+      const k=v.length/3
+      point(i,profile[j-1]);point(i,profile[j]);point(i+1,profile[j-1]);point(i+1,profile[j])
+      idx.push(k,k+2,k+1,k+2,k+3,k+1)
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(v,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(v.length/3*2),2))
+    g.setIndex(idx);g.computeVertexNormals()
+    return g
+  }
+  const block=new T.BoxGeometry(),oval=lathe([[-.5,0],[-.38,.38],[0,.54],[.36,.4],[.5,0]])
+  const taper=lathe([[-.5,0],[-.5,.4],[.48,.54],[.48,0]])
+  const disc=lathe([[-.5,0],[-.5,.51],[.5,.51],[.5,0]],10)
+  const surface=new T.MeshLambertMaterial()
+  function part(p,g,color,x,y,z,w,h,d=w){
+    let node
+    if(gpu){
+      node=group(p)
+      if(!batches.has(g))batches.set(g,{parts:[]})
+      batches.get(g).parts.push({node,color:new T.Color(color)})
+    }else{
+      if(!palette.has(color))palette.set(color,new T.MeshLambertMaterial({color}))
+      node=new T.Mesh(g,palette.get(color))
+      p.add(node)
+    }
+    node.position.set(x,y,z);node.scale.set(w,h,d)
+    return node
+  }
+  // Rig nodes stay out of the WebGL scene. Four instanced draws cover the
+  // entire company, with the same pose data driving software meshes.
+  function bake(){
+    for(const [shape,b] of batches){
+      const m=b.mesh=new T.InstancedMesh(shape,surface,b.parts.length)
+      m.name='Cabaret • Guests'
+      m.frustumCulled=false
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      b.parts.forEach(({color},i)=>m.setColorAt(i,color))
+      scene.add(m)
+    }
+  }
+  function poseBatches(){
+    if(!gpu)return
+    rig.updateMatrixWorld(true)
+    for(const {mesh,parts} of batches.values()){
+      for(let i=0;i<parts.length;i++)mesh.setMatrixAt(i,parts[i].node.matrixWorld)
+      mesh.instanceMatrix.needsUpdate=true
+    }
+  }
+  sign(11.5,3.46,7,3.72,.74,'EXIT   •   STRIP',PI/2,'#6effbd',scene)
+  sign(18.3,3.43,-1.63,3.85,.74,'EXIT   •   STAFF',0,'#6effbd',scene)
+  function stool(x,z){
+    const chair=group(rig,x,.022,z)
+    part(chair,disc,ink,0,.033,0,.59,.06)
+    part(chair,disc,gold,0,.076,0,.45,.039)
+    part(chair,disc,0x715779,0,.27,0,.11,.39)
+    part(chair,disc,gold,0,.423,0,.59,.053)
+    part(chair,disc,red,0,.492,0,.62,.098)
+  }
+  const coats=[0xe73263,0x24bcc7,0xff832c,0x6742de,0x398aef,0x1f604e,0xefad32]
+  const skin=[0xf7b483,0xa95330,0xf6c994,0xc87245,0xffad92]
+  const hair=[0xffb633,0x291624,0x792428,0xef613c,0x795847,0xc9bbcc]
+  function guest(x,z,side,rise,go,path,speed,hit=0){
+    const i=guests.length,c=coats[i%7],s=skin[i%5],h=hair[i%6]
+    const dress=i%3===0||i%5===2,pants=dress?c:i%2?0x261a47:0x253758
+    const size=.96+(i*3%7)*.023,wide=.94+(i%4)*.075
+    stool(x,z)
+    const base=group(rig),hips=group(base),chest=group(hips),head=group(chest,0,.628,0)
+    base.name='Guest '+i
+    const shadow=part(rig,disc,0x21142d,x,.033,z,.56,.016,.74)
+    shadow.userData.size=shadow.scale.clone()
+    part(hips,oval,pants,0,.021,0,.32,.24,.418*wide)
+    part(chest,taper,c,0,.296,0,.35,.525,.506*wide)
+    part(chest,disc,ink,0,.089,0,.306,.065,.427*wide)
+    part(chest,oval,s,0,.56,0,.171,.22)
+    part(chest,block,white,.163,.428,0,.035,.2,dress?.14:.11)
+    if(!dress){
+      part(chest,block,ink,.19,.499,0,.049,.07,.21)
+      part(chest,block,gold,.195,.498,0,.041,.076,.067)
+    }else{
+      part(chest,oval,gold,.19,.391,0,.065,.077)
+      part(head,oval,h,-.148,.155,0,.238,.468,.395)
+      part(head,oval,h,-.071,.358,0,.24,.211,.28)
+    }
+    part(head,oval,s,.02,.116,0,.38,.44,.368)
+    part(head,oval,h,-.018,.274,0,.445,.239,.419)
+    if(i%4===1){
+      part(head,disc,ink,0,.319,0,.562,.052)
+      part(head,taper,ink,0,.395,0,.363,.156)
+      part(head,disc,c,0,.36,0,.391,.041)
+    }
+    const mouth=part(head,oval,0x42122d,.182,.026,0,.058,.05,.116)
+    part(head,oval,s,.211,.1,0,.082,.088)
+    const limbs=[]
+    for(const d of [-1,1]){
+      part(head,oval,dress?gold:s,.012,.082,d*.181,.074,.097)
+      part(head,block,i%3?white:ink,.182,.157,d*.079,.053,.071,.119)
+      part(head,block,ink,.214,.157,d*.078,.023,.051,.045)
+      part(head,block,ink,.187,.211,d*.08,.055,.027,.143).rotation.x=-d*.3
+      const leg=group(hips,0,0,d*.112),shin=group(leg,0,-.44,0)
+      part(leg,taper,pants,0,-.201,0,.191,.454)
+      part(shin,taper,dress?s:pants,0,-.188,0,.136,.415)
+      part(shin,oval,ink,.065,-.402,0,.333,.143,.18)
+      const upper=group(chest,0,.48,d*.255*wide),arm=group(upper,0,-.313,0)
+      part(upper,taper,c,0,-.131,0,.177,.369)
+      part(arm,taper,dress?s:c,0,-.13,0,.137,.291)
+      part(arm,disc,dress?gold:white,0,-.248,0,.138,.05)
+      const hand=group(arm,0,-.32,0)
+      part(hand,oval,s,0,0,0,.148,.18,.142)
+      limbs.push({d,leg,shin,upper,arm,hand})
+    }
+    const pts=[[x+.45,z],...path],lengths=[0]
+    for(let k=1;k<pts.length;k++){
+      const a=pts[k-1],b=pts[k]
+      lengths.push(lengths[k-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))
+    }
+    const g={base,hips,chest,head,limbs,mouth,shadow,i,x,z,side,size,rise,go,pts,lengths,speed,hit}
+    guests.push(g)
+    if(hit)drink(g,hit,drinks.length)
+  }
+  // Paths start just beyond each seat, skirt both blackjack tables, then
+  // pass through the real lobby or the service hall and staff shutter.
+  function staff(x,z,rise,go,lane,speed,hit){
+    const aisle=x<19?15.47:x+.78
+    guest(x,z,-1,rise,go,[[aisle,z-.25],[aisle,.99],[lane,.04],[lane,-3.63],[17,-6.56],[12.4,-7],[8,-7],[5,-6]],speed,hit)
+  }
+  function strip(x,z,rise,go,lane,speed,hit){
+    const aisle=x+(z>10?1.16:.72)
+    guest(x,z,1,rise,go,[[aisle,z-.45],[aisle,lane],[14.35,lane],[10.37,7+(lane-7)*2.7],[6,7+(lane-7)*4],[5,12]],speed,hit)
+  }
+  staff(22,3.44,8.62,9.9,19.55,3.33)
+  staff(22,5.13,8.51,10.19,18.45,3.67,5.02)
+  staff(22,6.25,9.41,11.2,17.44,3.55)
+  staff(20.15,4.51,8.31,9.85,19.54,3.64)
+  staff(20.15,5.79,9.12,10.8,18.48,3.15)
+  staff(17.6,5.24,8.83,10.64,17.34,3.44)
+  staff(15.34,5.55,9.33,11.35,18.6,3.33)
+  strip(22,7.89,8.68,11.6,7.13,2.97)
+  strip(22,9.45,9.52,13.35,7.23,3.05,12.72)
+  strip(22,10.99,9.8,12.05,6.94,3.4)
+  strip(20.15,7.99,8.45,10.66,6.62,3.25)
+  strip(20.15,9.45,9.25,12.04,7.42,2.93,8.88)
+  strip(17.6,8.56,9.43,10.61,6.65,3.21)
+  strip(15.34,8.34,8.51,10.41,7.43,3.04)
+  function positionAt(g,d){
+    const {pts,lengths}=g
+    let k=1
+    while(k<pts.length-1&&d>lengths[k])k++
+    const u=clamp((d-lengths[k-1])/(lengths[k]-lengths[k-1]),0,1)
+    const a=pts[k-1],b=pts[k]
+    return [mix(a[0],b[0],u),mix(a[1],b[1],u)]
+  }
+  function animate(g,t){
+    const {base,hips,chest,head,limbs,mouth,shadow,i,x,z,size,rise,go,speed,hit}=g
+    const up=ease(t,rise,rise+.65),push=ease(t,rise-.14,rise+.21)*(1-ease(t,rise+.21,rise+.59))
+    const run=ease(t,go-.12,go+.31)
+    const distance=Math.max(0,t-go)*speed
+    const [px,pz]=positionAt(g,distance),[ax,az]=positionAt(g,distance+.52)
+    const facing=-Math.atan2(6.43-z,26.27-x)
+    const heading=-Math.atan2(az-pz,ax-px)
+    const turn=ease(t,go-.27,go+.09)
+    base.rotation.y=facing+Math.atan2(sin(heading-facing),cos(heading-facing))*turn
+    const xx=px-.45*(1-up),phase=distance*4.87
+    base.position.set(xx,.025,pz)
+    base.scale.setScalar(distance>=g.lengths.at(-1) ? .0001 : size)
+    shadow.position.set(xx,.034,pz)
+    shadow.scale.setScalar(distance<g.lengths.at(-1)?1:.0001)
+    shadow.scale.multiply(shadow.userData.size)
+    const boo=Math.max(ease(t,3.43+i*.031,3.9+i*.04)*(1-ease(t,5.12,5.72)),ease(t,7.47+i*.042,8.38))*(1-run)
+    const wave=sin(t*8+i*3)
+    hips.position.y=mix(.625/size,.901,up)+run*.084*Math.abs(sin(phase))+.018*boo*wave
+    chest.rotation.z=-.14*boo-.56*push-.26*run+.045*wave
+    head.rotation.set(.1*wave*boo,.18*sin(t*5+i)*boo,.13*run+.1*wave*boo)
+    mouth.scale.y=.04+.086*boo
+    const wind=hit?ease(t,hit-1.33,hit-.94)*(1-ease(t,hit-.94,hit-.71)):0
+    const release=hit?ease(t,hit-.94,hit-.71)*(1-ease(t,hit-.68,hit-.24)):0
+    for(const {d,leg,shin,upper,arm} of limbs){
+      const stride=d*sin(phase)
+      leg.rotation.z=(1-up)*1.53+run*(.37+stride*.94)
+      shin.rotation.z=-(1-up)*1.53-run*(.31+Math.max(0,-d*cos(phase))*1.37)
+      const toss=d===1&&hit&&t<hit-.24
+      const complaint=boo*(.83+.31*sin(t*6+i+d))
+      upper.rotation.x=-d*(.16+.45*complaint+.28*wind)
+      upper.rotation.z=run*(.02-stride*.91)+(1-run)*(toss ? .37+2.72*wind+1.12*release:.22+complaint)
+      arm.rotation.z=run*1.38+(1-run)*(toss?1.52-.9*wind-1.31*release:1.28+.52*complaint)
+    }
+  }
+  function drink(g,hit,i){
+    const cup=group(rig),hue=[0x32eaf5,0xff3952,0xffac20][i]
+    part(cup,taper,hue,0,0,0,.19,.266)
+    part(cup,disc,white,0,.132,0,.205,.035)
+    part(cup,disc,red,.021,.217,0,.024,.155).rotation.z=-.21
+    part(cup,disc,white,0,.015,0,.177,.058)
+    const drops=Array.from({length:reduced.matches?10:25},(_,j)=>
+      part(rig,j%4?oval:block,j%4?hue:white,0,0,0,.075,.088))
+    // Compute the launch point directly from the throw pose. Seeking and
+    // low frame rates never depend on seeing the exact release frame.
+    const launch=hit-.71,from=new V()
+    animate(g,launch)
+    g.limbs[1].hand.getWorldPosition(from);from.y+=.09
+    drinks.push({cup,drops,hit,launch,from,g,i})
+  }
+  const tmp=new V()
+  function splash({cup,drops,hit,launch,from,g,i},t){
+    const u=clamp((t-launch)/.71,0,1),age=t-hit
+    const x=26.08,y=[1.87,2.01,1.68][i],z=[6.38,6.46,6.56][i]
+    if(t<launch){
+      g.limbs[1].hand.getWorldPosition(tmp)
+      cup.position.copy(tmp);cup.position.y+=.09
+      cup.rotation.z=0
+    }else if(age<0){
+      cup.position.set(mix(from.x,x,u),mix(from.y,y,u)+u*(1-u)*3.42,mix(from.z,z,u))
+      cup.rotation.z=-u*9
+    }else{
+      cup.position.set(x-age*2.6,Math.max(.42,y+age*1.12-age*age*6.3),z+age*(i%2?1.41:-1.38))
+      cup.rotation.z=-9+age*13
+    }
+    cup.scale.setScalar(1.22*(1-ease(age,.59,.8))+.0001)
+    for(let j=0;j<drops.length;j++){
+      const a=j*2.399+i,r=.059+.022*(j%4)
+      const dt=clamp(age-.013*(j%5),0,.6)
+      const scale=dt<=0 ? .0001:Math.max(.0001,1-ease(dt,.28,.58))
+      const k=.85+.39*(j%6)
+      drops[j].position.set(x-dt*(.2+j%7*.38),Math.max(.34,y+dt*(sin(a)*k+1.45)-dt*dt*6.7),z+dt*cos(a)*k)
+      drops[j].scale.set(r*scale,r*(1+j%3)*scale,r*scale)
+      drops[j].rotation.x=a+dt*6
+    }
+  }
+  bake()
+  function pose(t){
+    staffDoor.position.y=doorHeight+3.8*ease(t,11.9,13.3)
+    for(const g of guests)animate(g,t)
+    for(const item of drinks)splash(item,t)
+    poseBatches()
+  }
+  function dispose(){
+    staffDoor.position.y=doorHeight
+    for(const b of batches.values())b.mesh.dispose()
+    for(const m of palette.values())m.dispose()
+    for(const g of [block,oval,taper,disc,surface])g.dispose()
+    scene.removeFromParent()
+  }
+  return {pose,dispose}
+}
+
+;
+
 // synth-film
 // All three actors use Ballsywood's radio, pause controller and voice mixer.
 const SynthDialogue={
   // The karaoke band shares the cinematic pause/skip channel, with music gain.
+  'synth-fx-walkout':{duration:14.5,text:'Cabaret audience'},
   'synth-band-jackpot':{duration:18,instrumental:true,text:'Mrs. Jackpot'},
   // BEGIN SYNTH TAKES
   'synth-penny-suite':{"duration":3.86,"text":"I got you the presidential suite. At the Has-Been.","mouth":"13233233221332221111112201000000002322131011100"},
@@ -15887,7 +16150,23 @@ function synthBanter(radio,boss){
 }
 
 // The open mic borrows the real cabaret and pauses combat on the film clock.
-function synthKaraoke(root,reduced,radio){
+function synthKaraoke(root,reduced,radio,audience){
+  const audienceKey='synth-fx-walkout',fx=radio.recording(audienceKey)
+  if(!webAudioVoices)fx.preload='auto'
+  let started=false,resumeFX=false
+  function crowdSound(t){
+    if(t>=stop){
+      if(!fx.paused)fx.pause()
+      return
+    }
+    const level=fxLevel.valueAsNumber/100
+    if(fx.volume!==level)fx.volume=level
+    if(!started&&t>=3.5){
+      started=true
+      fx.currentTime=Math.max(0,t-3.5)
+      fx.play().catch(()=>{})
+    }
+  }
   const lyrics=[
     'I married a slot machine!',
     'Prettiest bride you’ve ever seen!',
@@ -15913,16 +16192,21 @@ function synthKaraoke(root,reduced,radio){
     resumeAside=false
   }
   function pause(){
+    resumeFX=!fx.paused
+    if(resumeFX)fx.pause()
     if(aside&&!aside.clip.paused){
       resumeAside=true
       aside.clip.pause()
     }
   }
   function resume(){
+    if(resumeFX)fx.play().catch(()=>{})
+    resumeFX=false
     if(resumeAside&&aside)aside.clip.play().catch(()=>{})
     resumeAside=false
   }
   function crowdWork(t){
+    crowdSound(t)
     const next=patter.find(p=>t>=p.at&&t<p.at+p.line.duration+.18)
     if(next!==aside){
       stopAside()
@@ -15984,6 +16268,12 @@ function synthKaraoke(root,reduced,radio){
     bill.userData.trailerVoice=voice
     body.rotation.set(-.16*raise+.37*big-.25*cut,.13*sway,.09*sway)
     head.rotation.set(.07+.21*big+.05*vibrato-.22*cut-.15*wink-.12*winkCue,.18*sway+.54*shrug-.22*wink,-.15*big+.18*step+.22*wink+.3*winkCue)
+    // He takes a splash as encouragement and doubles down on the bow.
+    if(!reduced.matches)for(const hit of [5.02,8.88,12.72]){
+      const beat=ease(t,hit,hit+.095)*(1-ease(t,hit+.095,hit+.39))
+      head.rotation.z+=.21*beat
+      body.rotation.x+=.14*beat
+    }
     head.rotation.z+=.26*listen
     head.rotation.y+=.55*asideTurn
     for(const {d,arm,elbow} of arms){
@@ -15999,7 +16289,21 @@ function synthKaraoke(root,reduced,radio){
     }
   }
   function frame(t,shot,pan,narrow){
-    if(t<verse+bar){
+    audience.pose(t)
+    if(t<1.46){
+      shot(27.96,2.9,7.9,19,1.24,6.9,45+26*narrow)
+    }else if(t>=3.6&&t<4.45||t>=7.76&&t<8.34){
+      shot(24.61,1.86,6.51,20.32,1.14,6.82,56+22*narrow)
+    }else if(t>=4.45&&t<5.6||t>=8.34&&t<9.4||t>=12.1&&t<13.51){
+      const side=t<8?1:-1
+      shot(24.66,1.86,6.5+side*3.09,25.63,1.68,6.43,42+17*narrow)
+    }else if(t>=9.4&&t<11.24){
+      const u=pan(9.4,11.24)
+      shot(25.17,2.6+.93*u,7.05,19,1.2,7,48+30*narrow)
+    }else if(t>=13.51&&t<15.45||t>=16.5&&t<stop){
+      const u=pan(13.51,stop)
+      shot(23.3+.54*u,4.6,10.77,15.5,1.37,3.41,57+31*narrow)
+    }else if(t<verse+bar){
       const u=pan(0,verse+bar)
       shot(24.35+.45*u,1.62,3.28+.5*u,26,1.57,6.44,42-5*u+23*narrow)
     }else if(t<verse+2*bar){
@@ -16040,15 +16344,17 @@ function synthKaraoke(root,reduced,radio){
   }
   function dispose(){
     stopAside()
+    fx.pause()
+    audience.dispose()
     bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
     bill.removeFromParent()
   }
   pose(0)
-  return {pose,frame,singalong,dispose,cues,duration,pause,resume,crowdWork,preload:patter.map(p=>p.key)}
+  return {pose,frame,singalong,dispose,cues,duration,pause,resume,crowdWork,preload:[patter[0].key,audienceKey,...patter.slice(1).map(p=>p.key)]}
 }
 
 
-function synthFilm(root,radio,neon,sphere,banter,show,report){
+function synthFilm(root,radio,neon,sphere,banter,show,report,walkout){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
@@ -16094,7 +16400,7 @@ function synthFilm(root,radio,neon,sphere,banter,show,report){
     if(kind==='karaoke'){
       for(const f of enemies){hide(f.root);hide(f.shadow)}
       const scene=cut
-      cut.act=synthKaraoke(root,reduced,radio)
+      cut.act=synthKaraoke(root,reduced,radio,walkout())
       length.karaoke=cut.act.duration
       radio.preload([...cut.act.preload,...cut.act.cues.slice(1).map(m=>m[2])],()=>cut===scene)
     }else if(kind==='death'){
@@ -16568,7 +16874,7 @@ function synthCity(root,stash,wrap){
   const practical=PracticalFX.ledger()
   // Revisit the most expensive loss during Penny's checkout shot.
   let loss
-  const cast=synthFilm(root,radio,neon,boss,banter,show,()=>({...practical.report(),focus:loss?.center}))
+  const cast=synthFilm(root,radio,neon,boss,banter,show,()=>({...practical.report(),focus:loss?.center}),()=>synthWalkout(root,reduced,sign,staff[1].shutter))
   // All grounded props share a single soft contact pass. A removed prop
   // retires its own instance when its gameplay volume is destroyed.
   const shadows=[]
