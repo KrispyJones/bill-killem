@@ -2513,7 +2513,7 @@ const BillRig=(()=>{
 // Keys are stable across edits. Only recorded performances are playable.
 const BillPerformance=(()=>{
   // BEGIN TAKE 02
-  const clips={"kill0":{"text":"That's a wrap, space trash!","duration":2.35,"bank":"action"},"sequel":{"text":"You just got cut from the sequel.","duration":2.72,"bank":"action"},"oldman":{"text":"That one's for my old man!","duration":2.27,"bank":"action"},"mop":{"text":"Somebody mop up the supporting cast!","duration":2.8,"bank":"action"},"barrels":{"text":"Two barrels. One handsome devil.","duration":2.81,"bank":"action"},"zap":{"text":"Lights! Camera! Disintegration!","duration":2.9,"bank":"action"},"side":{"text":"Ah! That's my good side!","duration":2.11,"bank":"action"},"face":{"text":"Hey! This face pays the bills!","duration":2.38,"bank":"action"},"mustache":{"text":"You shot my mustache!","duration":1.93,"bank":"action"},"tip1":{"text":"Finally. A stunt I can't do.","duration":2.71,"bank":"club"},"tip2":{"text":"Keep the change. I stole it from space.","duration":3.12,"bank":"club"},"tip3":{"text":"There goes the sequel budget.","duration":2.39,"bank":"club"},"tip4":{"text":"Hey, that's my face on the other side.","duration":3.01,"bank":"club"},"rewrite":{"text":"I read the whole script. Then they printed the other side.","duration":4.01,"bank":"set"},"scream":{"text":"Who screamed? Me. Pretty good, huh?","duration":3.73,"bank":"approved","file":"bill-take-two-03.wav"},"suave":{"text":"Gimme a minute, would ya? I gotta walk past that girl like that didn't hurt.","duration":5.15,"bank":"approved","file":"bill-take-two-09.wav"},"portrait":{"text":"They used my stunt double on the poster! Handsome devil.","duration":3.51,"bank":"set"},"closeup":{"text":"It's not vanity! It's a very expensive face.","duration":3.63,"bank":"set"},"fan":{"text":"You saw that one? Did I live at the end?","duration":3.55,"bank":"set"},"entrance":{"text":"Was that my entrance?","duration":1.06,"bank":"set","file":"bill02-entrance.wav?v=0c421ce80b48"},"sixTakes":{"text":"Hot damn! Six chances to nail this take.","duration":3.18,"bank":"action"},"sequelMess":{"text":"Aw, shit. We needed him for the sequel.","duration":3.14,"bank":"action"},"goodKnee":{"text":"Damn. That was my good knee.","duration":3.25,"bank":"action"},"hairCheck":{"text":"Damn it! How's my hair?","duration":2.53,"bank":"action"},"keepRolling":{"text":"Shit. Keep rolling.","duration":2.46,"bank":"action"},"wideShot":{"text":"Shit! Get a wide shot!","duration":2.12,"bank":"action"},"propFlush1":{"text":"There goes the first draft.","duration":2.45,"bank":"props"},"propStall1":{"text":"Wardrobe! I need pants!","duration":2.63,"bank":"props"},"propMirror1":{"text":"Hey, handsome. You free tonight?","duration":2.94,"bank":"props"},"propTap1":{"text":"Cold! There goes my love scene.","duration":2.46,"bank":"props"},"propTicket1":{"text":"I'm in it, and I still pay?","duration":2.57,"bank":"props"},"propPop1":{"text":"Mmm. Butter... or motor oil?","duration":2.68,"bank":"props"},"propBin1":{"text":"Oh, good! My reviews are in.","duration":2.53,"bank":"props"},"propHorn1":{"text":"Outta the way, parked car!","duration":2.24,"bank":"props"},"propAir1":{"text":"A wind machine! Hair, please!","duration":2.71,"bank":"props"},"propBass1":{"text":"My chest hair's in stereo!","duration":2.37,"bank":"props"},"propPin1":{"text":"I do my own ball handling.","duration":2.61,"bank":"props"},"propPlay1":{"text":"One quarter. Stand back.","duration":2.07,"bank":"props"},"propHit1":{"text":"Ha! Still got it.","duration":1.78,"bank":"props"},"propMiss1":{"text":"The sun was in my eyes. Shut up.","duration":2.52,"bank":"props"},"propSign1":{"text":"Where do you want it, sweetheart?","duration":2.14,"bank":"props"},"propWestern":{"text":"The horse got top billing. Again.","duration":2.7,"bank":"props"},"propSpace":{"text":"That helmet was a salad bowl.","duration":2.39,"bank":"props"},"propCab1":{"text":"Son of a bitch! The meter's running!","duration":2.57,"bank":"props"},"propSign2":{"text":"There you go, kid. That'll be eighty bucks.","duration":2.9,"bank":"props"},"propMirror2":{"text":"Damn. That chin needs its own trailer.","duration":2.78,"bank":"props"},"propHorn2":{"text":"That's my mating call.","duration":2.35,"bank":"props"},"propStall2":{"text":"Nice dressing room. Bit drafty.","duration":2.52,"bank":"props"},"propHit2":{"text":"Bullseye! Anybody see that?","duration":2.41,"bank":"props"},"propFlush2":{"text":"That's a wrap on number two!","duration":2.58,"bank":"props"},"propPop2":{"text":"Hey! Still warm from the first shoot.","duration":2.76,"bank":"props"},"propTicket2":{"text":"One for me. One for my ego.","duration":2.46,"bank":"props"},"propTap2":{"text":"There go my fingerprints.","duration":2.3,"bank":"props"},"propAir2":{"text":"Blow me! That's your cue.","duration":2.48,"bank":"props"},"propPin2":{"text":"That ball had two days till retirement.","duration":2.73,"bank":"props"},"propBass2":{"text":"I can hear my pants!","duration":2.12,"bank":"props"},"propMiss2":{"text":"Okay, who the hell is Triple A?","duration":2.71,"bank":"props"},"propPlay2":{"text":"Oh, they got my good pixel.","duration":1.99,"bank":"props"},"propBin2":{"text":"Hello? Is my agent in?","duration":2.91,"bank":"props"},"propTank":{"text":"She got the tank in the divorce.","duration":2.65,"bank":"props"},"propSwamp":{"text":"The gator did his own stunts.","duration":2.35,"bank":"props"},"propCab2":{"text":"Hey! I asked for non-smoking.","duration":2.74,"bank":"props"},"propPlay3":{"text":"Just you and me, saucer.","duration":2.26,"bank":"props"},"propBin3":{"text":"My old scripts! All of 'em.","duration":2.68,"bank":"props"},"propMirror3":{"text":"Easy, tiger. You're both married.","duration":3.03,"bank":"props"},"propTicket3":{"text":"For that much, I'd better be naked.","duration":2.46,"bank":"props"},"propAir3":{"text":"Ahh. My hairpiece!","duration":2.62,"bank":"props"},"propFlush3":{"text":"Wait a minute. Did it flush back?","duration":2.99,"bank":"props"},"propPin3":{"text":"Tilt? I barely touched her!","duration":2.59,"bank":"props"},"propStall3":{"text":"Anybody in here? Oh, thank God.","duration":2.93,"bank":"props"},"propBass3":{"text":"Turn it up! Down! Down, down!","duration":2.57,"bank":"props"},"propMiss3":{"text":"Stupid game. Got another quarter?","duration":2.6,"bank":"props"},"propTap3":{"text":"Clean hands. Filthy conscience.","duration":2.68,"bank":"props"},"propPop3":{"text":"Six bucks? For a damn kernel?","duration":2.77,"bank":"props"},"propSign3":{"text":"To my biggest fan. Mom?","duration":2.71,"bank":"props"},"propHorn3":{"text":"Move it! Oh. That's my car.","duration":2.62,"bank":"props"},"propHit3":{"text":"Eat it, Mars!","duration":2.47,"bank":"props"},"propCount":{"text":"I sucked. The reviews agreed.","duration":2.86,"bank":"props"},"propTurbo":{"text":"Those cops weren't extras.","duration":2.49,"bank":"props"},"propFlush4":{"text":"Well, shit! It got a sequel!","duration":2.78,"bank":"props"},"kill1":{"text":"Nice try. Die smaller.","duration":2.43,"bank":"action"},"kill2":{"text":"Hey, I got him! Did we get it?","duration":2.9,"bank":"action"},"kill3":{"text":"That was for my dad! He's fine.","duration":3.19,"bank":"action"},"hurt1":{"text":"Ow! Who upgraded the extras?","duration":2.58,"bank":"action"},"hurt2":{"text":"I flinched in character.","duration":2.3,"bank":"action"},"dry":{"text":"Anybody get the number of that planet?","duration":2.65,"bank":"action"},"low":{"text":"Easy, Bill. Get 'em home.","duration":2.81,"bank":"jungle"},"shotgun":{"text":"Oh, sweetheart. You're loaded.","duration":2.85,"bank":"action"},"laser":{"text":"Don't point this at the moon. Again.","duration":3.29,"bank":"action"},"power":{"text":"Lights! How's my hair?","duration":2.34,"bank":"set"},"orbit":{"text":"In space, nobody can hear my agent.","duration":3.02,"bank":"roles"},"kick":{"text":"Sign my boot!","duration":1.55,"bank":"action"},"bounty":{"text":"Bounty's mine. Y'all can split the hat.","duration":3.78,"bank":"west"},"boot":{"text":"That's how we settle a tab out west!","duration":3,"bank":"west"},"pilot":{"text":"Where's my chopper? I validated!","duration":3.04,"bank":"jungle"},"gate":{"text":"Ha! I meant to do that!","duration":2.56,"bank":"roles"},"extraPay":{"text":"Tell payroll I'm playing both parts. Me and the corpse.","duration":3.46,"bank":"set"},"smoke":{"text":"That was my big speech! Can we blow it up again?","duration":4.64,"bank":"jungle"},"sarge":{"text":"Listen up! Nobody dies on my lunch break!","duration":3.23,"bank":"jungle"},"boom":{"text":"Beautiful! We rent that?","duration":2.74,"bank":"action"},"ding":{"text":"That'll buff out. Probably.","duration":2.77,"bank":"roles"},"actor":{"text":"Wait for the smoke... There I am!","duration":3.01,"bank":"action"},"billing":{"text":"Bill Killem. Two L's. One trailer.","duration":2.98,"bank":"set"},"manifest":{"text":"Contents, one handsome bastard. That's me.","duration":3.38,"bank":"set"},"stunt":{"text":"I got a stunt double. He's directing.","duration":3.13,"bank":"roles"},"retake2":{"text":"Who wrote this crap? Oh. I did.","duration":3.54,"bank":"action"}}
+  const clips={"kill0":{"text":"That's a wrap, space trash!","duration":2.35,"bank":"action"},"sequel":{"text":"You just got cut from the sequel.","duration":2.72,"bank":"action"},"oldman":{"text":"That one's for my old man!","duration":2.27,"bank":"action"},"mop":{"text":"Somebody mop up the supporting cast!","duration":2.8,"bank":"action"},"barrels":{"text":"Two barrels. One handsome devil.","duration":2.81,"bank":"action"},"zap":{"text":"Lights! Camera! Disintegration!","duration":2.9,"bank":"action"},"side":{"text":"Ah! That's my good side!","duration":2.11,"bank":"action"},"face":{"text":"Hey! This face pays the bills!","duration":2.38,"bank":"action"},"mustache":{"text":"You shot my mustache!","duration":1.93,"bank":"action"},"tip1":{"text":"Finally. A stunt I can't do.","duration":2.71,"bank":"club"},"tip2":{"text":"Keep the change. I stole it from space.","duration":3.12,"bank":"club"},"tip3":{"text":"There goes the sequel budget.","duration":2.39,"bank":"club"},"tip4":{"text":"Hey, that's my face on the other side.","duration":3.01,"bank":"club"},"rewrite":{"text":"I read the whole script. Then they printed the other side.","duration":4.01,"bank":"set"},"scream":{"text":"Who screamed? Me. Pretty good, huh?","duration":3.73,"bank":"approved","file":"bill-take-two-03.wav"},"suave":{"text":"Gimme a minute, would ya? I gotta walk past that girl like that didn't hurt.","duration":5.15,"bank":"approved","file":"bill-take-two-09.wav"},"portrait":{"text":"They used my stunt double on the poster! Handsome devil.","duration":3.51,"bank":"set"},"closeup":{"text":"It's not vanity! It's a very expensive face.","duration":3.63,"bank":"set"},"fan":{"text":"You saw that one? Did I live at the end?","duration":3.55,"bank":"set"},"entrance":{"text":"Was that my entrance?","duration":1.06,"bank":"set","file":"bill02-entrance.wav?v=0c421ce80b48"},"sixTakes":{"text":"Hot damn! Six chances to nail this take.","duration":3.18,"bank":"action"},"sequelMess":{"text":"Aw, shit. We needed him for the sequel.","duration":3.14,"bank":"action"},"goodKnee":{"text":"Damn. That was my good knee.","duration":3.25,"bank":"action"},"hairCheck":{"text":"Damn it! How's my hair?","duration":2.53,"bank":"action"},"keepRolling":{"text":"Shit. Keep rolling.","duration":2.46,"bank":"action"},"wideShot":{"text":"Shit! Get a wide shot!","duration":2.12,"bank":"action"},"propFlush1":{"text":"There goes the first draft.","duration":2.45,"bank":"props"},"propStall1":{"text":"Wardrobe! I need pants!","duration":2.63,"bank":"props"},"propMirror1":{"text":"Hey, handsome. You free tonight?","duration":2.94,"bank":"props"},"propTap1":{"text":"Cold! There goes my love scene.","duration":2.46,"bank":"props"},"propTicket1":{"text":"I'm in it, and I still pay?","duration":2.57,"bank":"props"},"propPop1":{"text":"Mmm. Butter... or motor oil?","duration":2.68,"bank":"props"},"propBin1":{"text":"Oh, good! My reviews are in.","duration":2.53,"bank":"props"},"propHorn1":{"text":"Outta the way, parked car!","duration":2.24,"bank":"props"},"propAir1":{"text":"A wind machine! Hair, please!","duration":2.71,"bank":"props"},"propBass1":{"text":"My chest hair's in stereo!","duration":2.37,"bank":"props"},"propPin1":{"text":"I do my own ball handling.","duration":2.61,"bank":"props"},"propPlay1":{"text":"One quarter. Stand back.","duration":2.07,"bank":"props"},"propHit1":{"text":"Ha! Still got it.","duration":1.78,"bank":"props"},"propMiss1":{"text":"The sun was in my eyes. Shut up.","duration":2.52,"bank":"props"},"propSign1":{"text":"Where do you want it, sweetheart?","duration":2.14,"bank":"props"},"propWestern":{"text":"The horse got top billing. Again.","duration":2.7,"bank":"props"},"propSpace":{"text":"That helmet was a salad bowl.","duration":2.39,"bank":"props"},"propCab1":{"text":"Son of a bitch! The meter's running!","duration":2.57,"bank":"props"},"propSign2":{"text":"There you go, kid. That'll be eighty bucks.","duration":2.9,"bank":"props"},"propMirror2":{"text":"Damn. That chin needs its own trailer.","duration":2.78,"bank":"props"},"propHorn2":{"text":"That's my mating call.","duration":2.35,"bank":"props"},"propStall2":{"text":"Nice dressing room. Bit drafty.","duration":2.52,"bank":"props"},"propHit2":{"text":"Bullseye! Anybody see that?","duration":2.41,"bank":"props"},"propFlush2":{"text":"That's a wrap on number two!","duration":2.58,"bank":"props"},"propPop2":{"text":"Hey! Still warm from the first shoot.","duration":2.76,"bank":"props"},"propTicket2":{"text":"One for me. One for my ego.","duration":2.46,"bank":"props"},"propTap2":{"text":"There go my fingerprints.","duration":2.3,"bank":"props"},"propAir2":{"text":"Blow me! That's your cue.","duration":2.48,"bank":"props"},"propPin2":{"text":"That ball had two days till retirement.","duration":2.73,"bank":"props"},"propBass2":{"text":"I can hear my pants!","duration":2.12,"bank":"props"},"propMiss2":{"text":"Okay, who the hell is Triple A?","duration":2.71,"bank":"props"},"propPlay2":{"text":"Oh, they got my good pixel.","duration":1.99,"bank":"props"},"propBin2":{"text":"Hello? Is my agent in?","duration":2.91,"bank":"props"},"propTank":{"text":"She got the tank in the divorce.","duration":2.65,"bank":"props"},"propSwamp":{"text":"The gator did his own stunts.","duration":2.35,"bank":"props"},"propCab2":{"text":"Hey! I asked for non-smoking.","duration":2.74,"bank":"props"},"propPlay3":{"text":"Just you and me, saucer.","duration":2.26,"bank":"props"},"propBin3":{"text":"My old scripts! All of 'em.","duration":2.68,"bank":"props"},"propMirror3":{"text":"Easy, tiger. You're both married.","duration":3.03,"bank":"props"},"propTicket3":{"text":"For that much, I'd better be naked.","duration":2.46,"bank":"props"},"propAir3":{"text":"Ahh. My hairpiece!","duration":2.62,"bank":"props"},"propFlush3":{"text":"Wait a minute. Did it flush back?","duration":2.99,"bank":"props"},"propPin3":{"text":"Tilt? I barely touched her!","duration":2.59,"bank":"props"},"propStall3":{"text":"Anybody in here? Oh, thank God.","duration":2.93,"bank":"props"},"propBass3":{"text":"Turn it up! Down! Down, down!","duration":2.57,"bank":"props"},"propMiss3":{"text":"Stupid game. Got another quarter?","duration":2.6,"bank":"props"},"propTap3":{"text":"Clean hands. Filthy conscience.","duration":2.68,"bank":"props"},"propPop3":{"text":"Six bucks? For a damn kernel?","duration":2.77,"bank":"props"},"propSign3":{"text":"To my biggest fan. Mom?","duration":2.71,"bank":"props"},"propHorn3":{"text":"Move it! Oh. That's my car.","duration":2.62,"bank":"props"},"propHit3":{"text":"Eat it, Mars!","duration":2.47,"bank":"props"},"propCount":{"text":"I sucked. The reviews agreed.","duration":2.86,"bank":"props"},"propTurbo":{"text":"Those cops weren't extras.","duration":2.49,"bank":"props"},"propFlush4":{"text":"Well, shit! It got a sequel!","duration":2.78,"bank":"props"},"costTaxi":{"text":"Damn! Was the meter running?","duration":2.48,"bank":"billcost"},"costCar":{"text":"Then why'd he park it in my explosion?","duration":3.12,"bank":"billcost"},"costHorse":{"text":"Get me a horse. A cheap one.","duration":2.7,"bank":"billcost"},"costSeat":{"text":"Relax. Nobody sits through my movies.","duration":2.88,"bank":"billcost"},"costStanding":{"text":"My first standing ovation!","duration":2.44,"bank":"billcost"},"costLights":{"text":"Open a curtain! The sun works for free.","duration":3.17,"bank":"billcost"},"costBulb":{"text":"And I took it out for free. We're even.","duration":2.8,"bank":"billcost"},"costRope":{"text":"Yeah? What's it doing tonight?","duration":2.77,"bank":"billcost"},"costPop":{"text":"Can I do it in installments?","duration":2.61,"bank":"billcost"},"costBass":{"text":"What? You'll have to speak up!","duration":2.64,"bank":"billcost"},"costRental":{"text":"Good news! We won't need it tomorrow.","duration":2.69,"bank":"billcost"},"costCrew":{"text":"Call him back. He's got work.","duration":2.52,"bank":"billcost"},"costInsurance":{"text":"Is it... wow?","duration":2.14,"bank":"billcost"},"costCost":{"text":"No. That's why I hired you.","duration":2.44,"bank":"billcost"},"costDinner":{"text":"Fine. I'll eat the scenery.","duration":2.59,"bank":"billcost"},"costPay":{"text":"You can't. I spent it.","duration":2.55,"bank":"billcost"},"kill1":{"text":"Nice try. Die smaller.","duration":2.43,"bank":"action"},"kill2":{"text":"Hey, I got him! Did we get it?","duration":2.9,"bank":"action"},"kill3":{"text":"That was for my dad! He's fine.","duration":3.19,"bank":"action"},"hurt1":{"text":"Ow! Who upgraded the extras?","duration":2.58,"bank":"action"},"hurt2":{"text":"I flinched in character.","duration":2.3,"bank":"action"},"dry":{"text":"Anybody get the number of that planet?","duration":2.65,"bank":"action"},"low":{"text":"Easy, Bill. Get 'em home.","duration":2.81,"bank":"jungle"},"shotgun":{"text":"Oh, sweetheart. You're loaded.","duration":2.85,"bank":"action"},"laser":{"text":"Don't point this at the moon. Again.","duration":3.29,"bank":"action"},"power":{"text":"Lights! How's my hair?","duration":2.34,"bank":"set"},"orbit":{"text":"In space, nobody can hear my agent.","duration":3.02,"bank":"roles"},"kick":{"text":"Sign my boot!","duration":1.55,"bank":"action"},"bounty":{"text":"Bounty's mine. Y'all can split the hat.","duration":3.78,"bank":"west"},"boot":{"text":"That's how we settle a tab out west!","duration":3,"bank":"west"},"pilot":{"text":"Where's my chopper? I validated!","duration":3.04,"bank":"jungle"},"gate":{"text":"Ha! I meant to do that!","duration":2.56,"bank":"roles"},"extraPay":{"text":"Tell payroll I'm playing both parts. Me and the corpse.","duration":3.46,"bank":"set"},"smoke":{"text":"That was my big speech! Can we blow it up again?","duration":4.64,"bank":"jungle"},"sarge":{"text":"Listen up! Nobody dies on my lunch break!","duration":3.23,"bank":"jungle"},"boom":{"text":"Beautiful! We rent that?","duration":2.74,"bank":"action"},"ding":{"text":"That'll buff out. Probably.","duration":2.77,"bank":"roles"},"actor":{"text":"Wait for the smoke... There I am!","duration":3.01,"bank":"action"},"billing":{"text":"Bill Killem. Two L's. One trailer.","duration":2.98,"bank":"set"},"manifest":{"text":"Contents, one handsome bastard. That's me.","duration":3.38,"bank":"set"},"stunt":{"text":"I got a stunt double. He's directing.","duration":3.13,"bank":"roles"},"retake2":{"text":"Who wrote this crap? Oh. I did.","duration":3.54,"bank":"action"}}
 
   const ballsywood={1:'sixTakes',kill:'sequelMess',kick:'goodKnee',damage:'hairCheck',low:'keepRolling',boom:'wideShot'}
   const reads={
@@ -2847,7 +2847,7 @@ function billIndex(event){
 }
 function updateBillVoice(dt){
   voiceClock+=dt
-  if(midnight?.lot?.radio&&(midnight.lot.radio.live||midnight.lot.story.pending)){
+  if(midnight?.lot?.radio&&(midnight.lot.radio.live||midnight.lot.radio.budgeting||midnight.lot.story.pending)){
     pendingCallout=null
     return
   }
@@ -8713,7 +8713,23 @@ const BallsywoodLines=Object.freeze({
   "penny-direction": "See how Roxy takes direction? Give that a go.",
   "penny-roxy": "Right. Roxy’s doing her own stunts. That’s one of you.",
   "penny-contract": "Sod it. I’m signing her.",
-  "penny-bin": "Yes, Bill. You’re talking into a bin."
+  "penny-bin": "Yes, Bill. You’re talking into a bin.",
+  "penny-cost-taxi": "Eighteen grand. For a bloody taxi.",
+  "penny-cost-car": "Bill. That was the producer’s car.",
+  "penny-cost-horse": "That’s it. We’re out of cars.",
+  "penny-cost-seat": "Those seats are four hundred quid apiece!",
+  "penny-cost-standing": "At this rate, they’ll have to stand.",
+  "penny-cost-lights": "There goes the lighting budget.",
+  "penny-cost-bulb": "I just paid to have that fitted.",
+  "penny-cost-rope": "That velvet rope cost more than your suit.",
+  "penny-cost-pop": "You’re paying for that popcorn.",
+  "penny-cost-bass": "That speaker was on loan, Bill!",
+  "penny-cost-rental": "We rent that by the day.",
+  "penny-cost-crew": "Bill, we paid a man to build that.",
+  "penny-cost-insurance": "The insurance company would like a word.",
+  "penny-cost-cost": "Do you know how much this shit costs?",
+  "penny-cost-dinner": "Well done. You’ve just blown the catering budget.",
+  "penny-cost-pay": "That’s coming out of your pay, Bill."
 })
 const BallsywoodCues=Object.freeze({
   "penny-call": 1.77,
@@ -8727,7 +8743,23 @@ const BallsywoodCues=Object.freeze({
   "penny-direction": 3.59,
   "penny-roxy": 3.26,
   "penny-contract": 2.51,
-  "penny-bin": 3.23
+  "penny-bin": 3.23,
+  "penny-cost-taxi": 3.17,
+  "penny-cost-car": 2.71,
+  "penny-cost-horse": 2.38,
+  "penny-cost-seat": 3.15,
+  "penny-cost-standing": 2.89,
+  "penny-cost-lights": 2.86,
+  "penny-cost-bulb": 2.88,
+  "penny-cost-rope": 3.14,
+  "penny-cost-pop": 2.39,
+  "penny-cost-bass": 2.71,
+  "penny-cost-rental": 2.53,
+  "penny-cost-crew": 2.9,
+  "penny-cost-insurance": 3.12,
+  "penny-cost-cost": 3.22,
+  "penny-cost-dinner": 3.35,
+  "penny-cost-pay": 2.83
 })
 const PennyMouth=Object.freeze({
   "penny-call": "1332100000000211221100",
@@ -8741,7 +8773,23 @@ const PennyMouth=Object.freeze({
   "penny-direction": "01223331222112321221000000000000131331111100",
   "penny-roxy": "0332000000023112132332123112101310122100",
   "penny-contract": "0011332200000000023213211122100",
-  "penny-bin": "133112332100000000000221331222132222110"
+  "penny-bin": "133112332100000000000221331222132222110",
+  "penny-cost-taxi": "131012221233321110002312311113311222100",
+  "penny-cost-car": "133200000000000222212232121232210",
+  "penny-cost-horse": "02101220000001233311133321100",
+  "penny-cost-seat": "03321221123102332221211121201232111100",
+  "penny-cost-standing": "03111112210100002312101111333111000",
+  "penny-cost-lights": "01100000000023223123321212212210100",
+  "penny-cost-bulb": "03200132100122201123033101201222000",
+  "penny-cost-rope": "03300331221332012211222223331113210100",
+  "penny-cost-pop": "02330133321223310131011121100",
+  "penny-cost-bass": "032112211312132112333211023211100",
+  "penny-cost-rental": "0111221002320002332220222211100",
+  "penny-cost-crew": "03331000011022132332101122101110000",
+  "penny-cost-insurance": "01211133311012011111112330122333210000",
+  "penny-cost-cost": "011111232113322310102111220012321001100",
+  "penny-cost-dinner": "02323331000100231002321101211111211210000",
+  "penny-cost-pay": "0320112223321203311333210222221110"
 })
 
 ;
@@ -8828,7 +8876,10 @@ const pennyPortrait=(()=>{
   const asides={
     'penny-exposure':1.72,'penny-receipt':.99,'penny-trilogy':.65,
     'penny-star':1.02,'penny-commission':.64,'penny-face':.37,
-    'penny-direction':1.77,'penny-roxy':2.34,'penny-bin':.89
+    'penny-direction':1.77,'penny-roxy':2.34,'penny-bin':.89,
+    'penny-cost-taxi':1.42,'penny-cost-car':.48,'penny-cost-horse':.57,
+    'penny-cost-standing':.95,'penny-cost-lights':.31,'penny-cost-crew':.39,
+    'penny-cost-cost':1.78,'penny-cost-pay':1.92
   }
   function portrait(eyes,mouth){
     const canvas=document.createElement('canvas')
@@ -9025,12 +9076,17 @@ const ballsywoodRadio=(()=>{
     }
     return draw(kind,kind==='Flush'?4:3)
   }
+  const damageLines={
+    upholstery:['Seat','Standing'],glass:['Lights','Bulb'],velvet:['Rope'],
+    paper:['Pop'],speaker:['Bass'],metal:['Rental'],wood:['Crew']
+  }
+  const overruns=[[2,'Insurance'],[4,'Cost'],[7,'Dinner'],[10,'Pay']]
   function channel(reduced){
     for(const [key,text] of [...Object.entries(BallsywoodLines),...Object.entries(narrator).map(([k,[line]])=>[k,line])]){
       if(slots.has(key))continue
       const audio=new Audio()
       // The edited intro already includes this take in its dialogue stem.
-      audio.preload=webAudioVoices||key==='opening'?'none':'auto'
+      audio.preload=webAudioVoices||key==='opening'||key.startsWith('penny-cost-')?'none':'auto'
       audio.src='voice/lot-'+key+'.wav'
       slots.set(key,voices.length)
       voices.push(audio);subtitles.push(text)
@@ -9039,6 +9095,34 @@ const ballsywoodRadio=(()=>{
       return speak('Penny',key,BallsywoodLines[key],priority)
     }
     let live=null,duckUntil=0,waiting=null
+    const spent=new Set()
+    let broken=0,cars=0,invoice=null,nextInvoice=0
+    // Count once per destroyed object, including collateral damage. Reserve a
+    // single beat after the blast so the usual explosion quip can't jump in.
+    function damage(kind){
+      broken++
+      const car=kind==='taxi'||kind==='car'
+      if(car)cars++
+      if(voiceClock<nextInvoice||waiting||midnight.lot.story.pending||midnight.lot.cast.cut)return
+      const specific=car?[cars===3?'Horse':kind==='taxi'?'Taxi':'Car']:damageLines[kind]
+      let id=specific?.find(k=>!spent.has(k))
+      const priority=id?(car?3:2):1
+      if(!id)id=overruns.find(([limit,k])=>broken>=limit&&!spent.has(k))?.[1]
+      if(!id||invoice&&invoice.priority>=priority&&id!=='Horse')return
+      invoice={id,priority,at:voiceClock+(car?.72:.4),expires:voiceClock+3.2}
+    }
+    function tryInvoice(){
+      if(!invoice)return
+      if(voiceClock>invoice.expires||midnight.lot.story.pending||midnight.lot.cast.cut){invoice=null;return}
+      if(voiceClock<invoice.at||live||speaking!==null)return
+      const {id}=invoice
+      const duration=agent('penny-cost-'+id.toLowerCase())
+      if(!duration)return
+      spent.add(id)
+      live.comeback='cost'+id
+      nextInvoice=voiceClock+duration+BillPerformance.clips[live.comeback].duration+4.2
+      voices[lineIndex[live.comeback]].load?.()?.catch(()=>{})
+    }
     function speak(actor,key,text,priority=false){
       const index=actor==='Bill'?lineIndex[key]:slots.get(key)
       const duration=actor==='Bill'?BillPerformance.clips[key].duration:narrator[key]?.[1]??BallsywoodCues[key]
@@ -9046,7 +9130,7 @@ const ballsywoodRadio=(()=>{
       // Incidental one-liners can wait for another kill. Only deliberate
       // interactions and cinematic dialogue can take over an active voice.
       if(!priority&&(speaking!==null||live||pendingCallout))return false
-      waiting=null
+      waiting=invoice=null
       silenceBill()
       live={actor,key,text,index,start:voiceClock,duration}
       duckUntil=voiceClock+duration+.12
@@ -9057,6 +9141,8 @@ const ballsywoodRadio=(()=>{
     // A fast second click (notably an arcade result) gets a single reply
     // slot. Don't cut a sentence in half or build a backlog during combat.
     function prop(kind,film){
+      invoice=null
+      if(live)live.comeback=null
       waiting={kind,film,expires:voiceClock+3.4}
       tryProp()
     }
@@ -9069,11 +9155,15 @@ const ballsywoodRadio=(()=>{
     }
     function tick(){
       if(live&&voiceClock>=duckUntil&&speaking!==live.index){
-        const answer=live.key==='propBin2'&&!waiting&&!midnight.lot.story.pending
+        const {key,comeback}=live
         live=null
-        if(answer)agent('penny-bin')
+        if(!waiting&&!midnight.lot.story.pending&&!midnight.lot.cast.cut){
+          if(comeback)speak('Bill',comeback,BillPerformance.clips[comeback].text)
+          else if(key==='propBin2')agent('penny-bin')
+        }
       }
       tryProp()
+      tryInvoice()
     }
     function draw(w,h,rect,text,cinema=false,tip=null){
       if(!live)return false
@@ -9117,13 +9207,14 @@ const ballsywoodRadio=(()=>{
       rect(x+3,y+height-2,(size-3)*T.MathUtils.clamp(1-(voiceClock-start)/duration,0,1),2,color)
       return true
     }
-    return {speak,agent,prop,tick,draw,narrate(key){speak('Announcer',key,narrator[key][0],true)},
+    return {speak,agent,prop,damage,tick,draw,narrate(key){speak('Announcer',key,narrator[key][0],true)},
       clear(){
         silenceBill()
-        live=waiting=null
+        live=waiting=invoice=null
       },
       get live(){return live},
-      dispose(){live=waiting=null}
+      get budgeting(){return !!invoice},
+      dispose(){live=waiting=invoice=null}
     }
   }
   return channel
@@ -10137,7 +10228,7 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
 // ballsywood-breakables
 // Ballsywood shootable dressing. Only explicitly registered objects participate.
 // A shot volume can be bigger than a movement hull, or have no hull at all.
-function ballsywoodBreakables(city,moving,reduced){
+function ballsywoodBreakables(city,moving,reduced,onDestroyed){
   const pieces=[],chips=[],shapes=new Map(),point=new V()
   const types={
     upholstery:[22,0xbb2258,0xffbb64],wood:[36,0xb47244,0xeeb55a],
@@ -10258,6 +10349,7 @@ function ballsywoodBreakables(city,moving,reduced){
       return
     }
     item.gone=true
+    onDestroyed(item.budget??item.kind)
     for(const part of item.parts){
       if(part.hide)part.hide()
       else part.visible=false
@@ -11954,7 +12046,7 @@ function ballsywood(root,makeItem){
   const props=ballsywoodProps({city,card,label,art,moving,shell,loft,reduced})
   const useProps=ballsywoodUse({city,props,art,card,moving,reduced,loft,quip:(kind,film)=>radio.prop(kind,film)})
   const {skyline,palm}=city
-  const breakables=ballsywoodBreakables(city,moving,reduced)
+  const breakables=ballsywoodBreakables(city,moving,reduced,kind=>radio.damage(kind))
   function dressing(kind,name,x,y,z,hull=null,yaw=0,variant=0,scale=null){
     if(hull)solids.push(hull)
     const floor=x<120&&y>4?roof:x>291&&z<183?loft:0
@@ -11966,6 +12058,7 @@ function ballsywood(root,makeItem){
     if(taxi)boxes.push(cap(x,1.63,z,2.5,.42,1.85))
     const body=breakables.add('car',boxes,[vehicle],hulls)
     body.paint=coat
+    if(taxi)body.budget='taxi'
     useProps.horn(x,z,coat===0x318ba4?1:-1,taxi,body)
     return {body,engine}
   }
@@ -12139,6 +12232,7 @@ function ballsywood(root,makeItem){
   for(const [x,z] of [[168,163],[169,238],[170,315],[232,232],[232,128],[138,52]])palm(x,z)
   for(const [x,z] of [[123,124],[174,330],[240,269],[232,152],[172,219],[172,288],[202,72]]){
     const post=dressing('metal','Streetlight',x,0,z,cap(x,2.92,z,.69,5.84,.69))
+    post.budget='glass'
     // Only the pole and crossbar catch shots. Leave air below the lamp clear.
     post.boxes=[post.hulls[0],cap(x,5.77,z,7,.7,2),cap(x,1.93,z,2.9,.78,1)]
     for(const s of [-1,1])post.parts.push(label(x,1.93,z+s*.48,2.88,.78,'NO PARKING',s===1?0:N,'#ffdad5','#911528',moving))
