@@ -2512,7 +2512,7 @@ const BillRig=(()=>{
 // Keys are stable across edits. Only recorded performances are playable.
 const BillPerformance=(()=>{
   // BEGIN TAKE 02
-  const clips={"kill0":{"text":"That's a wrap, space trash!","duration":2.35,"bank":"action"},"sequel":{"text":"You just got cut from the sequel.","duration":2.72,"bank":"action"},"oldman":{"text":"That one's for my old man!","duration":2.27,"bank":"action"},"mop":{"text":"Somebody mop up the supporting cast!","duration":2.8,"bank":"action"},"barrels":{"text":"Two barrels. One handsome devil.","duration":2.81,"bank":"action"},"zap":{"text":"Lights! Camera! Disintegration!","duration":2.9,"bank":"action"},"side":{"text":"Ah! That's my good side!","duration":2.11,"bank":"action"},"face":{"text":"Hey! This face pays the bills!","duration":2.38,"bank":"action"},"mustache":{"text":"You shot my mustache!","duration":1.93,"bank":"action"},"tip1":{"text":"Finally. A stunt I can't do.","duration":2.71,"bank":"club"},"tip2":{"text":"Keep the change. I stole it from space.","duration":3.12,"bank":"club"},"tip3":{"text":"There goes the sequel budget.","duration":2.39,"bank":"club"},"tip4":{"text":"Hey, that's my face on the other side.","duration":3.01,"bank":"club"},"rewrite":{"text":"I read the whole script. Then they printed the other side.","duration":4.01,"bank":"set"},"scream":{"text":"Who screamed? Me. Pretty good, huh?","duration":3.73,"bank":"approved","file":"bill-take-two-03.wav"},"suave":{"text":"Gimme a minute, would ya? I gotta walk past that girl like that didn't hurt.","duration":5.15,"bank":"approved","file":"bill-take-two-09.wav"},"portrait":{"text":"They used my stunt double on the poster! Handsome devil.","duration":3.51,"bank":"set"},"closeup":{"text":"It's not vanity! It's a very expensive face.","duration":3.63,"bank":"set"},"fan":{"text":"You saw that one? Did I live at the end?","duration":3.55,"bank":"set"},"entrance":{"text":"Was that my entrance?","duration":1.06,"bank":"set","file":"bill02-entrance.wav?v=0c421ce80b48"},"sixTakes":{"text":"Hot damn! Six chances to nail this take.","duration":3.18,"bank":"action"},"sequelMess":{"text":"Aw, shit. We needed him for the sequel.","duration":3.14,"bank":"action"},"goodKnee":{"text":"Damn. That was my good knee.","duration":3.25,"bank":"action"},"hairCheck":{"text":"Damn it! How's my hair?","duration":2.53,"bank":"action"},"keepRolling":{"text":"Shit. Keep rolling.","duration":2.46,"bank":"action"},"wideShot":{"text":"Shit! Get a wide shot!","duration":2.12,"bank":"action"},"kill1":{"text":"Nice try. Die smaller.","duration":2.43,"bank":"action"},"kill2":{"text":"Hey, I got him! Did we get it?","duration":2.9,"bank":"action"},"kill3":{"text":"That was for my dad! He's fine.","duration":3.19,"bank":"action"},"hurt1":{"text":"Ow! Who upgraded the extras?","duration":2.58,"bank":"action"},"hurt2":{"text":"I flinched in character.","duration":2.3,"bank":"action"},"dry":{"text":"Anybody get the number of that planet?","duration":2.65,"bank":"action"},"low":{"text":"Easy, Bill. Get 'em home.","duration":2.81,"bank":"jungle"},"shotgun":{"text":"Oh, sweetheart. You're loaded.","duration":2.85,"bank":"action"},"laser":{"text":"Don't point this at the moon. Again.","duration":3.29,"bank":"action"},"power":{"text":"Lights! How's my hair?","duration":2.34,"bank":"set"},"orbit":{"text":"In space, nobody can hear my agent.","duration":3.02,"bank":"roles"},"kick":{"text":"Sign my boot!","duration":1.55,"bank":"action"},"bounty":{"text":"Bounty's mine. Y'all can split the hat.","duration":3.78,"bank":"west"},"boot":{"text":"That's how we settle a tab out west!","duration":3,"bank":"west"},"pilot":{"text":"Where's my chopper? I validated!","duration":3.04,"bank":"jungle"},"gate":{"text":"Ha! I meant to do that!","duration":2.56,"bank":"roles"},"extraPay":{"text":"Tell payroll I'm playing both parts. Me and the corpse.","duration":3.46,"bank":"set"},"smoke":{"text":"That was my big speech! Can we blow it up again?","duration":4.64,"bank":"jungle"},"sarge":{"text":"Listen up! Nobody dies on my lunch break!","duration":3.23,"bank":"jungle"},"boom":{"text":"Beautiful! We rent that?","duration":2.74,"bank":"action"},"ding":{"text":"That'll buff out. Probably.","duration":2.77,"bank":"roles"},"actor":{"text":"Wait for the smoke... There I am!","duration":3.01,"bank":"action"},"billing":{"text":"Bill Killem. Two L's. One trailer.","duration":2.98,"bank":"set"},"manifest":{"text":"Contents, one handsome bastard. That's me.","duration":3.38,"bank":"set"},"stunt":{"text":"I got a stunt double. He's directing.","duration":3.13,"bank":"roles"},"retake2":{"text":"Who wrote this crap? Oh. I did.","duration":3.54,"bank":"action"}}
+  const clips={"kill0":{"text":"That's a wrap, space trash!","duration":2.35,"bank":"action"},"sequel":{"text":"You just got cut from the sequel.","duration":2.72,"bank":"action"},"oldman":{"text":"That one's for my old man!","duration":2.27,"bank":"action"},"mop":{"text":"Somebody mop up the supporting cast!","duration":2.8,"bank":"action"},"barrels":{"text":"Two barrels. One handsome devil.","duration":2.81,"bank":"action"},"zap":{"text":"Lights! Camera! Disintegration!","duration":2.9,"bank":"action"},"side":{"text":"Ah! That's my good side!","duration":2.11,"bank":"action"},"face":{"text":"Hey! This face pays the bills!","duration":2.38,"bank":"action"},"mustache":{"text":"You shot my mustache!","duration":1.93,"bank":"action"},"tip1":{"text":"Finally. A stunt I can't do.","duration":2.71,"bank":"club"},"tip2":{"text":"Keep the change. I stole it from space.","duration":3.12,"bank":"club"},"tip3":{"text":"There goes the sequel budget.","duration":2.39,"bank":"club"},"tip4":{"text":"Hey, that's my face on the other side.","duration":3.01,"bank":"club"},"rewrite":{"text":"I read the whole script. Then they printed the other side.","duration":4.01,"bank":"set"},"scream":{"text":"Who screamed? Me. Pretty good, huh?","duration":3.73,"bank":"approved","file":"bill-take-two-03.wav"},"suave":{"text":"Gimme a minute, would ya? I gotta walk past that girl like that didn't hurt.","duration":5.15,"bank":"approved","file":"bill-take-two-09.wav"},"portrait":{"text":"They used my stunt double on the poster! Handsome devil.","duration":3.51,"bank":"set"},"closeup":{"text":"It's not vanity! It's a very expensive face.","duration":3.63,"bank":"set"},"fan":{"text":"You saw that one? Did I live at the end?","duration":3.55,"bank":"set"},"entrance":{"text":"Was that my entrance?","duration":1.06,"bank":"set","file":"bill02-entrance.wav?v=0c421ce80b48"},"sixTakes":{"text":"Hot damn! Six chances to nail this take.","duration":3.18,"bank":"action"},"sequelMess":{"text":"Aw, shit. We needed him for the sequel.","duration":3.14,"bank":"action"},"goodKnee":{"text":"Damn. That was my good knee.","duration":3.25,"bank":"action"},"hairCheck":{"text":"Damn it! How's my hair?","duration":2.53,"bank":"action"},"keepRolling":{"text":"Shit. Keep rolling.","duration":2.46,"bank":"action"},"wideShot":{"text":"Shit! Get a wide shot!","duration":2.12,"bank":"action"},"propFlush1":{"text":"There goes the first draft.","duration":2.45,"bank":"props"},"propStall1":{"text":"Wardrobe! I need pants!","duration":2.63,"bank":"props"},"propMirror1":{"text":"Hey, handsome. You free tonight?","duration":2.94,"bank":"props"},"propTap1":{"text":"Cold! There goes my love scene.","duration":2.46,"bank":"props"},"propTicket1":{"text":"I'm in it, and I still pay?","duration":2.57,"bank":"props"},"propPop1":{"text":"Mmm. Butter... or motor oil?","duration":2.68,"bank":"props"},"propBin1":{"text":"Oh, good! My reviews are in.","duration":2.53,"bank":"props"},"propHorn1":{"text":"Outta the way, parked car!","duration":2.24,"bank":"props"},"propAir1":{"text":"A wind machine! Hair, please!","duration":2.71,"bank":"props"},"propBass1":{"text":"My chest hair's in stereo!","duration":2.37,"bank":"props"},"propPin1":{"text":"I do my own ball handling.","duration":2.61,"bank":"props"},"propPlay1":{"text":"One quarter. Stand back.","duration":2.07,"bank":"props"},"propHit1":{"text":"Ha! Still got it.","duration":1.78,"bank":"props"},"propMiss1":{"text":"The sun was in my eyes. Shut up.","duration":2.52,"bank":"props"},"propSign1":{"text":"Where do you want it, sweetheart?","duration":2.14,"bank":"props"},"propWestern":{"text":"The horse got top billing. Again.","duration":2.7,"bank":"props"},"propSpace":{"text":"That helmet was a salad bowl.","duration":2.39,"bank":"props"},"propCab1":{"text":"Son of a bitch! The meter's running!","duration":2.57,"bank":"props"},"propSign2":{"text":"There you go, kid. That'll be eighty bucks.","duration":2.9,"bank":"props"},"propMirror2":{"text":"Damn. That chin needs its own trailer.","duration":2.78,"bank":"props"},"propHorn2":{"text":"That's my mating call.","duration":2.35,"bank":"props"},"propStall2":{"text":"Nice dressing room. Bit drafty.","duration":2.52,"bank":"props"},"propHit2":{"text":"Bullseye! Anybody see that?","duration":2.41,"bank":"props"},"propFlush2":{"text":"That's a wrap on number two!","duration":2.58,"bank":"props"},"propPop2":{"text":"Hey! Still warm from the first shoot.","duration":2.76,"bank":"props"},"propTicket2":{"text":"One for me. One for my ego.","duration":2.46,"bank":"props"},"propTap2":{"text":"There go my fingerprints.","duration":2.3,"bank":"props"},"propAir2":{"text":"Blow me! That's your cue.","duration":2.48,"bank":"props"},"propPin2":{"text":"That ball had two days till retirement.","duration":2.73,"bank":"props"},"propBass2":{"text":"I can hear my pants!","duration":2.12,"bank":"props"},"propMiss2":{"text":"Okay, who the hell is Triple A?","duration":2.71,"bank":"props"},"propPlay2":{"text":"Oh, they got my good pixel.","duration":1.99,"bank":"props"},"propBin2":{"text":"Hello? Is my agent in?","duration":2.91,"bank":"props"},"propTank":{"text":"She got the tank in the divorce.","duration":2.65,"bank":"props"},"propSwamp":{"text":"The gator did his own stunts.","duration":2.35,"bank":"props"},"propCab2":{"text":"Hey! I asked for non-smoking.","duration":2.74,"bank":"props"},"propPlay3":{"text":"Just you and me, saucer.","duration":2.26,"bank":"props"},"propBin3":{"text":"My old scripts! All of 'em.","duration":2.68,"bank":"props"},"propMirror3":{"text":"Easy, tiger. You're both married.","duration":3.03,"bank":"props"},"propTicket3":{"text":"For that much, I'd better be naked.","duration":2.46,"bank":"props"},"propAir3":{"text":"Ahh. My hairpiece!","duration":2.62,"bank":"props"},"propFlush3":{"text":"Wait a minute. Did it flush back?","duration":2.99,"bank":"props"},"propPin3":{"text":"Tilt? I barely touched her!","duration":2.59,"bank":"props"},"propStall3":{"text":"Anybody in here? Oh, thank God.","duration":2.93,"bank":"props"},"propBass3":{"text":"Turn it up! Down! Down, down!","duration":2.57,"bank":"props"},"propMiss3":{"text":"Stupid game. Got another quarter?","duration":2.6,"bank":"props"},"propTap3":{"text":"Clean hands. Filthy conscience.","duration":2.68,"bank":"props"},"propPop3":{"text":"Six bucks? For a damn kernel?","duration":2.77,"bank":"props"},"propSign3":{"text":"To my biggest fan. Mom?","duration":2.71,"bank":"props"},"propHorn3":{"text":"Move it! Oh. That's my car.","duration":2.62,"bank":"props"},"propHit3":{"text":"Eat it, Mars!","duration":2.47,"bank":"props"},"propCount":{"text":"I sucked. The reviews agreed.","duration":2.86,"bank":"props"},"propTurbo":{"text":"Those cops weren't extras.","duration":2.49,"bank":"props"},"propFlush4":{"text":"Well, shit! It got a sequel!","duration":2.78,"bank":"props"},"kill1":{"text":"Nice try. Die smaller.","duration":2.43,"bank":"action"},"kill2":{"text":"Hey, I got him! Did we get it?","duration":2.9,"bank":"action"},"kill3":{"text":"That was for my dad! He's fine.","duration":3.19,"bank":"action"},"hurt1":{"text":"Ow! Who upgraded the extras?","duration":2.58,"bank":"action"},"hurt2":{"text":"I flinched in character.","duration":2.3,"bank":"action"},"dry":{"text":"Anybody get the number of that planet?","duration":2.65,"bank":"action"},"low":{"text":"Easy, Bill. Get 'em home.","duration":2.81,"bank":"jungle"},"shotgun":{"text":"Oh, sweetheart. You're loaded.","duration":2.85,"bank":"action"},"laser":{"text":"Don't point this at the moon. Again.","duration":3.29,"bank":"action"},"power":{"text":"Lights! How's my hair?","duration":2.34,"bank":"set"},"orbit":{"text":"In space, nobody can hear my agent.","duration":3.02,"bank":"roles"},"kick":{"text":"Sign my boot!","duration":1.55,"bank":"action"},"bounty":{"text":"Bounty's mine. Y'all can split the hat.","duration":3.78,"bank":"west"},"boot":{"text":"That's how we settle a tab out west!","duration":3,"bank":"west"},"pilot":{"text":"Where's my chopper? I validated!","duration":3.04,"bank":"jungle"},"gate":{"text":"Ha! I meant to do that!","duration":2.56,"bank":"roles"},"extraPay":{"text":"Tell payroll I'm playing both parts. Me and the corpse.","duration":3.46,"bank":"set"},"smoke":{"text":"That was my big speech! Can we blow it up again?","duration":4.64,"bank":"jungle"},"sarge":{"text":"Listen up! Nobody dies on my lunch break!","duration":3.23,"bank":"jungle"},"boom":{"text":"Beautiful! We rent that?","duration":2.74,"bank":"action"},"ding":{"text":"That'll buff out. Probably.","duration":2.77,"bank":"roles"},"actor":{"text":"Wait for the smoke... There I am!","duration":3.01,"bank":"action"},"billing":{"text":"Bill Killem. Two L's. One trailer.","duration":2.98,"bank":"set"},"manifest":{"text":"Contents, one handsome bastard. That's me.","duration":3.38,"bank":"set"},"stunt":{"text":"I got a stunt double. He's directing.","duration":3.13,"bank":"roles"},"retake2":{"text":"Who wrote this crap? Oh. I did.","duration":3.54,"bank":"action"}}
 
   const ballsywood={1:'sixTakes',kill:'sequelMess',kick:'goodKnee',damage:'hairCheck',low:'keepRolling',boom:'wideShot'}
   const reads={
@@ -8795,6 +8795,44 @@ const ballsywoodRadio=(()=>{
     opening:['Ballsywood. Opening night. The aliens stole the show.',5.606],
     'take-two':['Bill Killem: Take Two',4.221]
   }
+  // Keep the decks across retakes. All fixtures of one type share their
+  // unplayed lines, including all four aim points on each vehicle.
+  const films=['Western','Space','Tank','Swamp','Count','Turbo']
+  const decks=new Map(),lastPlayed=new Map()
+  let sequence=0
+  function pickProp(kind,film){
+    function draw(bank,size=3){
+      let deck=decks.get(bank)
+      if(!deck?.length){
+        deck=Array.from({length:size},(_,i)=>'prop'+bank+(i+1))
+        decks.set(bank,deck)
+      }
+      // Never restart a deck with the previous punchline, even after a retry.
+      const previous=lastPlayed.get(bank)
+      const pool=deck.filter(k=>k!==previous)
+      const key=pool[Math.floor(Math.random()*pool.length)]
+      deck.splice(deck.indexOf(key),1)
+      lastPlayed.set(bank,key)
+      return key
+    }
+    sequence++
+    if(kind==='Sign'){
+      // The first encounter with a film gets its own story. At another
+      // copy, rotate the autograph bits before returning to that anecdote.
+      const key='prop'+films[film]
+      if(sequence-(lastPlayed.get(key)??-10)>6){
+        lastPlayed.set(key,sequence)
+        return key
+      }
+    }
+    if(kind==='Cab'){
+      // Give the burnt cab both meter jokes and the regular horn repertoire.
+      const count=lastPlayed.get('cabVisits')||0
+      lastPlayed.set('cabVisits',count+1)
+      return count%3===2?draw('Horn'):draw('Cab',2)
+    }
+    return draw(kind,kind==='Flush'?4:3)
+  }
   function channel(dancers){
     for(const [key,text] of [...Object.entries(BallsywoodLines),...Object.entries(narrator).map(([k,[line]])=>[k,line])]){
       if(slots.has(key))continue
@@ -8809,7 +8847,7 @@ const ballsywoodRadio=(()=>{
       if(faces[d.name])continue
       faces[d.name]=billPrints[d.name]
     }
-    let live=null,duckUntil=0
+    let live=null,duckUntil=0,waiting=null
     function speak(actor,key,text,priority=false){
       const index=actor==='Bill'?lineIndex[key]:slots.get(key)
       const duration=actor==='Bill'?BillPerformance.clips[key].duration:narrator[key]?.[1]??BallsywoodCues[key]
@@ -8817,6 +8855,7 @@ const ballsywoodRadio=(()=>{
       // Incidental one-liners can wait for another kill. Only deliberate
       // interactions and cinematic dialogue can take over an active voice.
       if(!priority&&(speaking!==null||live||pendingCallout))return false
+      waiting=null
       silenceBill()
       live={actor,key,text,index,start:voiceClock,duration}
       duckUntil=voiceClock+duration+.12
@@ -8825,8 +8864,22 @@ const ballsywoodRadio=(()=>{
       startLine()
       return duration
     }
+    // A fast second click (notably an arcade result) gets a single reply
+    // slot. Don't cut a sentence in half or build a backlog during combat.
+    function prop(kind,film){
+      waiting={kind,film,expires:voiceClock+3.4}
+      tryProp()
+    }
+    function tryProp(){
+      if(!waiting)return
+      if(voiceClock>waiting.expires){waiting=null;return}
+      if(live||speaking!==null||midnight.lot.story.pending||midnight.lot.cast.cut)return
+      const key=pickProp(waiting.kind,waiting.film)
+      speak('Bill',key,BillPerformance.clips[key].text,true)
+    }
     function tick(){
       if(live&&voiceClock>=duckUntil&&speaking!==live.index)live=null
+      tryProp()
     }
     function draw(w,h,rect,text,cinema=false,tip=null){
       if(!live)return false
@@ -8851,13 +8904,13 @@ const ballsywoodRadio=(()=>{
       rect(x+3,y+height-2,(size-3)*T.MathUtils.clamp(1-(voiceClock-start)/duration,0,1),2,color)
       return true
     }
-    return {speak,tick,draw,narrate(key){speak('Announcer',key,narrator[key][0],true)},
+    return {speak,prop,tick,draw,narrate(key){speak('Announcer',key,narrator[key][0],true)},
       clear(){
         silenceBill()
-        live=null
+        live=waiting=null
       },
       get live(){return live},
-      dispose(){live=null}
+      dispose(){live=waiting=null}
     }
   }
   return channel
@@ -10937,17 +10990,16 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
 // ballsywood-use
 // Ballsywood prop actions use the same input and HUD as the main objectives.
 // Map X/Z use quarter metres. Mesh offsets and aiming distances use metres.
-function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
+function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
   const {PI,sin,cos}=Math,half=PI/2
   const spots=[],running=new Set(),aim=new V(),toward=new V()
   let clock=0
   function spot(verb,x,y,z,act,range=2.35){
-    const s={point:new V(x/4,y,z/4),verb,range,ready:0,count:0}
+    const s={point:new V(x/4,y,z/4),verb,range,ready:0}
     s.use=()=>{
       if(s.ready>clock)return
       const duration=act(s)
       s.ready=clock+duration
-      s.count++
     }
     spots.push(s)
     return s
@@ -10990,7 +11042,6 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
       if(t===job.duration)running.delete(job)
     }
   }
-  const lines=(s,...takes)=>announce(takes[s.count%takes.length])
   const pulse=t=>Math.sin(PI*Math.min(1,Math.max(t,0)))
   const ease=t=>T.MathUtils.smoothstep(t,0,1)
   // Lazy, reusable effects. The level owns both the palette and disposal.
@@ -11019,7 +11070,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
     let open=false
     const latch=spot('OPEN STALL',x,1.23,z-.75,()=>{
       open=true
-      announce(x===266?'NICE DRESSING ROOM.':'WARDROBE! I NEED PANTS!')
+      quip('Stall')
       sound(1210,205,.12,.19,true)
       sound(383,604,.32,.042)
       function swing(u){
@@ -11092,8 +11143,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
   }
   function toilet(x,z){
     let animate
-    spot('FLUSH TOILET',x,.99,z-.3,s=>{
-      lines(s,'THERE GOES THE FIRST DRAFT.','THAT’S A WRAP ON NUMBER TWO.','DAMN. IT WANTS A SEQUEL.')
+    spot('FLUSH TOILET',x,.99,z-.3,()=>{
+      quip('Flush')
       animate??=plumbing(x/4,.601,z/4-.068,false)
       return play(2.65,animate)
     },2.5)
@@ -11101,13 +11152,13 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
   let portrait
   function sink(x,z){
     let water,face
-    spot('RUN TAP',x-.32,1.117,z,s=>{
-      lines(s,'THERE GO MY FINGERPRINTS.','COLD! THERE GOES MY LOVE SCENE.')
+    spot('RUN TAP',x-.32,1.117,z,()=>{
+      quip('Tap')
       water??=plumbing(x/4+.134,1.001,z/4,true)
       return play(1.97,water)
     })
-    spot('CHECK MIRROR',x-1.49,1.91,z,s=>{
-      lines(s,'YOU FREE FOR A LOVE SCENE?','THAT CHIN NEEDS ITS OWN TRAILER.')
+    spot('CHECK MIRROR',x-1.49,1.91,z,()=>{
+      quip('Mirror')
       sound(1286,1729,.145,.066);sound(2314,2418,.19,.041,false,.089)
       portrait??=art(96,80,c=>{
         c.fillStyle='#263254';c.fillRect(0,0,96,80)
@@ -11132,8 +11183,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
   let stub,signature
   function ticket(z){
     let slip
-    spot('GET TICKET',240.16,1.61,z,s=>{
-      lines(s,'I’M IN IT AND I STILL PAY?','ONE FOR ME. ONE FOR MY EGO.')
+    spot('GET TICKET',240.16,1.61,z,()=>{
+      quip('Ticket')
       stub??=art(128,64,c=>{
         c.fillStyle='#ffe29b';c.fillRect(0,0,128,64);c.fillStyle='#93283c'
         c.fillRect(0,3,128,5);c.fillRect(0,56,128,5)
@@ -11155,13 +11206,10 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
       })
     })
   }
-  const anecdotes=['THE HORSE GOT TOP BILLING.','THAT HELMET WAS A SALAD BOWL.',
-    'SHE GOT THE TANK IN THE DIVORCE.','THE GATOR DID HIS OWN STUNTS.',
-    'I SUCKED. THE REVIEWS AGREED.','THOSE COPS WEREN’T EXTRAS.']
   function poster(x,y,z,a,id){
     const u=sin(a),v=cos(a)
     const s=spot('SIGN POSTER',x+.5*u,y-.38,z+.5*v,()=>{
-      announce(anecdotes[id])
+      quip('Sign',id)
       sound(3305,1358,.15,.116,true)
       sound(2360,3529,.2,.11,true,.14)
       signature??=art(192,48,c=>{
@@ -11184,9 +11232,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
   }
   function horn(x,z,dir,cab){
     let lights
-    function honk(s){
-      if(cab)lines(s,'METER’S STILL RUNNING.','IS SMOKING ALLOWED IN HERE?')
-      else lines(s,'OUTTA THE WAY, PARKED CAR!','THAT’S MY MATING CALL.')
+    function honk(){
+      quip(cab?'Cab':'Horn')
       if(!lights){
         lights=group(moving,x/4,0,z/4)
         lights.rotation.y=dir===1?0:PI
@@ -11209,8 +11256,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
     }
     // Use the nearest side of the body instead of a ray into its solid hull.
     const sides=[[-3.89,0],[3.89,0],[0,-8.79],[0,8.79]]
-    const pads=sides.map(([dx,dz])=>spot('HONK HORN',x+dx,dx?1.1:.81,z+dz,s=>{
-      const duration=honk(s)
+    const pads=sides.map(([dx,dz])=>spot('HONK HORN',x+dx,dx?1.1:.81,z+dz,()=>{
+      const duration=honk()
       for(const pad of pads)pad.ready=clock+duration
       return duration
     },2.44))
@@ -11251,8 +11298,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
   }
   function dumpster(x,z){
     let fly
-    spot('RUMMAGE',x,1.45,z,s=>{
-      lines(s,'OH GOOD. MY REVIEWS ARE IN.','MY AGENT’S OFFICE.')
+    spot('RUMMAGE',x,1.45,z,()=>{
+      quip('Bin')
       sound(272,51,.51,.31,true);sound(521,113,.187,.07)
       sound(1623,374,.46,.12,true,.15)
       fly??=spray(x/4,1.42,z/4,'Scraps')
@@ -11261,8 +11308,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
   }
   function ac(x,y,z){
     let wind
-    spot('KICK ON A/C',x,y+1.56,z,s=>{
-      lines(s,'THE WIND MACHINE! HAIR, PLEASE.','BLOW ME. THAT’S YOUR CUE.')
+    spot('KICK ON A/C',x,y+1.56,z,()=>{
+      quip('Air')
       sound(55,109,.54,.157);sound(229,1159,.88,.31,true);sound(1819,355,.89,.16,true,.47)
       wind??=spray(x/4,y+1.58,z/4,'Air blast')
       return play(1.55,wind)
@@ -11270,16 +11317,16 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
   }
   function popcorn(x,z){
     let pop
-    spot('GRAB POPCORN',x,1.61,z,s=>{
-      lines(s,'BUTTER OR MOTOR OIL?','STILL WARM FROM THE FIRST SHOOT.')
+    spot('GRAB POPCORN',x,1.61,z,()=>{
+      quip('Pop')
       pop??=spray(x/4,1.79,z/4,'Popcorn')
       return play(1.08,pop)
     })
   }
   function speaker(x,z){
     let waves
-    spot('TEST BASS',x,2.28,z-2.73,s=>{
-      lines(s,'MY CHEST HAIR’S IN STEREO.','I CAN HEAR MY PANTS.')
+    spot('TEST BASS',x,2.28,z-2.73,()=>{
+      quip('Bass')
       waves??=Array.from({length:4},(_,i)=>{
         const wave=ring(moving,i%2?0xf8796e:0x76ebff)
         wave.rotation.x=-half
@@ -11306,8 +11353,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
     // and the ball rides the slope from the plunger back to the drain.
     const path=[[.786,1.41],[.78,-1.15],[.103,-1.2],[-.194,-.79],[-.74,-.59],[-.65,.14],
       [.09,.346],[.38,.871],[.739,.32],[.731,-.523],[.496,-.901],[.15,-.388],[-.316,.428],[-.39,.744],[0,1.48]]
-    spot('PLAY PINBALL',x,loft+1.142,z+5.9,s=>{
-      lines(s,'I DO MY OWN BALL HANDLING.','THAT BALL HAD TWO DAYS TO RETIRE.')
+    spot('PLAY PINBALL',x,loft+1.142,z+5.9,()=>{
+      quip('Pin')
       sound(830,161,.22,.15,true)
       ball??=bead(moving,0xc4eeff)
       lit??=ring(moving,0xffff90)
@@ -11368,7 +11415,8 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
         const win=Math.abs(step-6)<=1
         result=win?'BULLSEYE!':'MISSED'
         if(win)hits++
-        announce(win?'BULLSEYE!   /   HITS '+hits:'DAMN. WHO THE HELL IS AAA?')
+        announce(win?'BULLSEYE!   /   HITS '+hits:'MISSED   /   HITS '+hits)
+        quip(win?'Hit':'Miss')
         sound(1538,94,.137,.131)
         sound(win?926:205,win?1480:89,.32,.122,false,.1)
         playing=false
@@ -11381,6 +11429,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft}){
       s.verb='ZAP UFO'
       sound(384,933,.18,.11)
       announce(phone?'TAP USE WHEN CENTERED':'PRESS E WHEN CENTERED')
+      quip('Play')
       // The normal cabinet animation runs before this callback in lot.animate.
       const run={tick:dt=>{
         age+=dt
@@ -11497,7 +11546,7 @@ function ballsywood(root,makeItem){
   // City blocks, illuminated windows and setbacks along the dogleg.
   const city=ballsywoodCity({shell,moving,garbage,art,card,cap,reduced})
   const props=ballsywoodProps({city,card,label,art,moving,shell,loft,reduced})
-  const useProps=ballsywoodUse({city,props,art,card,moving,reduced,loft})
+  const useProps=ballsywoodUse({city,props,art,card,moving,reduced,loft,quip:(kind,film)=>radio.prop(kind,film)})
   const {skyline,palm}=city
   function car(x,z,coat,taxi=false){
     useProps.horn(x,z,coat===0x318ba4?1:-1,taxi)
