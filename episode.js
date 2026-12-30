@@ -6510,13 +6510,31 @@ function damage(foe,amount,point,blast=false,weapon=gun,kicked=false,ally=false)
     sound(130,24,.34,.22)
   }
 }
-function reload(){
+// A held trigger can become ready between simulation ticks. Carry only the
+// part of THIS tick after the last blocker expired. Idle time never buys
+// another round, and a fresh mouse or touch press always starts at zero.
+const timerEpsilon=1e-9
+function advanceWeaponTimers(dt){
+  const wait=Math.max(cooldown,reloading,kick)
+  cooldown=cooldown>dt+timerEpsilon?cooldown-dt:0
+  kick=kick>dt+timerEpsilon?kick-dt:0
+  if(reloading>0){
+    reloading=reloading>dt+timerEpsilon?reloading-dt:0
+    if(!reloading){
+      if(midnight)midnight.reload()
+      else clips[gun]=weapons[gun].size
+      sound(500,1400,.11,.14,true)
+    }
+  }
+  return wait>0?Math.max(0,dt-wait):0
+}
+function reload(overrun=0){
   if(midnight&&!midnight.reserve[gun]){
     if(!clips[gun]&&cooldown<=0){sound(700,120,.06,.1);announce('EMPTY   /   SWITCH WEAPON OR KICK');cooldown=.45}
     return
   }
   if(reloading<=0 && clips[gun]<weapons[gun].size){
-    reloading=.95
+    reloading=.95-overrun
     sound(1600,120,.16,.2,true)
     sound(2500,500,.13,.29,true,.49)
     sound(410,115,.085,.19,false,.5)
@@ -6531,15 +6549,16 @@ function select(id){
   recoil=0
   sound(1100,210,.15,.22,true)
 }
-function shoot(){
+function shoot(overrun=0){
   if(production?.town?.busy())return
   if(production && !production.canFire())return
   if(cooldown>0 || reloading>0 || kick>0) return
-  if(!clips[gun]) return reload()
+  if(!clips[gun]) return reload(overrun)
   const w=weapons[gun]
   lastScatter=null
   clips[gun]--
-  cooldown=w.delay
+  // Each combat tick is at most 1/120 s, shorter than every firing delay.
+  cooldown=w.delay-overrun
   if(midnight)MidnightAI.gunshot()
   if(gun>=3)return MidnightGuns.fire()
   recoil=w.name==='LEVER RIFLE'?.91:[.78,1.35,.26][gun]
@@ -6849,7 +6868,6 @@ function tick(dt){
     aim(turn*dt*2.4,tilt*dt*1.6)
   }
   time+=dt
-  cooldown-=dt
   noticeTime-=dt
   for(const e of effects){
     e.life-=dt
@@ -6868,23 +6886,15 @@ function tick(dt){
   }
   hurt=Math.max(0,hurt-dt)
   hit=Math.max(0,hit-dt)
-  kick=Math.max(0,kick-dt)
+  const overrun=advanceWeaponTimers(dt)
   recoil=Math.max(0,recoil-dt*5)
-  if(reloading>0){
-    reloading-=dt
-    if(reloading<=0){
-      if(midnight)midnight.reload()
-      else clips[gun]=weapons[gun].size
-      sound(500,1400,.11,.14,true)
-    }
-  }
   // Bill holds his mark during the bit. Everything else uses the normal clock.
   if(!LastCallEncore.active&&!production?.driving&&!production?.town?.ride&&!production?.town?.busy())move(dt)
   if(midnight)midnight.tick(dt)
   else if(!production?.street)animateClub(dt)
   production?.update(dt)
   if(!active||production?.town?.busy())return
-  if(trigger) shoot()
+  if(trigger) shoot(overrun)
   if(!production?.duel)updateEnemies(dt)
   if(!hp){
     if(midnight?.lot.cast)midnight.retake()
@@ -7318,11 +7328,11 @@ function frame(now){
     // Fractional browser timestamps often produce a third, tiny simulation
     // step on a 60 Hz display. Carry the fraction instead.
     phoneStep+=elapsed
-    while(active&&phoneStep>=1/120){
+    while(active&&phoneStep>=1/120-timerEpsilon){
       phoneStep-=1/120
       tick(1/120)
     }
-  }else while(active && elapsed>0){
+  }else while(active && elapsed>timerEpsilon){
     const dt=Math.min(elapsed,1/120)
     tick(dt)
     elapsed-=dt
