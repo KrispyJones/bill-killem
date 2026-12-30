@@ -742,6 +742,7 @@ class SoftwareRenderer {
     if(mesh.isInstancedMesh){
       const instances=this.prepareInstances(mesh)
       for(let i=0;i<instances.length;i++){
+        if(mesh.userData.removed?.has(i))continue
         const instance=instances[i]
         if(frustum.intersectsSphere(instance.sphere)) this.drawFaces(instance.faces,camera)
       }
@@ -5087,6 +5088,7 @@ globalThis.LastCallFX=(()=>{
     sound(417,42,.93,.37*vol,true,.11)
     sound(1751,248,.27,.065*vol,true,.45)
     if(radius){
+      midnight?.lot?.breakables?.splash(p,radius)
       // Stage charges only hurt exposed hostiles. Keep jobs, bystanders and Bill safe.
       const target=new V(),dir=new V()
       for(const foe of enemies){
@@ -5174,10 +5176,13 @@ globalThis.LastCallFX=(()=>{
       const range=scratch.distanceTo(ray.origin)
       if(range<distance){nearest=prop;distance=range}
     }
+    const hit=midnight?.lot?.breakables?.trace(ray,distance)
+    if(hit)return hit
     if(nearest)nearest.distance=distance
     return nearest
   }
-  function fire(prop){
+  function fire(prop,amount){
+    if(prop.item)return midnight.lot.breakables.strike(prop.item,prop.point,amount??weapons[gun].damage)
     prop.root.visible=false
     detonate(prop.root.position,'boom',5.1)
   }
@@ -5933,7 +5938,7 @@ const MidnightGuns=(()=>{
       damage(foe,w.damage*(point.y-foe.root.position.y>1.5?1.5:1),point)
       if(pierce)burst(point,lamp(6),6)
     }
-    if(!hits.length&&impact)midnight.lot?.impact?.(end)
+    if(!crate&&!hits.length&&impact)midnight.lot?.impact?.(end)
     if(crate)LastCallFX.fire(crate)
     else if(impact)burst(end,pierce?lamp(6):amber,pierce?8:2)
     if(pierce){
@@ -6009,7 +6014,7 @@ const MidnightGuns=(()=>{
     }
     if(crate)LastCallFX.fire(crate)
     if(!hits.length){
-      if(impact){midnight.lot?.impact?.(end);burst(end,lamp(7),3)}
+      if(impact&&!crate){midnight.lot?.impact?.(end);burst(end,lamp(7),3)}
       return
     }
     const {foe,point}=hits[0]
@@ -6099,8 +6104,8 @@ const MidnightGuns=(()=>{
       r.root.removeFromParent()
       rockets.splice(i,1)
       if(hits.length)damage(hits[0].foe,weapons[2].damage,end,true)
-      if(!hits.length)midnight.lot?.impact?.(end)
-      if(crate)LastCallFX.fire(crate)
+      if(!crate&&!hits.length)midnight.lot?.impact?.(end)
+      if(crate)LastCallFX.fire(crate,weapons[5].damage)
       // Back off the impact face so the struck wall blocks splash only
       // on its far side. The same cover rule applies to Bill and enemies.
       const center=end.clone().addScaledVector(r.dir,-.044)
@@ -6514,7 +6519,7 @@ function shoot(){
     if(crate&&distance===crate.distance)LastCallFX.fire(crate)
     if(production?.mission)distance=production.mission.shot(dir,distance)
     const end=camera.position.clone().addScaledVector(dir,distance)
-    if(!targets.length)midnight?.lot?.impact?.(end)
+    if(!crate&&!targets.length)midnight?.lot?.impact?.(end)
     if(!targets.length && distance<65&&!production?.view?.flank()) burst(end,amber,2)
     if(!i && !targets.length && distance<35&&!production?.view?.flank() && gun!==2){
       sound(3800,720,.17,.12,true,.03+distance/340)
@@ -6537,6 +6542,8 @@ function doKick(){
   kick=bootTime
   const dir=camera.getWorldDirection(new V())
   let range=wallDistance(camera.position,dir,2.45),victim=null
+  const prop=midnight?.lot?.breakables?.trace(ray,range)
+  if(prop)range=prop.distance
   const point=new V()
   for(const foe of enemies){
     if(foe.health<=0||foe.waiting||!ray.intersectBox(foe.bounds,scratch))continue
@@ -6551,6 +6558,8 @@ function doKick(){
   if(victim){
     damage(victim,85,point,false,gun,true)
     if(victim.health>0)victim.stun=.32
+  }else if(prop){
+    LastCallFX.fire(prop,85)
   }else if(range<2.45){
     point.copy(camera.position).addScaledVector(dir,range)
     midnight?.lot?.impact?.(point)
@@ -9202,6 +9211,7 @@ function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
       obj.name=name
       obj.setMatrixAt(0,new T.Matrix4().makeRotationY(a).setPosition(x,y,z))
       parent.add(obj)
+      return obj
     }
     return {face,strip,lip,lathe,geometry,bake}
   }
@@ -9523,8 +9533,9 @@ function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
   }
 
   function car(x,z,coat,taxi=false){
-    // Keep the original two collision hulls for cover, weapons and navigation.
-    solids.push(cap(x,.62,z,7.5,.76,17),cap(x,1.18,z,6.9,.58,9.3))
+    const vehicle=group(blocks)
+    const hulls=[cap(x,.62,z,7.5,.76,17),cap(x,1.18,z,6.9,.58,9.3)]
+    solids.push(...hulls)
     const sport=coat===0x318ba4
     const q=meshBuilder(),candy=taxi?0xffc047:sport?0x62ddef:0xf7656b
     const dark=taxi?0x884625:sport?0x1d4858:0x6f203a
@@ -9612,7 +9623,7 @@ function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
           [.055,.394,[0x251d2d,0x16111f]],[.103,.319,midnightInk],[.117,.269,taxi?chrome:shade],
           [.099,.207,midnightInk],[.119,.069,[chrome,shade]],[.136,.001,chrome]],(u,t,w)=>[t*lr,-u*lr,w])
       }
-      card(x,.4,z+s*8.775*cos(yaw),1.9,.143,number,yaw+(s<0?PI:0),blocks)
+      card(x,.4,z+s*8.775*cos(yaw),1.9,.143,number,yaw+(s<0?PI:0),vehicle)
     }
     // Seal the roof ends and short pillars on the sloping glass.
     for(const s of [-1,1]){
@@ -9631,16 +9642,17 @@ function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
         c.fillStyle='#ffca56';c.fillRect(0,0,64,23)
         c.fillStyle='#27132d';c.textAlign='center';c.font='900 19px monospace';c.fillText('TAXI',32,18)
       })
-      for(const s of [-1,1])card(x,capH+.157,z+s*.882,2.18,.191,taxiArt,s>0?0:PI,blocks)
+      for(const s of [-1,1])card(x,capH+.157,z+s*.882,2.18,.191,taxiArt,s>0?0:PI,vehicle)
     }
     q.face([-1,.046,-2.13],[-1,.046,2.13],[1,.046,2.13],[1,.046,-2.13],0x211928)
-    q.bake(taxi?'Yellow Cab':sport?'Lagoon Turbo':'Ruby GT',x/4,0,z/4,yaw)
+    q.bake(taxi?'Yellow Cab':sport?'Lagoon Turbo':'Ruby GT',x/4,0,z/4,yaw,vehicle)
     // Socket in the engine bay, underneath the sloped hood.
-    if(taxi)return new V(x/4+sin(yaw)*1.53,.897,z/4+cos(yaw)*1.53)
+    return {vehicle,hulls,engine:new V(x/4+sin(yaw)*1.53,.897,z/4+cos(yaw)*1.53)}
   }
 
   function dumpster(x,z){
-    solids.push(cap(x,.65,z,7,1.3,11))
+    const hull=cap(x,.65,z,7,1.3,11)
+    solids.push(hull)
     const q=meshBuilder(),steel=0x42747a,sea=0x2c535f
     q.lathe(0,0,0,4,[[.015,.65],[.14,.84,asphalt],[.21,.85,sea],[.267,.87,chrome],
       [1.19,.995,[steel,sea]],[1.24,1.04,shade],[1.33,1.03,midnightInk],[1.385,.99,sea],[1.397,.01,asphalt]],
@@ -9659,7 +9671,7 @@ function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
       q.face(...(side>0?border:border.reverse()),0x212438)
     }
     q.strip(0,.828,1.365,.81,.073,honey)
-    q.bake('Refuse skip',x/4,0,z/4)
+    const skip=q.bake('Refuse skip',x/4,0,z/4,0,moving)
     // Tied trash bags with crimped necks.
     const bags=meshBuilder()
     for(let j=0;j<2;j++){
@@ -9668,7 +9680,8 @@ function ballsywoodCity({shell,moving,garbage,art,card,cap,reduced}){
         [.67,.039,shade],[.719,.083,midnightInk],[.767,.122,shade],[.78,.003,midnightInk]],
         (u,y,w)=>[k*(u+.13*y),y*k,w*k])
     }
-    bags.bake('Backlot trash bags',x/4-.33,0,z/4+1.72)
+    const trash=bags.bake('Backlot trash bags',x/4-.33,0,z/4+1.72,0,moving)
+    return {hull,skip,trash}
   }
   function fire(parent){
     // Colour changes follow the mesh from a hot core to a ragged red tip.
@@ -9779,7 +9792,13 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
     if(!placements.has(key))placements.set(key,{name,variant,transforms:[]})
     const matrix=new T.Matrix4().makeRotationY(yaw).setPosition(x/4,y,z/4)
     if(scale)matrix.scale(new V(...scale))
-    placements.get(key).transforms.push(matrix)
+    const slot={matrix,get bounds(){
+      const g=model(name,variant)
+      if(!g.boundingBox)g.computeBoundingBox()
+      return g.boundingBox.clone().applyMatrix4(matrix)
+    }}
+    placements.get(key).transforms.push(slot)
+    return slot
   }
   function attach(host,name,x=0,y=0,z=0,yaw=0){
     const obj=new T.Mesh(model(name),city.mat)
@@ -9794,7 +9813,19 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
       const batch=new T.InstancedMesh(model(name,variant),city.mat,transforms.length)
       batch.name=name
       batch.userData.scenery=true
-      transforms.forEach((t,i)=>batch.setMatrixAt(i,t))
+      transforms.forEach((slot,i)=>{
+        batch.setMatrixAt(i,slot.matrix)
+        if(!slot.breakable)return
+        slot.hide=()=>{
+          // The phone renderer packs visible instances into different slots.
+          // Its source list and Canvas's face cache retain the original IDs.
+          ;(batch.userData.removed??=new Set()).add(i)
+          if(!batch.userData.compacted){
+            batch.setMatrixAt(i,new T.Matrix4().makeScale(0,0,0))
+            batch.instanceMatrix.needsUpdate=true
+          }
+        }
+      })
       shell.add(batch)
     }
     placements.clear()
@@ -10006,8 +10037,8 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
     },1.18)
     for(const s of [-1,1])card(0,0,s*.23,5.31,.79,face,s<0?PI:0,item.root)
   }
-  function snacks(){
-    const q=build()
+  function snacks(onBuckets){
+    let q=build()
     for(let i=0;i<6;i++){
       // The till is left of centre. Keep both clusters within the counter at either end.
       const x=i<3?1.046+i*.531:-3.713-(i-3)*.531
@@ -10016,12 +10047,17 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
         const r=j?.131:0,a=j*PI/4
         q.lathe(x+r*sin(a),.48+(j?j%3*.013:.064),r*cos(a),5,[[0,.071],[.067,.064,j%2?cream:0xf6da91],[.103,.006,white]])
       }
+      if(i===2||i===5){
+        const tubs=q.bake('Popcorn',266/4,1.226,219/4,PI,moving)
+        onBuckets(i===2?259.692:282.976,tubs)
+        q=build()
+      }
     }
     casing(q,0,.21,-.32,.97,.42,.6,.05,steel,silver)
     casing(q,0,.573,-.259,.77,.363,.34,.052,iron,cream)
     casing(q,0,.607,.087,.68,.257,.04,.03,ink)
     for(let i=0;i<6;i++)q.lip(i*.137-.351,.316,.285,.095,.092,.038,i===5?hot:white,silver)
-    q.bake('Popcorn and till',266/4,1.226,219/4,PI,shell)
+    q.bake('Concession till',266/4,1.226,219/4,PI,shell)
     const price=label(266,1.83,218.44,2.52,.218,'$6.66',PI,'#98ffa4','#141124',moving)
     const sale=label(266,1.83,218.44,2.52,.218,'NO SALE',PI,'#ffde87','#141124',moving)
     const drawer=build()
@@ -10094,6 +10130,169 @@ function ballsywoodProps({city,card,label,art,moving,shell,loft,reduced}){
     piece(q,host,name+' follow spot')
   }
   return {place,attach,install,pickup,pad,charge,spot,fixture,fan,projector,consoleAt,access,badge,snacks,vent,lift,controls,high}
+}
+
+;
+
+// ballsywood-breakables
+// Ballsywood shootable dressing. Only explicitly registered objects participate.
+// A shot volume can be bigger than a movement hull, or have no hull at all.
+function ballsywoodBreakables(city,moving,reduced){
+  const pieces=[],chips=[],shapes=new Map(),point=new V()
+  const types={
+    upholstery:[22,0xbb2258,0xffbb64],wood:[36,0xb47244,0xeeb55a],
+    velvet:[9,0xb32047,0xff6573],brass:[24,0xffac43,0x8f5333],
+    glass:[10,0x6ae7ff,0xffdfab],metal:[58,0x41747e,0xbcb7b2],
+    trash:[10,0x443b59,0xc9b99f],paper:[10,0xffbd4e,0xffefbb],
+    speaker:[44,0x34283d,0xe06848],car:[112,0x433749,0x9bdfff]
+  }
+  function add(kind,boxes,parts,hulls=[],floor=0){
+    const [hp]=types[kind]
+    const bounds=new T.Box3()
+    for(const b of boxes)bounds.union(b)
+    const item={kind,hp,boxes,parts,hulls,bounds,floor,center:bounds.getCenter(new V()),gone:false}
+    pieces.push(item)
+    return item
+  }
+  function model(kind,slot,hull=null,floor=0){
+    slot.breakable=true
+    const boxes=[slot.bounds]
+    if(hull)boxes.push(hull)
+    return add(kind,boxes,[slot],hull?[hull]:[],floor)
+  }
+  // A broad phase keeps long lines of seats out of the projectile hot path.
+  function trace(ray,range){
+    const a=ray.origin,v=ray.direction
+    const x=a.x+range*v.x,z=a.z+range*v.z
+    const lx=Math.min(a.x,x),hx=Math.max(a.x,x),lz=Math.min(a.z,z),hz=Math.max(a.z,z)
+    let target
+    for(const item of pieces){
+      const {min,max}=item.bounds
+      if(item.gone||min.x>hx+.001||max.x<lx-.001||min.z>hz+.001||max.z<lz-.001)continue
+      for(const box of item.boxes){
+        if(!ray.intersectBox(box,point))continue
+        const d=a.distanceTo(point)
+        if(d<=range+.00001){range=d;target=item}
+      }
+    }
+    if(target)return {distance:range,item:target,point:ray.at(range,new V())}
+  }
+  // Bent, two-sided pieces of the original finish. Batch the flying fragments
+  // with other dynamic scenery and recycle the oldest during a chain reaction.
+  function shard(color){
+    if(shapes.has(color))return shapes.get(color)
+    const q=city.meshBuilder()
+    const a=[-.57,0,-.25],b=[.41,.03,-.4],c=[.54,.08,.08],d=[-.33,.04,.32]
+    q.face(a,b,c,d,color);q.face(d,c,b,a,color)
+    q.face(d,c,[.26,.3,.23],[-.42,.27,.37],color)
+    q.face([-.42,.27,.37],[.26,.3,.23],c,d,color)
+    const g=q.geometry()
+    shapes.set(color,g)
+    return g
+  }
+  function scatter(item,p){
+    if(reduced.matches)return
+    const car=item.kind==='car',count=car?18:item.kind==='glass'?9:7
+    const [,base,trim]=types[item.kind]
+    for(let i=0;i<count;i++){
+      const color=i%3===0?trim:item.paint??base
+      const mesh=new T.Mesh(shard(color),city.mat)
+      const theta=i*2.4+Math.random(),speed=(car?4:2.4)*(.45+Math.random()*.55)
+      const size=(car?.56:.28)*(.35+Math.random()*.65)
+      mesh.position.copy(p)
+      mesh.scale.setScalar(size)
+      moving.add(mesh)
+      const velocity=new V(Math.cos(theta)*speed,1.2+Math.random()*(car?5:3),Math.sin(theta)*speed)
+      if(chips.length>=56)chips.shift().mesh.removeFromParent()
+      chips.push({mesh,velocity,size,life:1.75+Math.random(),floor:item.floor+.024,bounced:false})
+    }
+  }
+  function tick(dt){
+    for(let i=chips.length-1;i>=0;i--){
+      const chip=chips[i],{mesh,velocity:v,floor}=chip
+      chip.life-=dt
+      if(chip.life<=0||reduced.matches){
+        mesh.removeFromParent();chips.splice(i,1);continue
+      }
+      if(chip.life<.4)mesh.scale.setScalar(chip.size*chip.life/.4)
+      if(chip.resting)continue
+      v.y-=12*dt
+      mesh.position.addScaledVector(v,dt)
+      mesh.rotation.x+=v.x*dt*5;mesh.rotation.z+=v.z*dt*4
+      if(mesh.position.y<=floor){
+        mesh.position.y=floor
+        if(chip.bounced){chip.resting=true;mesh.rotation.set(0,v.x,0)}
+        else{v.multiplyScalar(.48);v.y*=-.57;chip.bounced=true}
+      }
+    }
+  }
+  // Keep the silhouette flat enough to cross. Scorch, tyre, torn bumper and
+  // safety glass share one static mesh per wreck, owned by this take.
+  function wreck(item){
+    const q=city.meshBuilder(),{sin,cos,PI}=Math
+    const charcoal=0x201929,ash=0x302638,rim=0x938494
+    const radial=(i,r,h)=>[sin(i*PI/12)*r,h,cos(i*PI/12)*r*1.38]
+    const edge=i=>radial(i,1.11+.32*sin(i*17.8)**2,.013)
+    for(let i=0;i<24;i++){
+      const a=radial(i,.82,.018),b=radial(i+1,.82,.018)
+      q.face(edge(i),edge((i+1)%24),b,a,i%3?ash:0x3a3040)
+      q.face(a,b,[0,.021,0],[0,.021,0],charcoal)
+      const [x,,z]=radial(i,.28+(i*11%17)*.068,0)
+      const h=.04+(i%5)*.006
+      q.face([x-.097,h,z-.036],[x-.048,h+.02,z+.065],[x+.14,h,z+.05],[x+.06,h,z-.052],
+        [0x668494,rim,0x171524,item.paint][i%4])
+    }
+    q.lathe(.47,0,-.77,12,[[.02,.315],[.116,.34,0x141224],[.163,.29,0x352e3c],
+      [.164,.214,0x181523],[.159,.178,rim],[.112,.124,0x584658],[.117,.01,0x302836]])
+    q.lip(-.07,.097,1.17,1.32,.125,.113,0x4b4052,rim)
+    q.lip(-.44,.147,1.09,.61,.126,.074,item.paint,0x322737)
+    q.bake('Wreckage',item.center.x,0,item.center.z,0,moving)
+  }
+  function strike(item,p,amount){
+    if(item.gone)return
+    item.hp-=amount
+    const volume=Math.min(1,7/Math.max(1,camera.position.distanceTo(p)))
+    if(item.hp>0){
+      burst(p,amber,3)
+      sound(860,95,.16,.22*volume,true)
+      return
+    }
+    item.gone=true
+    for(const part of item.parts){
+      if(part.hide)part.hide()
+      else part.visible=false
+    }
+    for(const body of item.hulls)body.makeEmpty()
+    item.onBreak?.()
+    const car=item.kind==='car',glass=item.kind==='glass',metal=item.kind==='metal'||item.kind==='brass'
+    scatter(item,car?item.center:p)
+    if(car){
+      // Retire both cover hulls before testing splash visibility. The same
+      // car can be struck by several pellets but only detonate once.
+      wreck(item)
+      LastCallFX.detonate(item.center,'boom',4.35)
+      gameplayAudio.play('boom',1.65*volume)
+      return
+    }
+    burst(p,glass?cyan:amber,reduced.matches?1:4)
+    sound(glass?8700:metal?2800:1060,glass?1800:80,.27,.21*volume,true)
+    sound(glass?2600:metal?465:172,glass?1200:47,.18,.11*volume,false,.018)
+    if(glass)for(let i=0;i<3;i++)sound(4600-i*791,700,.12,.046*volume,false,.064*i)
+  }
+  function splash(origin,radius){
+    // Snapshot exposed targets first. A single blast cannot penetrate cover
+    // just because its near side happened to be registered earlier.
+    const exposed=[]
+    for(const item of pieces){
+      if(item.gone||item.bounds.distanceToPoint(origin)>=radius)continue
+      const at=item.bounds.clampPoint(origin,new V())
+      const dir=at.clone().sub(origin),d=dir.length()
+      if(d>.01&&wallDistance(origin,dir.normalize(),d)<d-.025)continue
+      exposed.push({item,at,amount:162*(1-d/radius)})
+    }
+    for(const {item,at,amount} of exposed)strike(item,at,amount)
+  }
+  return {add,model,trace,strike,splash,tick,pieces}
 }
 
 ;
@@ -10647,7 +10846,7 @@ function ballsywoodRetake(reduced){
     fill(-119,-90,238,87,ink)
     fill(-119,-62,238,2,chalk)
     fill(0,-61,2,58,chalk)
-    type('MIDNIGHT MASSACRE',0,-69,19,chalk)
+    type('TAKE TWO',0,-69,19,chalk)
     type('SCENE',-60,-45,12,chalk)
     type('01',-60,-12,31,chalk)
     type('TAKE',60,-45,12,gold)
@@ -11078,7 +11277,7 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
       ctx.fillText(label,0,y,width)
     }
     stamp('★   BALLSYWOOD   ★',-19,28,264,'#ffde65')
-    stamp('MIDNIGHT MASSACRE',34,59,478,'#fff1bc')
+    stamp('TAKE TWO',34,59,478,'#fff1bc')
     ctx.restore()
   }
 
@@ -11201,7 +11400,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
   function spot(verb,x,y,z,act,range=2.35){
     const s={point:new V(x/4,y,z/4),verb,range,ready:0}
     s.use=()=>{
-      if(s.ready>clock)return
+      if(s.owner?.gone||s.ready>clock)return
       const duration=act(s)
       s.ready=clock+duration
     }
@@ -11214,7 +11413,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
     let best=minDot,target
     for(const s of spots){
       const d2=s.point.distanceToSquared(eye)
-      if(d2>s.range*s.range||d2<.001||s.disabled?.())continue
+      if(d2>s.range*s.range||d2<.001||s.owner?.gone||s.disabled?.())continue
       const d=Math.sqrt(d2)
       toward.subVectors(s.point,eye).multiplyScalar(1/d)
       const alignment=aim.dot(toward)
@@ -11434,7 +11633,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
       })
     },2.55)
   }
-  function horn(x,z,dir,cab){
+  function horn(x,z,dir,cab,owner){
     let lights
     function honk(){
       quip(cab?'Cab':'Horn')
@@ -11451,6 +11650,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
       }
       const f=cab?323:dir===1?404:272
       return play(1.04,(u,t,prev)=>{
+        if(owner.gone){lights.visible=false;return}
         for(const at of [0,.31])if(prev<at&&t>=at){
           for(const n of [1,1.239])sound(f*n,f*n*.97,at?.6:.37,.116)
           sound(825,359,.132,.097,true)
@@ -11465,6 +11665,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
       for(const pad of pads)pad.ready=clock+duration
       return duration
     },2.44))
+    for(const pad of pads)pad.owner=owner
   }
   function spray(x,y,z,kind){
     const holder=group(moving,x,y,z)
@@ -11500,7 +11701,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
       })
     }
   }
-  function dumpster(x,z){
+  function dumpster(x,z,owner){
     let fly
     spot('RUMMAGE',x,1.45,z,()=>{
       quip('Bin')
@@ -11508,26 +11709,26 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
       sound(1623,374,.46,.12,true,.15)
       fly??=spray(x/4,1.42,z/4,'Scraps')
       return play(1.43,fly)
-    },2.67)
+    },2.67).owner=owner
   }
-  function ac(x,y,z){
+  function ac(x,y,z,owner){
     let wind
     spot('KICK ON A/C',x,y+1.56,z,()=>{
       quip('Air')
       sound(55,109,.54,.157);sound(229,1159,.88,.31,true);sound(1819,355,.89,.16,true,.47)
       wind??=spray(x/4,y+1.58,z/4,'Air blast')
       return play(1.55,wind)
-    },2.85)
+    },2.85).owner=owner
   }
-  function popcorn(x,z){
+  function popcorn(x,z,owner){
     let pop
     spot('GRAB POPCORN',x,1.61,z,()=>{
       quip('Pop')
       pop??=spray(x/4,1.79,z/4,'Popcorn')
       return play(1.08,pop)
-    })
+    }).owner=owner
   }
-  function speaker(x,z){
+  function speaker(x,z,owner){
     let waves
     spot('TEST BASS',x,2.28,z-2.73,()=>{
       quip('Bass')
@@ -11538,6 +11739,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
         return wave
       })
       return play(1.46,(u,t,prev)=>{
+        if(owner.gone){for(const wave of waves)wave.visible=false;return}
         for(const at of [0,.36,.71])if(prev<at&&t>=at){
           sound(160,47,.45,.24);sound(384,83,.183,.22,true)
         }
@@ -11548,7 +11750,7 @@ function ballsywoodUse({city,props,art,card,moving,reduced,loft,quip}){
           m.scale.setScalar(reduced.matches?.33+i*.04:.115+.62*p)
         }
       })
-    },2.62)
+    },2.62).owner=owner
   }
 
   function pinball(x,z){
@@ -11752,9 +11954,20 @@ function ballsywood(root,makeItem){
   const props=ballsywoodProps({city,card,label,art,moving,shell,loft,reduced})
   const useProps=ballsywoodUse({city,props,art,card,moving,reduced,loft,quip:(kind,film)=>radio.prop(kind,film)})
   const {skyline,palm}=city
+  const breakables=ballsywoodBreakables(city,moving,reduced)
+  function dressing(kind,name,x,y,z,hull=null,yaw=0,variant=0,scale=null){
+    if(hull)solids.push(hull)
+    const floor=x<120&&y>4?roof:x>291&&z<183?loft:0
+    return breakables.model(kind,props.place(name,x,y,z,yaw,variant,scale),hull,floor)
+  }
   function car(x,z,coat,taxi=false){
-    useProps.horn(x,z,coat===0x318ba4?1:-1,taxi)
-    return city.car(x,z,coat,taxi)
+    const {vehicle,hulls,engine}=city.car(x,z,coat,taxi)
+    const boxes=[...hulls,cap(x,.28,z,7.6,.44,15)]
+    if(taxi)boxes.push(cap(x,1.63,z,2.5,.42,1.85))
+    const body=breakables.add('car',boxes,[vehicle],hulls)
+    body.paint=coat
+    useProps.horn(x,z,coat===0x318ba4?1:-1,taxi,body)
+    return {body,engine}
   }
   const stash=(id,x,z,y=0)=>makeItem(id,x,z,y,props)
   const outer=[[78,117,78,13],[78,13,247,84],[247,350,164,350],[164,350,164,217],[164,153,78,117]]
@@ -11885,8 +12098,8 @@ function ballsywood(root,makeItem){
       c.fillStyle='#9c746c66';for(let j=22;j<75;j+=8)c.fillRect(0,j,320,1)
     },1)
   }
-  const marquee=marqueeArt('BILL KILLEM','ONE MORE TAKE')
-  const billing=[marquee,marqueeArt('MIDNIGHT','MASSACRE')]
+  const marquee=marqueeArt('BILL KILLEM','TAKE TWO')
+  const billing=[marquee,marqueeArt('TAKE TWO','OPENING NIGHT')]
   // Keep these out of the static phone atlas. Billing changes on the pullback.
   const signs=[]
   function concealLead(hidden){
@@ -11925,30 +12138,36 @@ function ballsywood(root,makeItem){
   }
   for(const [x,z] of [[168,163],[169,238],[170,315],[232,232],[232,128],[138,52]])palm(x,z)
   for(const [x,z] of [[123,124],[174,330],[240,269],[232,152],[172,219],[172,288],[202,72]]){
-    solids.push(cap(x,2.92,z,.69,5.84,.69))
-    props.place('Streetlight',x,0,z)
-    for(const s of [-1,1])label(x,1.93,z+s*.48,2.88,.78,'NO PARKING',s===1?0:N,'#ffdad5','#911528')
+    const post=dressing('metal','Streetlight',x,0,z,cap(x,2.92,z,.69,5.84,.69))
+    // Only the pole and crossbar catch shots. Leave air below the lamp clear.
+    post.boxes=[post.hulls[0],cap(x,5.77,z,7,.7,2),cap(x,1.93,z,2.9,.78,1)]
+    for(const s of [-1,1])post.parts.push(label(x,1.93,z+s*.48,2.88,.78,'NO PARKING',s===1?0:N,'#ffdad5','#911528',moving))
   }
-  const engine=car(190,263,0xe38924,true)
+  const {engine,body:cab}=car(190,263,0xe38924,true)
   car(220,319,0xa42c4d);car(181,120,0x318ba4)
   const fire=group(moving)
   fire.name='Cab engine fire'
+  cab.parts.push(fire)
   fire.position.copy(engine)
   const {flames,smoke,sparks}=city.fire(fire)
   function crate(x,z,y=0){
     solids.push(cap(x,y+.61,z,5,1.22,5))
     props.place('Freight',x,y,z)
   }
-  crate(169,191);crate(174,195);crate(90,78,roof);crate(89,84,roof)
+  // The street pair is the staircase into the apartment. Only the roof
+  // freight is set dressing.
+  crate(169,191);crate(174,195)
+  for(const [x,z] of [[90,78],[89,84]])dressing('wood','Freight',x,roof,z,cap(x,roof+.61,z,5,1.22,5))
   for(const [x,z] of [[236,91],[108,39],[170,269],[224,326],[221,92]]){
-    city.dumpster(x,z)
-    useProps.dumpster(x,z)
+    const {hull,skip,trash}=city.dumpster(x,z)
+    const bin=breakables.add('metal',[hull],[skip],[hull])
+    breakables.add('trash',[cap(x-.16,.39,z+6.88,4.3,.78,2.6)],[trash])
+    useProps.dumpster(x,z,bin)
   }
   // A/c units, intake fan and duct sides.
   for(const z of [57,70]){
-    solids.push(cap(86,5.32,z,9,1.44,11))
-    props.place('Condenser',86,roof,z)
-    useProps.ac(86,roof,z)
+    const unit=dressing('metal','Condenser',86,roof,z,cap(86,5.32,z,9,1.44,11))
+    useProps.ac(86,roof,z,unit)
   }
   for(const s of [-1,1]){
     B(103+s*7,3.68,99,.58,2.6,17,iron,true)
@@ -11963,16 +12182,18 @@ function ballsywood(root,makeItem){
   // Red carpet, candy counter, popcorn tubs, ticket rails and wall sconces.
   for(const [x,z] of [[250,168],[250,244],[296,167],[296,242],[271,96],[302,66],[360,109],[354,47],[386,35],[415,72]]){
     const y=z<93||x>299?loft:0
-    solids.push(cap(x,y+1.84,z,2,3.68,2))
-    props.place('DecoTorch',x,y,z)
+    dressing('glass','DecoTorch',x,y,z,cap(x,y+1.84,z,2,3.68,2))
   }
-  for(const z of [173,185,197,209,221,234])props.place('Ceiling',274,7.47,z)
-  for(let i=0;i<5;i++){
-    const x=261+7*i
-    for(const z of [207,232]){
-      solids.push(cap(x,.56,z,.45,1.12,.45))
-      props.place('Stanchion',x,0,z)
-      if(i!==4)props.place('Velvet',x,0,z)
+  for(const z of [173,185,197,209,221,234])dressing('glass','Ceiling',274,7.47,z)
+  for(const z of [207,232]){
+    let previous
+    for(let i=0;i<5;i++){
+      const x=261+7*i
+      const post=dressing('brass','Stanchion',x,0,z,cap(x,.56,z,.45,1.12,.45))
+      const next=i<4?dressing('velvet','Velvet',x,0,z):null
+      const links=[previous,next].filter(Boolean)
+      post.onBreak=()=>{for(const rope of links)if(!rope.gone)breakables.strike(rope,rope.center,20)}
+      previous=next
     }
   }
   solids.push(cap(272,.57,219,31,1.14,5))
@@ -11980,8 +12201,10 @@ function ballsywood(root,makeItem){
   props.place('CandySign',272,2.94,219)
   label(272,2.94,218.37,30.32,1.14,'POPCORN    ★    99¢',N,'#ffed9c','#971742')
   label(272,2.94,219.63,30.32,1.14,'WITH FEES    ★    $6.66',0,'#ffed9c','#971742')
-  const till=props.snacks()
-  for(const x of [259.692,282.976])useProps.popcorn(x,219)
+  const till=props.snacks((x,tubs)=>{
+    const bucket=breakables.add('paper',[cap(x,1.53,219,6,.65,1.7)],[tubs],[],1.23)
+    useProps.popcorn(x,219,bucket)
+  })
   for(const x of [254,294])posterAt(x,2,247,N)
   for(const z of [180,195,232])posterAt(298.8,2.1,z,W)
   for(const z of [130,143,156])posterAt(259.2,3.75,z,E)
@@ -12012,7 +12235,7 @@ function ballsywood(root,makeItem){
   }
   label(276,2.24,320,10,.54,'555 • B I L L',N)
   for(const z of [260,286,309]){
-    props.place('Ceiling',276,3.5,z,0,0,[.88,.87,1])
+    dressing('glass','Ceiling',276,3.5,z,null,0,0,[.88,.87,1])
   }
   // Arcade. Neon pixel marquees, animated cabinet displays and joysticks.
   const screens=[]
@@ -12046,12 +12269,12 @@ function ballsywood(root,makeItem){
   label(329,6.81,44.05,47,1.18,'★   A R C A D E   ★',0,'#ff5867')
   for(let j=0;j<3;j++){
     const z=66+17*j
-    props.place('LightBar',328,7.46,z,0,j%2?0x56c8ff:0,[1.98,1,1])
+    dressing('glass','LightBar',328,7.46,z,null,0,j%2?0x56c8ff:0,[1.98,1,1])
   }
   // Booth reels, red switch and narrow viewing slit above the rear seats.
   solids.push(cap(324,loft+.7,169,7,1.4,8))
   const reels=props.projector()
-  for(const z of [143,154,164])props.place('LightBar',333,7.38,z,0,0xffd68b)
+  for(const z of [143,154,164])dressing('glass','LightBar',333,7.38,z,null,0,0xffd68b)
   solids.push(cap(342,loft+.82,175,4.8,1.64,4))
   const projector=props.consoleAt(342,loft,175,N),led=projector.light
   // The booth is the one place Bill sees both feeds at once.
@@ -12069,8 +12292,7 @@ function ballsywood(root,makeItem){
     props.place('Riser',x,0,z)
     for(let j=0;j<5;j++){
       const xx=x+(j-2)*3.36
-      solids.push(cap(xx,.64,z-1,2.97,.94,.89))
-      props.place('Orchestra',xx,0,z)
+      dressing('upholstery','Orchestra',xx,0,z,cap(xx,.64,z-1,2.97,.94,.89))
     }
   }
   for(const side of [-1,1]){
@@ -12078,7 +12300,7 @@ function ballsywood(root,makeItem){
     for(let j=0;j<8;j++){
       const z=188+j*12
       if(x===301&&j===2||x===301&&j===3)continue
-      props.place('Sconce',x,0,z,side<0?E:W,j%2?0:0xffae47)
+      dressing('glass','Sconce',x,0,z,null,side<0?E:W,j%2?0:0xffae47)
     }
     B(330+side*4.4,.022,219,.25,.044,73,0xeb9148)
   }
@@ -12121,8 +12343,14 @@ function ballsywood(root,makeItem){
   const motes=Array.from({length:34},(_,j)=>mesh(322+j%13,4.7,184+j*2.6,.086,.023,.087,j%3?0xc79d79:light,projection))
   for(const s of [-1,1]){
     props.place('Wing',330+s*21.15,.9,279,N,s<0?0:0x60dfff)
-    for(const y of [.9,2.179])props.place('BassBin',330+s*23,y,270,N)
-    useProps.speaker(330+s*23,270)
+    const tower=dressing('speaker','BassBin',330+s*23,.9,270,null,N)
+    const upper=props.place('BassBin',330+s*23,2.179,270,N)
+    upper.breakable=true
+    tower.parts.push(upper)
+    tower.boxes.push(upper.bounds)
+    tower.bounds.union(upper.bounds).getCenter(tower.center)
+    tower.floor=.9
+    useProps.speaker(330+s*23,270,tower)
   }
   const dancers=club.performers,fixtures=[]
   club.danceTime=0
@@ -12130,7 +12358,7 @@ function ballsywood(root,makeItem){
     const x=330+dancer.side*12
     props.spot(x,dancer.name)
     label(x,.46,255.5,9,.43,'★  '+dancer.name.toUpperCase()+'  ★',N,dancer.name==='Star'?'#92ffff':'#ff9ba5','#391734')
-    props.place('Footlights',x,.899,259)
+    dressing('glass','Footlights',x,.899,259).floor=.9
     dancer.root.position.set(x/4,.94,66.5)
     dancer.stageFacing=Math.PI
     dancer.top.position.set(0,.41,0);dancer.top.scale.setScalar(1);dancer.top.rotation.z=0
@@ -12366,9 +12594,11 @@ function ballsywood(root,makeItem){
     }
     for(const [j,m] of monitors.entries())m.material=j===2&&seen.has(8)?props.high:screens[(Math.floor(age*4)+j)%4]
     useProps.tick(dt)
+    breakables.tick(dt)
     animateFire(age)
   }
   function animateFire(age){
+    if(cab.gone)return
     // Intro ages count up to zero. Preserve the wind phase at handoff.
     const t=age*(reduced.matches?.14:1),wrap=n=>n-Math.floor(n)
     for(const [i,f] of flames.entries()){
@@ -12506,7 +12736,7 @@ function ballsywood(root,makeItem){
     }
   },radio.speak)
   animate(0,false)
-  return {shell,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,breakables,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
 }
 
 
@@ -12534,9 +12764,10 @@ if(midnightMode)midnight=(()=>{
   gameplayAudio=BallsywoodAudio
   clubMix=0
   applyMix()
-  document.title=demo?'Bill Killem • Midnight Massacre Demo':'Midnight Massacre • Bill Killem'
-  $('#menu h2').textContent='★ MIDNIGHT MASSACRE ★'
-  $('#menu footer > div:last-child').innerHTML='<b>WASD</b> Move　 <b>MOUSE</b> Aim / Fire　 <b>SPACE</b> Jump　 <b>1–9</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>E</b> Use　 <b>TAB</b> Map　 <b>T</b> Retry　 <b>ESC</b> Pause'
+  document.title='Bill Killem • Take Two'
+  menu.classList.add('takeTwo')
+  $('#menu h2').textContent='★ TAKE TWO ★'
+  $('#menu footer > div:last-child').innerHTML='<b>WASD</b> Move　 <b>MOUSE</b> Aim / Fire　 <b>SPACE</b> Jump　 <b>1–9</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>E</b> Use　 <b>TAB</b> Map'
   $('#drunkFX').parentElement.hidden=true
   function stash(id,x,z,y=0,props){
     const obj=group(root,x,y+.85,z)
@@ -12687,7 +12918,7 @@ if(midnightMode)midnight=(()=>{
     if(!i){
       lot=ballsywood(root,stash)
       introPending=!restore
-      $('#menu h2').textContent='★ MIDNIGHT MASSACRE ★'
+      $('#menu h2').textContent='★ TAKE TWO ★'
       exitCrew=lot.exitCrew
       summary.textContent=chapter()+'   •   '+map.flavor
       play.textContent=demo?'▶ LET’S ROLL':'▶ START LEVEL 1'
@@ -12783,6 +13014,7 @@ if(midnightMode)midnight=(()=>{
     return lot.propHint?.()
   }
   function start(){
+    menu.classList.remove('paused')
     if(!introPending)return
     introPending=false
     lot.cast.roll('intro',shot=>{
@@ -12808,7 +13040,10 @@ if(midnightMode)midnight=(()=>{
     MidnightGuns.tick(dt)
     for(const d of lot.doors)if(d.open&&d.gate.position.y<4.35)d.gate.position.y=Math.min(4.35,d.gate.position.y+dt*8)
   }
-  function paused(){summary.textContent=chapter()+'   /   '+objective()}
+  function paused(){
+    menu.classList.add('paused')
+    summary.textContent=chapter()+'   /   '+objective()
+  }
   function finishLevel(win){
     gameplayAudio.scene('off')
     won=win
@@ -13912,6 +14147,7 @@ function phoneRenderer(){
     }
     function gather(o){
       if(o.userData.scenery&&o.isInstancedMesh&&o.count>1){
+        o.userData.compacted=true
         // Preserve full bounds before compacting the visible instances.
         o.computeBoundingSphere()
         const all=[]
@@ -13919,7 +14155,7 @@ function phoneRenderer(){
           const matrix=new T.Matrix4()
           o.getMatrixAt(i,matrix)
           const sphere=o.geometry.boundingSphere.clone().applyMatrix4(matrix).applyMatrix4(o.matrixWorld)
-          all.push({matrix,sphere})
+          all.push({matrix,sphere,index:i})
         }
         scenery.push({mesh:o,all,slots:all.slice()})
         return
@@ -14044,6 +14280,7 @@ function phoneRenderer(){
     for(const {mesh,all,slots} of scenery){
       let count=0,changed=false
       for(const source of all){
+        if(mesh.userData.removed?.has(source.index))continue
         const {center,radius}=source.sphere
         if(!visible(center,radius))continue
         if(slots[count]!==source){
@@ -14111,7 +14348,8 @@ function phoneRenderer(){
     for(const obj of combined)obj.removeFromParent()
     for(const t of temps)t.dispose()
     for(const {mesh,all} of scenery){
-      all.forEach((source,i)=>mesh.setMatrixAt(i,source.matrix))
+      mesh.userData.compacted=false
+      all.forEach((source,i)=>mesh.setMatrixAt(i,mesh.userData.removed?.has(i)?new T.Matrix4().makeScale(0,0,0):source.matrix))
       mesh.count=all.length
       mesh.instanceMatrix.needsUpdate=true
     }
