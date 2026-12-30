@@ -3039,6 +3039,7 @@ function startAudio(){
   window.StudioSpeech?.resumeClip()
   if(roseVoice?.paused)roseVoice.resume()
   if(speaking!==null) playVoice(voices[speaking])
+  if(midnightMode)midnight?.lot?.cast?.cut?.act?.resume?.()
   if(lapVoice && !lapVoice.ended) lapVoice.play().catch(()=>{})
   if(midnightMode){
     gameplayAudio?.prepare()
@@ -3056,6 +3057,7 @@ function pauseAudio(){
   if(roseVoice){roseVoice.paused=true;roseVoice.clip.pause()}
   lapVoice?.pause()
   if(speaking!==null) voices[speaking].pause()
+  if(midnightMode)midnight?.lot?.cast?.cut?.act?.pause?.()
   theme.pause()
   clubTrack.pause()
   audioContext?.suspend().catch(()=>{})
@@ -15740,6 +15742,10 @@ const SynthDialogue={
   'synth-bill-street':{"duration":2.45,"text":"Aw, hell. Which one?","mouth":"023322221333200000000211333100"},
   // END MERCY TAKES
   // BEGIN LOUNGE TAKES
+  'synth-bill-applause':{"duration":3.14,"text":"Vegas! Save your applause for the end!","mouth":"01221111000000012312312333113233321000"},
+  'synth-bill-crowd':{"duration":2.75,"text":"Wow. Very disciplined crowd.","mouth":"023333100000001122112111210221000"},
+  'synth-bill-feet':{"duration":2.59,"text":"Penny! They’re on their feet!","mouth":"02321000000000002333231022101000"},
+  'synth-bill-exits':{"duration":3.39,"text":"I just sold out both exits!","mouth":"02211111232233000033310000000023011101100"},
   'synth-sphere-lounge':{"duration":4.09,"text":"I can make that ten thousand. Please.","mouth":"13222221220221221100000000000000000000000012211000"},
   'synth-penny-lounge':{"duration":4.63,"text":"Bill, the audience is offering five grand if you stop singing.","mouth":"03331000002123322111202112101333203321101111022012111100"},
   // END LOUNGE TAKES
@@ -15881,7 +15887,7 @@ function synthBanter(radio,boss){
 }
 
 // The open mic borrows the real cabaret and pauses combat on the film clock.
-function synthKaraoke(root,reduced){
+function synthKaraoke(root,reduced,radio){
   const lyrics=[
     'I married a slot machine!',
     'Prettiest bride you’ve ever seen!',
@@ -15890,6 +15896,65 @@ function synthKaraoke(root,reduced){
   ]
   const band='synth-band-jackpot',start=.1,bar=4,verse=start+1
   const stop=start+SynthDialogue[band].duration
+  // Keep the band on the film clock. Bill has a separate voice fader so
+  // crowd work never restarts the song or drowns out its trombone break.
+  const patter=[
+    [.45,'applause',1.04],[5.13,'crowd',1.04],[9.37,'feet',1.23],[14.19,'exits',2.4]
+  ].map(([at,id,turn])=>{
+    const key='synth-bill-'+id,line=SynthDialogue[key],clip=radio.recording(key)
+    if(!webAudioVoices)clip.preload='auto'
+    return {at:start+at,id,turn,key,line,clip}
+  })
+  const backing=radio.recording(band)
+  let aside=null,resumeAside=false
+  function stopAside(){
+    aside?.clip.pause()
+    aside=null
+    resumeAside=false
+  }
+  function pause(){
+    if(aside&&!aside.clip.paused){
+      resumeAside=true
+      aside.clip.pause()
+    }
+  }
+  function resume(){
+    if(resumeAside&&aside)aside.clip.play().catch(()=>{})
+    resumeAside=false
+  }
+  function crowdWork(t){
+    const next=patter.find(p=>t>=p.at&&t<p.at+p.line.duration+.18)
+    if(next!==aside){
+      stopAside()
+      if(next){
+        aside=next
+        const {clip}=aside
+        clip.currentTime=0
+        clip.volume=voiceLevel.valueAsNumber/100
+        clip.play().catch(()=>{})
+      }
+    }
+    if(t<stop){
+      const gain=voiceLevel.valueAsNumber/100
+      if(aside&&aside.clip.volume!==gain)aside.clip.volume=gain
+      const target=musicLevel.valueAsNumber/100*(aside&&gain>0 ? .65 : 1)
+      if(Math.abs(backing.volume-target)>.001)backing.volume=target
+    }
+  }
+  function asideTime(t){
+    return aside.clip.currentTime||Math.max(0,t-aside.at)
+  }
+  function caption(t){
+    if(!aside)return 'BILL KILLEM   /   SING ALONG'
+    const at=asideTime(t),words=aside.line.text
+    // Let the silence do the work before the payoff.
+    if(aside.id==='exits'){
+      if(at<1.4)return 'I just sold out…'
+      if(at<aside.turn)return 'I just sold out BOTH…'
+      return 'I just sold out BOTH exits!'
+    }
+    return at<aside.turn?words.slice(0,words.indexOf(' ')):words
+  }
   const penny=stop+.13,host=penny+SynthDialogue['synth-penny-lounge'].duration+.16
   const reply=host+SynthDialogue['synth-sphere-lounge'].duration+.18
   const cues=[[start,'Band',band],[penny,'Penny','synth-penny-lounge'],[host,'Sphere','synth-sphere-lounge'],[reply,'Bill','synth-bill-mic']]
@@ -15900,7 +15965,7 @@ function synthKaraoke(root,reduced){
   const move=BillRig.attach(bill,body,head,arms,false)
   bill.rotation.y=Math.PI/2
   function pose(t){
-    const singing=t>=verse&&t<stop-.42,line=T.MathUtils.clamp(Math.floor((t-verse)/bar),0,3)
+    const line=T.MathUtils.clamp(Math.floor((t-verse)/bar),0,3)
     const beat=(t-verse)*Math.PI
     const raise=ease(t,verse,verse+.65),big=ease(t,verse+3*bar+1.64,verse+3*bar+2.4)
     const cut=ease(t,stop,stop+.38),shrug=ease(t,reply-.32,reply+.43)*(1-ease(t,reply+1.6,reply+2.1))
@@ -15909,17 +15974,28 @@ function synthKaraoke(root,reduced){
     const vibrato=reduced.matches?0:Math.sin(t*26)*big*(1-cut)
     bill.position.set(26.27+.14*step,.302+.04*Math.sin(step*Math.PI),6.43+.35*step+.09*sway)
     const talking=t>reply&&t<duration-.5&&(t<reply+1.73||t>reply+2.65)
-    const voice=singing||talking ? .57+.34*Math.sin(14*t)+.15*vibrato : 0
+    const voice=aside ? (+aside.line.mouth[Math.floor(asideTime(t)*12)]||0)/3
+      : talking ? .57+.34*Math.sin(14*t) : 0
+    const listen=ease(t,3.48,3.92)*(1-ease(t,5.42,5.83))
+    const asideTurn=ease(t,9.14,9.65)*(1-ease(t,11.53,12.32))
+    const both=ease(t,15.45,15.88)*(1-ease(t,17.61,18.03))
     const winkCue=ease(t,verse+12,verse+12.69)*(1-ease(t,verse+12.8,verse+13.32))
     move('Idle',t*.38,false,voice)
     bill.userData.trailerVoice=voice
     body.rotation.set(-.16*raise+.37*big-.25*cut,.13*sway,.09*sway)
     head.rotation.set(.07+.21*big+.05*vibrato-.22*cut-.15*wink-.12*winkCue,.18*sway+.54*shrug-.22*wink,-.15*big+.18*step+.22*wink+.3*winkCue)
+    head.rotation.z+=.26*listen
+    head.rotation.y+=.55*asideTurn
     for(const {d,arm,elbow} of arms){
       const lead=line%2===0?d>0:d<0
       const flair=((lead ? .59 : .2)*raise+(lead ? .5 : .78)*big+.13*sway)*(1-cut)
       arm.rotation.set(.61*flair,0,d*(.08+1.65*flair+.68*shrug))
       elbow.rotation.x=-.72*flair-.65*shrug
+      if(d===1){
+        arm.rotation.z+=listen*.7
+        elbow.rotation.z=listen*1.8
+      }
+      arm.rotation.z+=d*.36*both
     }
   }
   function frame(t,shot,pan,narrow){
@@ -15950,7 +16026,7 @@ function synthKaraoke(root,reduced){
     const mid=w/2,y=h-75,span=Math.min(356,w-20)
     rect(mid-span/2,y,span,46,'#10091ef5')
     rect(mid-span/2,y,span,2,'#43fbe1')
-    text('BILL KILLEM   /   SING ALONG',mid,y+15,10,'#ffda66','center',span-12)
+    text(caption(t),mid,y+15,aside?12:10,'#ffda66','center',span-12)
     const size=Math.min(17,Math.floor((span-18)/(line.length*.63)))
     const paint=color=>text(line,mid,y+36,size,color,'center',span-12)
     paint('#fff4cc')
@@ -15963,11 +16039,12 @@ function synthKaraoke(root,reduced){
     }
   }
   function dispose(){
+    stopAside()
     bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
     bill.removeFromParent()
   }
   pose(0)
-  return {pose,frame,singalong,dispose,cues,duration}
+  return {pose,frame,singalong,dispose,cues,duration,pause,resume,crowdWork,preload:patter.map(p=>p.key)}
 }
 
 
@@ -16017,9 +16094,9 @@ function synthFilm(root,radio,neon,sphere,banter,show,report){
     if(kind==='karaoke'){
       for(const f of enemies){hide(f.root);hide(f.shadow)}
       const scene=cut
-      cut.act=synthKaraoke(root,reduced)
+      cut.act=synthKaraoke(root,reduced,radio)
       length.karaoke=cut.act.duration
-      radio.preload(cut.act.cues.map(m=>m[2]),()=>cut===scene)
+      radio.preload([...cut.act.preload,...cut.act.cues.slice(1).map(m=>m[2])],()=>cut===scene)
     }else if(kind==='death'){
       hurt=0
       cut.clock=ReelSound.start('death')
@@ -16086,6 +16163,7 @@ function synthFilm(root,radio,neon,sphere,banter,show,report){
       const lips=playing&&live.actor==='Sphere'?live.guest.mouth[Math.floor(voices[live.index].currentTime*12)]:0
       sphere.tick(dt,lips)
       show.tick(dt)
+      act.crowdWork(age+dt)
       act.pose(age+dt)
     }else if(kind==='exit'){
       // The lethal shot can still emit its tracer after roll() hides the
