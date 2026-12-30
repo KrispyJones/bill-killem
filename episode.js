@@ -5190,7 +5190,10 @@ globalThis.LastCallFX=(()=>{
     const root=group(parent,x,.55,z)
     if(dress)dress(root,decal)
     else{
-      box(root,0,0,0,1,1,1,0xca2328)
+      // The caps span ±.376 to ±.500. Seat the base inside the lower
+      // band and leave a raised red top above the upper rim. The original
+      // full-height cube shared both outer faces and flickered on mobile.
+      box(root,0,.064,0,1,.9,1,0xca2328)
       for(const side of [-1,1]){
         box(root,0,side*.438,0,1.08,.124,1.08,0x412132)
         box(root,0,side*.352,0,1.04,.038,1.04,0xff9440)
@@ -9348,7 +9351,7 @@ const ballsywoodRadio=(()=>{
       if(slots.has(key))continue
       const audio=new Audio()
       audio.preload='none'
-      audio.src='voice/'+key+'.wav'
+      audio.src='voice/'+key+'.wav'+(line.revision?'?v='+line.revision:'')
       slots.set(key,voices.length)
       voices.push(audio);subtitles.push(line.text)
     }
@@ -15225,10 +15228,11 @@ const SynthDialogue={
   'synth-penny-vegas':{"duration":3.81,"text":"Vegas is now operated by Artificial Intelligence.","mouth":"0133231122233121121111221211011111211111001100"},
   // END SYNTH TAKES
   'synth-bill':{
-    duration:6.13,
+    duration:7.99,revision:'everything',
     cues:[
       [2.24,"Artificial Intelligence?"],
-      [Infinity,"Just hearing the word intelligence makes me want to kill."]
+      [6.48,"Just hearing the word intelligence makes me want to kill…"],
+      [Infinity,"EVERYTHING!"]
     ]
   }
 }
@@ -17304,7 +17308,7 @@ if(phone){
     if(!webAudioVoices||primed)return
     primed=true
     for(const clip of voices){
-      if(/\/(?:lot-penny-(?:call|exposure)|bill02-(?:sixTakes|shotgun)|synth-bill)\.wav$/.test(clip.src))
+      if(/\/(?:lot-penny-(?:call|exposure)|bill02-(?:sixTakes|shotgun)|synth-bill)\.wav(?:\?v=[\w-]+)?$/.test(clip.src))
         clip.load().catch(()=>{})
     }
   }
