@@ -7055,6 +7055,7 @@ function tick(dt){
   production?.update(dt)
   if(!active||production?.town?.busy())return
   if(trigger) shoot(overrun)
+  if(midnight?.lot.cast?.cut)return
   if(!production?.duel)updateEnemies(dt)
   if(!hp){
     if(midnight?.lot.cast)midnight.retake()
@@ -14688,8 +14689,8 @@ function synthSphere(root){
   const rig=group(root),dome=group(rig,0,5,-51),resources=[]
   rig.name='PIT BOSS  /  Guest Services'
   const maxHP=2400
-  let life=maxHP,online=false,age=0,death=0,stagger=0,sparkAt=-1
-  let frame=0,cascade=0,patience=0,whiskers=false,mouth=0
+  let life=maxHP,online=false,age=0,death=-1,stagger=0,sparkAt=-1
+  let frame=0,patience=0,whiskers=false,mouth=0
   function react(level,stache=false){
     if(life<=0)return
     patience=max(patience,level)
@@ -14795,21 +14796,21 @@ function synthSphere(root){
     c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,TAU);c.fill()
   }
   function expression(){
-    const broken=life<=0,angry=patience>=3
+    const goodbye=life===0,broken=goodbye&&death>=0,angry=!goodbye&&patience>=3
     const flinch=stagger>0&&!broken
     const blink=age%4.8>4.61
-    const offset=round(5*T.MathUtils.clamp(feet.x/12,-1,1))
-    const pitch=round(T.MathUtils.clamp(35/max(.01,feet.z+52),0,4))
+    const offset=goodbye?0:round(5*T.MathUtils.clamp(feet.x/12,-1,1))
+    const pitch=goodbye?1:round(T.MathUtils.clamp(35/max(.01,feet.z+52),0,4))
     c.drawImage(globe.image,192,64,128,96,0,0,128,96)
     if(broken){
-      c.fillStyle=death<1.36?'#fa4f23':'#321849'
+      c.fillStyle=death<.56?'#ac3b24':'#160d27'
       c.fillRect(0,0,128,96)
     }else if(flinch){
       c.fillStyle='#fff5b557';c.fillRect(0,0,128,96)
     }
     for(const s of [-1,1]){
       const x=64+22*s,y=47
-      const brow=angry?28:patience?22+(s===1?5:0):s===1?24:29
+      const brow=goodbye?26:angry?28:patience?22+(s===1?5:0):s===1?24:29
       if(broken){
         line('#ff684c',7,x-10,37,x+10,57)
         line('#ff684c',7,x+10,37,x-10,57)
@@ -14825,7 +14826,7 @@ function synthSphere(root){
         oval(x,y-1,13.6,13,paper)
         const u=x+offset-s*2,v=y+pitch
         oval(u,v,8.75,9.5,ink)
-        if(patience>=2){
+        if(!goodbye&&patience>=2){
           c.fillStyle=patience>=4?'#ffa037':'#ffd451'
           c.fillRect(x-17,28,34,patience>=4?14:10)
         }
@@ -14836,9 +14837,9 @@ function synthSphere(root){
     }
     if(broken){
       line('#ac8fee',4,49,80,55,74,61,79,67,73,73,79,79,73)
-      if(death>1.36){
+      if(death>.56){
         c.fillStyle='#76fdf1';c.textAlign='center';c.font='bold 13px monospace'
-        c.fillText('HOUSE LOSES',64,19)
+        c.fillText('THANK YOU',64,19)
       }else if(!reduced.matches)for(let i=0;i<4;i++){
         const y=(i*17+round(death*37))%90
         c.drawImage(ledMap.image,0,y,124,3,4,y,124,3)
@@ -14849,11 +14850,17 @@ function synthSphere(root){
       oval(64,78+gap*.4,5,gap*.32,'#fa5575')
     }else if(angry){
       line(ink,4,51,80,56,76,70,76,77,80)
-    }else if(patience)line(ink,3,54,74,66,75,75,74-patience)
+    }else if(!goodbye&&patience)line(ink,3,54,74,66,75,75,74-patience)
     else line(ink,3.5,55,71,59,75,66,76,72,74,76,69)
     if(whiskers&&!broken)for(const s of [-1,1]){
       line(ink,6,64,67,64+s*7,66,64+s*17,69,64+s*22,67)
       line(ink,3,64+s*22,67,64+s*25,63)
+    }
+    if(goodbye&&!broken&&!reduced.matches&&death> -4.15){
+      const y=round(age*32)%91
+      c.drawImage(ledMap.image,0,y,122,3,6,y,122,3)
+      c.fillStyle='#18092791'
+      for(let i=0;i<4;i++)c.fillRect(0,(i*31+y)%96,128,1)
     }
     // Keep the moving features legible at the far end of the Strip. The
     // display already has its LED pattern baked into the underlying skin.
@@ -14884,8 +14891,7 @@ function synthSphere(root){
     if(life===0){
       online=false
       mouth=0
-      sound(1530,43,1.44,.23)
-      sound(4200,71,.74,.2,true)
+      sound(1530,43,.5,.13)
       frame=0;stagger=0
       expression()
     }else if(!wasHot&&hot()){
@@ -14895,43 +14901,33 @@ function synthSphere(root){
     }
     return true
   }
-  const pop=new V()
-  function collapse(dt){
-    death+=dt
-    if(cascade<7&&death>=cascade*.22){
-      const i=cascade++
-      pop.set(sin(i*2.4)*5.7,6.4+cos(i*2.4)*3.9,-40.6-abs(sin(i*2.4))*1.7)
-      LastCallGore.explode(pop,1,reduced.matches)
-      if(!reduced.matches)burst(pop,i%2?amber:cyan,10)
-      if(i%2===0){
-        gameplayAudio.play('boom',1.15,sin(i*2.4)*.55,.82)
-        sound(154,31,.43,.21)
-      }
-    }
-    if(!reduced.matches)dome.rotation.z=sin(death*22)*.027*max(0,1.4-death)
-    housing.material.color.setScalar(gainDay-(gainDay-.04)*T.MathUtils.smoothstep(death,.5,1.57))
-    if(death-dt<1.36&&death>=1.36){
-      sound(640,89,.48,.2)
-      sound(2450,96,.78,.22,true)
-      frame=0
-    }
+  // Signed time relative to the final blast. The LED face stays alive
+  // for his checkout message, then fades separately from the housing.
+  function shutdown(t,lips,flash,dt){
+    age+=dt
+    mouth=lips
+    death=t
+    const fade=T.MathUtils.smoothstep(t,0,1.23)
+    const glow=.97-.88*fade+.26*flash
+    housing.material.color.setRGB(glow,glow*(.93-.22*flash),glow)
+    face.material.color.setScalar(1.03-.9*T.MathUtils.smoothstep(t,1.84,5.26))
+    if(!reduced.matches)dome.rotation.z=.036*flash*sin(age*31)-.18*fade
+    frame-=dt
+    if(frame<=0&&t<1.2){expression();frame=1/18}
   }
   function tick(dt,lips=0){
     mouth=+lips||0
-    if(death>=2.5)return
+    if(!life)return
     age+=dt
-    if(life===0)collapse(dt)
     stagger=max(0,stagger-dt)
-    if(life>0){
-      const warmth=.073*patience
-      const gain=gainDay+(reduced.matches?0:stagger*2.6)
-      housing.material.color.setRGB(gain,gain*(1-warmth),gain)
-      face.material.color.copy(housing.material.color)
-    }
+    const warmth=.073*patience
+    const gain=gainDay+(reduced.matches?0:stagger*2.6)
+    housing.material.color.setRGB(gain,gain*(1-warmth),gain)
+    face.material.color.copy(housing.material.color)
     // Face timing is independent of the simulation's 120 Hz collision clock.
     frame-=dt
     if(frame<=0){
-      frame=online||!life?1/16:.125
+      frame=online?1/16:.125
       expression()
     }
   }
@@ -14940,10 +14936,9 @@ function synthSphere(root){
     for(const r of resources)r.dispose()
   }
   expression()
-  return {bounds,tick,activate,hit,dispose,maxHP,react,
+  return {bounds,tick,activate,hit,dispose,maxHP,react,shutdown,
     get mood(){return patience},get stache(){return whiskers},
     get hp(){return life},get active(){return online},get dead(){return !life},
-    get finished(){return death>=2.5},
     get phase(){
       if(!life)return 'HOUSE LOSES'
       return ['AT YOUR SERVICE','STILL SMILING','FORCED SMILE','DEEPLY OFFENDED','OUT OF PATIENCE'][patience]
@@ -15191,6 +15186,157 @@ function synthBike(root){
 
 ;
 
+// synth-finale
+// The concierge gets one last checkout. Everything in this shot is on the
+// film clock, including the debris. No damage volumes or gameplay particles.
+function synthFinale(root,radio,sphere,reduced){
+  const {smoothstep:ease}=T.MathUtils
+  const {sin,cos,max,min}=Math
+  const thanks=.22
+  const robe=thanks+SynthDialogue['synth-sphere-finale'].duration+.12
+  const blackout=robe+SynthDialogue['synth-sphere-bye'].duration+.05
+  const verdict=blackout+1.23
+  const reply=verdict+SynthDialogue['synth-penny-finale'].duration+.24
+  const aside=reply+3.14
+  const title=reply+SynthDialogue['synth-bill-finale'].duration+.38
+  const duration=title+2.72
+  const cues=[[thanks,'Sphere','synth-sphere-finale'],[robe,'Sphere','synth-sphere-bye'],
+    [verdict,'Penny','synth-penny-finale'],[reply,'Bill','synth-bill-finale']]
+  let rig,bill,head,body,arms,motion,flash,shape
+  const palette=[],flares=[]
+  // Let a slow phone fetch both sides of the conversation during the approach.
+  function prepare(){
+    if(rig)return
+    for(const [,,key] of cues)radio.recording(key)?.load?.()?.catch(()=>{})
+    rig=group(root);rig.visible=false
+    bill=group(rig);body=group(bill);head=group(body)
+    arms=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
+    motion=BillRig.attach(bill,body,head,arms,false)
+    bill.position.set(.78,.01,-30.4)
+    palette.push(bright(0xffefd0,2),bright(0xffac21,1.55),bright(0xff4c0e,1.2),
+      bright(0xad313b,.87),bright(0x503149,1),bright(0x241c35,1))
+    shape=stagePiece(rig,palette[0],[[-1,.02,.02],[-.54,.81,.85],[.23,1,.94],[.86,.62,.65],[1.1,.02,.02]])
+    shape.visible=false
+    // Five peripheral failures frame the speaker. The last charges run
+    // across the display only after he has finished his sentence.
+    for(const [i,[at,x,y,z,size]] of [
+      [.06,-7.2,6.8,-42,1.2],[1.13,7.2,9,-42.4,1.35],[2.39,-5.9,11.2,-42,1.65],
+      [2.82,6.6,4,-41,1.15],[robe+.39,-6,4.6,-41,1.25],
+      [blackout,1,6.1,-40,2.85],[blackout+.14,-5,7.7,-41,2.36],
+      [blackout+.28,5.6,9.2,-41.8,2.6],[blackout+.56,-1,11,-41,2.03]
+    ].entries()){
+      const parts=[]
+      for(let j=0;j<(reduced.matches?5:15);j++){
+        const part=shape.clone()
+        rig.add(part)
+        const a=i*1.1+j*2.4
+        parts.push({part,j,dx:sin(a),dy:cos(a)})
+      }
+      flares.push({parts,at,x,y,z,size,lit:false})
+    }
+  }
+  function start(){
+    prepare()
+    rig.visible=true
+    bill.visible=false
+    flash=0
+    for(const f of flares)f.lit=false
+  }
+  function tick(t,dt){
+    flash=max(0,flash-dt*4.7)
+    for(const f of flares){
+      const age=t-f.at
+      if(age<0||f.lit)continue
+      f.lit=true
+      const big=f.at>=blackout
+      gameplayAudio.play('boom',big?.82:.29,f.x*.08,.74+.05*f.size)
+      if(!reduced.matches)flash=big?1:.25
+      if(f.at===blackout){
+        sound(121,28,.94,.32)
+        sound(1700,53,.64,.17,true)
+      }
+    }
+    const line=radio.live
+    const lips=line?.guest?.mouth?.[Math.floor(radio.recording(line.key).currentTime*12)]||0
+    sphere.shutdown(t-blackout,line?.actor==='Sphere'?+lips:0,flash,dt)
+    if(t>=reply-.95){
+      const u=t-reply,turn=ease(u,-.95,.6),lean=ease(t,aside-.49,aside+.53)
+      bill.visible=t<title
+      bill.rotation.y=Math.PI-1.16+turn*.79
+      const talk=line?.actor==='Bill'?lips/3:0
+      motion('Idle',t*.29,false,talk)
+      bill.userData.trailerVoice=talk*.61
+      body.rotation.set(-lean*.12,.14*turn,.028*sin(t*2))
+      head.rotation.set(.09-.21*lean+.052*sin(u*5),.56*turn-.31*lean,.08*cos(u*2.8)-.14*lean)
+      // Open palm on "nice guys", then tuck the arm away for the aside.
+      const shrug=ease(u,-.15,.48)*(1-ease(u,1.85,2.74))
+      for(const {arm,elbow,d} of arms){
+        arm.rotation.set(-.26*shrug,0,d*(.08+.58*shrug))
+        elbow.rotation.x=-.91*shrug
+      }
+    }
+  }
+  function particles(t){
+    for(const {parts,at,x,y,z,size} of flares){
+      for(const {part,j,dx,dy} of parts){
+        const u=t-at-(j%4)*.052
+        const spark=j>=7
+        const life=spark?1.55:3.8+(j%4)*.59
+        part.visible=u>=0&&u<life
+        if(!part.visible)continue
+        if(spark){
+          part.position.set(x+dx*u*size*3,y+(4+dy*7)*u-7*u*u,z+(j%5+1)*u)
+          const vy=4+dy*7-14*u
+          part.scale.set(.045,.34+.021*Math.abs(vy),.045)
+          part.rotation.set(0,0,-Math.atan2(dx*size*3,vy))
+          part.material=palette[u<.4?0:2]
+        }else{
+          const swell=1-Math.exp(-u*6)
+          const drift=reduced.matches?.28:1
+          part.position.set(x+dx*swell*size*drift*(1.24+u*.19),y+dy*swell*size*.86+u*2.18*drift,z+swell*(j%3)*.95)
+          part.rotation.set(dx+u*.31*drift,j,dy+u*.46*drift)
+          part.scale.setScalar(size*swell*(.61+.113*(j%4))*(1-ease(u,1.03,life)))
+          const heat=u*(.78+.19*((j+2)%5))
+          part.material=palette[heat<.21?0:heat<.47?1:heat<.72?2:heat<.97?3:j%2?4:5]
+        }
+      }
+    }
+  }
+  function cameraShot(t,shot,pan,narrow){
+    particles(t)
+    const shake=flash*.1*sin(t*51)
+    if(t<blackout-.02){
+      const u=pan(0,blackout)
+      shot(-3.6+4.9*u,3.6+1.9*u,-22-3.5*u,0,6.4+shake,-46,48-6*u+31*narrow)
+    }else if(t<reply-.95){
+      const u=pan(blackout,reply-.95)
+      shot(3.6+2.2*u,4.1+6.5*u,-20+6*u,0,6.6+shake,-45,47+8*u+29*narrow)
+    }else if(t<aside){
+      const u=pan(reply-.95,aside)
+      shot(1.76-.58*u,1.06+.14*u,-27.98-.73*u,.56,1.39,-30.4,43-3*u+18*narrow)
+    }else if(t<title){
+      const u=pan(aside,title)
+      shot(.71,1.46,-28.96-.05*u,.78,1.61,-30.4,41+12*narrow)
+    }else{
+      const u=pan(title,duration)
+      shot(0,6+4*u,-4+10*u,0,5.5,-46,50+14*narrow)
+    }
+  }
+  function end(){
+    if(rig)rig.visible=false
+  }
+  function dispose(){
+    if(!rig)return
+    bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
+    shape.geometry.dispose()
+    for(const mat of palette)mat.dispose()
+    rig.removeFromParent()
+  }
+  return {prepare,start,tick,cameraShot,cues,duration,title,blackout,end,dispose}
+}
+
+;
+
 // synth-film
 // Both actors use Ballsywood's radio, pause controller and voice mixer.
 const SynthDialogue={
@@ -15253,6 +15399,11 @@ const SynthDialogue={
   'synth-bill-review':{"duration":2.43,"text":"One star’s plenty. It’s me."},
   'synth-bill-soda':{"duration":3.76,"text":"Hey! That’s what they said about my last movie."},
   // END GUEST TAKES
+  // BEGIN FINALE TAKES
+  'synth-sphere-finale':{"duration":3.9,"text":"Thank you for visiting Synth City, Bill.","mouth":"03213212332221113201221000000000000000000332100"},
+  'synth-penny-finale':{"duration":4.0,"text":"Bill. He never actually did anything wrong.","mouth":"012100000000000000000002223330122112211011133110"},
+  'synth-bill-finale':{"duration":4.93,"text":"Nice guys always finish last, Penny. It’s in my contract.","mouth":"023211332132211221133320122210000000000000001122312321310000"},
+  // END FINALE TAKES
   'synth-bill':{
     duration:7.99,revision:'everything',
     cues:[
@@ -15266,7 +15417,7 @@ for(const line of Object.values(SynthDialogue))if(line.cues)line.text=line.cues.
 // Keep the caption from giving away a punchline during the actor's pause.
 // These marks follow the exported takes, including the pocket before each tag.
 for(const [part,at] of Object.entries({
-  'penny-suite':2.79,'penny-show':2.47,'penny-gate':1.28,'penny-win':1.04,
+  'bill-finale':3.51,'penny-finale':1.78,'penny-suite':2.79,'penny-show':2.47,'penny-gate':1.28,'penny-win':1.04,
   'bill-suite':2.26,'bill-strip':1.33,'bill-casino':1.59,'bill-show':2.71,
   'bill-loss':1.22,'bill-win':2.18,'bill-mic':2.68,'bill-gate':2.13,'bill-boss':1.13
 })){
@@ -15316,7 +15467,7 @@ function synthBanter(radio){
   return {cue,host,tick,heard(beat){offered.add('pair:'+beat)}}
 }
 
-function synthFilm(radio,neon,sphere,banter){
+function synthFilm(root,radio,neon,sphere,banter){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
@@ -15335,7 +15486,8 @@ function synthFilm(radio,neon,sphere,banter){
     [comeback,'Bill','synth-bill']
   ]
   const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
-  const length={intro:finalBeat+2.5,exit:4.5,death:2.4}
+  const finale=synthFinale(root,radio,sphere,reduced)
+  const length={intro:finalBeat+2.5,exit:finale.duration,death:2.4}
   let cut=null
   function controls(on){
     trigger=false
@@ -15366,6 +15518,7 @@ function synthFilm(radio,neon,sphere,banter){
       for(const [,,key] of marks)radio.recording(key)?.load?.()?.catch(()=>{})
     }else{
       for(const f of enemies){hide(f.root);hide(f.shadow)}
+      finale.start()
       sound(330,43,.84,.3)
       sound(1880,120,.69,.095,true,.1)
     }
@@ -15375,6 +15528,7 @@ function synthFilm(radio,neon,sphere,banter){
     const ended=cut
     cut=null
     if(ended.kind==='death')ReelSound.stop()
+    if(ended.kind==='exit')finale.end()
     radio.clear()
     for(const part of hidden)part.visible=true
     hidden.length=0
@@ -15388,10 +15542,30 @@ function synthFilm(radio,neon,sphere,banter){
     radio.tick()
     if(kind!=='death'){
       neon.tick(dt)
-      if(!sphere.active||sphere.dead)sphere.tick(dt)
+      if(kind==='intro')sphere.tick(dt)
     }
     const passed=t=>age<t&&age+dt>=t
-    if(kind==='intro'){
+    if(kind==='exit'){
+      // The lethal shot can still emit its tracer after roll() hides the
+      // combat pass. Retire it before drawing the first camera move.
+      if(!age)for(const e of [...effects,...bolts])hide(e.part)
+      const mark=finale.cues.find(([t])=>passed(t))
+      const activeLine=radio.live&&speaking===radio.live.index
+      if((mark||passed(finale.blackout)||passed(finale.title))&&activeLine&&cut.hold<2){
+        cut.hold+=dt
+        return
+      }
+      if(mark){
+        const [,actor,key]=mark
+        radio.speak(actor,key,SynthDialogue[key].text,true)
+        cut.hold=0
+      }
+      if(passed(finale.title)){
+        radio.clear()
+        sound(84,41,.48,.23)
+      }
+      finale.tick(age+dt,dt)
+    }else if(kind==='intro'){
       const mark=marks.find(([at])=>passed(at))
       // Only hold at shot boundaries. A missing clip mustn't strand the film.
       if((mark||passed(finalBeat))&&radio.live&&speaking===radio.live.index&&cut.hold<2){
@@ -15459,8 +15633,7 @@ function synthFilm(radio,neon,sphere,banter){
         camera.quaternion.slerp(rotation,settle)
       }
     }else if(kind==='exit'){
-      const u=pan(0,length.exit)
-      shot(-5+8*u,3+6*u,-26+9*u,0,5,-51,49+8*u+24*narrow)
+      finale.cameraShot(t,shot,pan,narrow)
     }else if(!reduced.matches){
       camera.rotateZ(-.14*ease(t,0,.58))
       camera.position.y-=.73*ease(t,0,.58)
@@ -15512,7 +15685,7 @@ function synthFilm(radio,neon,sphere,banter){
       for(let i=0;i<24;i++)rect(x+6+(len-12)*i/24,y+20,(len-12)/24-2,6,i<load*24?color:'#3c2c50')
     }
     if(kind==='intro'&&t>=finalBeat&&t<duration-.2)title(w,h,t-finalBeat,false)
-    if(kind==='exit'&&t>1.62)title(w,h,t-1.62,true)
+    if(kind==='exit'&&t>finale.title)title(w,h,t-finale.title,true)
     if(kind==='death'&&t>.46){
       rect(0,0,w,h,'#200b24a0')
       text('CUT!',w/2,h*.52,48,'#ffdc68')
@@ -15527,7 +15700,7 @@ function synthFilm(radio,neon,sphere,banter){
     radio.draw(w,h,rect,text,true)
     rect(0,h-3,w*clamp(t/duration,0,1),3,'#64ffe2')
   }
-  return {roll,skip,film,frame,hud,badges(){},get cut(){return cut},dispose(){skip(true)}}
+  return {roll,skip,film,frame,hud,prepareFinale:finale.prepare,badges(){},get cut(){return cut},dispose(){skip(true);finale.dispose()}}
 }
 
 ;
@@ -15772,7 +15945,7 @@ function synthCity(root,stash,wrap){
   const boss=synthSphere(root),bike=synthBike(root)
   const radio=ballsywoodRadio(reduced),banter=synthBanter(radio)
   const hospitality=synthHospitality(boss,banter,radio)
-  const cast=synthFilm(radio,neon,boss,banter)
+  const cast=synthFilm(root,radio,neon,boss,banter)
   const practical=PracticalFX.ledger()
   // All grounded props share a single soft contact pass. A removed prop
   // retires its own instance when its gameplay volume is destroyed.
@@ -16083,8 +16256,8 @@ function synthCity(root,stash,wrap){
       MidnightGuns.mark(boss.dead,false)
       if(boss.dead){
         score+=2500
-        radio.speak('Sphere','synth-sphere-bye',SynthDialogue['synth-sphere-bye'].text,true)
-        announce('GUEST SERVICES   /   OFFLINE')
+        if(bike.riding)bike.hint()[1]()
+        wrap()
       }
     }
   }
@@ -16093,7 +16266,7 @@ function synthCity(root,stash,wrap){
   flushBatches(shell)
   shell.updateMatrixWorld(true)
   shell.traverse(o=>o.matrixAutoUpdate=false)
-  let age=0,rolling=false,spinAt=0,resupply=0,micUsed=false
+  let age=0,spinAt=0,resupply=0,micUsed=false
   const dist=n=>Math.hypot(n.x-feet.x,n.z-feet.z)
   const unlockedGate=()=>controls.every(t=>t.on)
   function trip(n){
@@ -16168,8 +16341,7 @@ function synthCity(root,stash,wrap){
       if(gate.position.y>=12)gate.visible=false
       if(feet.z< -18.5&&!boss.active&&!boss.dead){
         boss.activate()
-        // The last line plays over the brief shutdown, so decode it early.
-        radio.recording('synth-sphere-bye')?.load?.()?.catch(()=>{})
+        cast.prepareFinale()
         banter.host('pit',6,0)
         banter.cue('boss',2)
         announce('PIT BOSS   /   SHOOT ITS FACE')
@@ -16207,11 +16379,6 @@ function synthCity(root,stash,wrap){
         midnight.reserve[0]+=24;resupply=5
         announce('COMPLIMENTS OF THE HOUSE   /   +24 SIDEARM')
       }
-    }
-    if(boss.finished&&!rolling&&hp>0){
-      rolling=true
-      if(bike.riding)bike.hint()[1]()
-      wrap()
     }
   }
   function statusHud(w,h,rect,text){
