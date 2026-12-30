@@ -13975,76 +13975,120 @@ function synthNeon(root,moving){
   // Two painted frames share the rig. The wink and star chase use no clock
   // outside the simulation, and reduced-motion players get the open-eye pose.
   function lady(c,w,h,wink){
-    const cherry='#ff126f',lemon='#ffac11',pearl='#ffb389',mint='#28f5ff'
+    // A reclining adult showgirl in a sweetheart corset. Keep the dark
+    // gaps between parallel tubes wide enough to survive mipmapping.
+    const cherry='#ff1467',lemon='#ff9d13',pearl='#ff935b',mint='#27f3ff'
     const bg=c.createLinearGradient(0,0,0,h)
-    for(const [y,color] of [[0,'#130d23'],[.39,'#241131'],[.78,'#350e23'],[1,'#210f28']])bg.addColorStop(y,color)
+    for(const [y,color] of [[0,'#100920'],[.65,'#230d32'],[1,'#370c27']])bg.addColorStop(y,color)
     rect(c,0,0,w,h,bg)
-    for(let y=4;y<h;y+=8)rect(c,0,y,w,1,'#0c081d99')
-    for(let x=8;x<w;x+=24)rect(c,x,0,1,h,'#100a2799')
-    function tube(col,path,size=2.25,fill){
+    for(let y=3;y<h;y+=6)rect(c,0,y,w,1,'#09051770')
+    function shade(a,b,y,z){
+      const g=c.createLinearGradient(0,y,0,z)
+      g.addColorStop(0,a);g.addColorStop(1,b)
+      return g
+    }
+    function fill(col,path){
+      c.fillStyle=col;c.fill(new Path2D(path))
+    }
+    function tube(col,path,size=2.4,paint){
       const shape=new Path2D(path)
-      c.shadowBlur=0
-      if(fill){c.fillStyle=fill;c.fill(shape)}
+      if(paint){c.fillStyle=paint;c.fill(shape)}
+      c.save()
       c.lineJoin=c.lineCap='round'
       c.strokeStyle=col;c.lineWidth=size
-      glow(c,col,7);c.stroke(shape)
-      c.shadowBlur=2;c.stroke(shape)
-      c.shadowBlur=0;c.lineWidth=Math.max(.7,size*.36);c.strokeStyle='#fffbe6';c.stroke(shape)
+      glow(c,col,11);c.stroke(shape)
+      c.shadowBlur=3;c.stroke(shape)
+      c.shadowBlur=0;c.lineWidth=size*.38;c.strokeStyle='#fff8ce';c.stroke(shape)
+      c.restore()
     }
     function star(x,y,r,color){
       c.save();c.translate(x,y);c.scale(r,r)
-      tube(color,'M0 -1 Q.12 -.12 .75 0 Q.12 .12 0 1 Q-.12 .12 -.75 0 Q-.12 -.12 0 -1Z',.115)
+      tube(color,'M0 -1 Q.1 -.14 .74 0 Q.1 .14 0 1 Q-.1 .14 -.74 0 Q-.1 -.14 0 -1Z',.13,color)
       c.restore()
     }
-    const dark='#1f1030',skin='#541a38'
-    // Brass fascia and the two rows of sequenced lamps.
+    const dark='#170d30',skin=shade('#fa9564','#ac354a',78,146)
+    const ruby=shade('#d72659','#4f093b',97,143)
+    const hair=shade('#ffad23','#ac3126',20,94)
     rect(c,0,184,w,18,'#712238')
-    tube(lemon,'M0 183H512 M0 199H512',2.4)
+    tube(lemon,'M0 184H512 M0 199H512',2.35)
     glow(c,gold,4)
     dots(c,3,189,73,7,0,4,wink?2:0)
     c.shadowBlur=0
-    for(const [x,y,r] of [[35,48,13],[23,130,7],[146,25,7],[241,94,7],[480,136,11],[491,106,5],[412,90,5],[263,23,8]]){
-      star(x,y,r*(wink?1.2:1),wink?mint:lemon)
+    for(const [x,y,r] of [[28,44,10],[20,128,6],[174,22,7],[243,75,5],[475,112,10],[491,86,4],[396,101,5],[264,21,6]]){
+      star(x,y,r*(wink?1.28:1),wink?mint:lemon)
     }
-    // Extended leg and the pointed satin shoe.
-    tube(cherry,'M231 140 Q268 124 294 130 Q318 132 342 144 C359 138 379 143 394 148 L430 157 L447 170 C399 173 355 169 335 166 Q280 172 238 162Z',2.7,dark)
-    tube(mint,'M287 129 Q294 143 283 166 M293 130 Q299 142 289 166')
-    tube(cherry,'M428 157 L436 151 Q443 150 448 158 L475 167 Q486 176 471 176 L447 174 Q432 171 428 157Z M440 154 L436 178 M451 162 L449 174',2.4,'#82143d')
-    // Raised knee, rear calf, doubled stocking seams and heel.
-    tube(cherry,'M212 133 C238 101 277 113 302 93 Q317 82 327 93 Q351 111 382 120 L411 125 L418 140 Q351 142 315 112 Q295 144 261 156 L236 159',2.8,dark)
-    tube(mint,'M264 108 Q274 125 284 142 M271 106 Q280 124 290 137')
-    tube(cherry,'M403 124 L417 117 Q430 115 431 120 L451 122 C462 129 448 132 439 134 L416 141 Q404 140 403 124Z M415 120 L420 146 M436 121 L438 133',2.5,'#85143e')
-    tube(pearl,'M307 99 Q317 90 324 100 M333 114 Q350 125 376 127',1.5)
-    // Supporting forearm. Her near hand rests against the hairline.
-    tube(pearl,'M157 123 Q121 118 91 147 L76 114 Q80 104 77 95 Q72 83 64 89 L59 101 Q55 114 61 121 L72 166 Q80 179 92 174 Q124 165 155 148',2.5,skin)
-    tube(pearl,'M63 101 L66 92 M66 112 L69 100 M70 108 L73 100',1.3)
-    tube(mint,'M61 125 L79 118 M63 130 L81 123')
-    // Hair silhouette, swept shoulder, bodice, sash, fishnet glove.
-    tube(lemon,'M89 101 C61 101 43 88 55 70 C44 61 57 37 74 38 C86 9 127 16 137 37 Q158 43 144 68 Q165 90 139 105 L114 105Z',2.9,'#7e2330')
-    tube(lemon,'M77 87 Q52 82 62 65 Q55 46 77 48 Q87 21 115 30 M68 61 Q74 48 85 56 M135 56 Q143 66 130 82 Q151 93 123 98',1.8)
-    tube(pearl,'M103 99 L111 112 Q106 131 119 139 Q129 146 149 143 L184 165 C199 176 237 172 261 157 Q249 130 224 123 L189 126 L145 102 L127 100 L118 85',2.65,skin)
-    tube(cherry,'M116 111 Q134 101 145 124 Q158 105 174 115 Q171 125 191 129 Q218 138 226 119 Q247 117 263 155 Q225 175 186 164 L136 143 Q108 141 116 111Z',2.9,'#430e3d')
-    tube(mint,'M117 111 L108 104 M145 124 L141 108 M222 123 Q209 147 227 166 M216 125 Q204 148 221 168 M114 127 Q131 145 145 124 Q153 145 176 128',2)
-    for(let i=0;i<6;i++)star(152+i*10,141+i*3,2.4,'#ff4b98')
-    // Cheek, cupid's bow, lashes, earrings and a two-frame wink.
-    c.save();c.translate(103,73);c.rotate(-.33)
-    tube(pearl,'M-24 -10 Q-26 20 -4 29 Q9 32 21 11 L25 -11 Q19 -28 0 -27 Q-22 -26 -24 -10Z',2.5,'#942947')
-    tube(lemon,'M-25 -3 Q-32 -22 -12 -30 Q1 -40 21 -26 Q26 -21 29 -5 Q17 -10 11 -18 Q6 -5 -13 -8 Q-5 -12 -4 -18 Q-17 -7 -25 -3Z',2.4,'#891f37')
-    tube(lemon,'M-17 -13 Q-4 -37 11 -25',1.55)
-    tube(pearl,'M-18 -4 Q-13 -8 -6 -4 M6 -5 Q13 -10 18 -4 M0 3 L-2 9 L2 10',1.45)
-    tube(ice,wink?'M-18 1 Q-13 6 -7 2':'M-18 1 Q-12 -2 -7 2 Q-13 7 -18 1 M-19 -1 L-17 2 M-12 1 L-12 3',1.5)
-    tube(ice,'M7 1 Q13 -3 18 0 Q13 6 7 1 M17 0 L20 -3 M13 0 L13 2',1.5)
-    tube(cherry,'M-10 13 Q-5 17 -1 15 Q3 15 10 12 Q1 26 -10 13Z',1.9,'#cf1842')
-    tube(mint,'M-24 10 L-30 20 L-23 30 L-17 20Z M22 10 L26 18 L21 27 L17 18Z',1.8)
+    // Long leg beneath the bent knee. Leave a sliver of dark between
+    // the calves and give both pumps a distinctly pointed heel.
+    tube(pearl,'M223 129 C256 122 292 128 325 144 C347 139 359 144 379 150 L438 160 L445 173 L335 170 Q294 178 242 169Z',2.6,skin)
+    tube('#ed38b0','M290 133 Q309 137 325 144 C347 139 359 144 379 150 L438 160 L445 173 L335 170 Q312 174 282 173 Q300 153 290 133Z',2.5,dark)
+    tube(mint,'M289 133 Q299 153 282 173 M296 135 Q306 154 290 173',2.1)
+    tube('#9e42b8','M329 151 Q348 146 374 155 L406 161',1.5)
+    tube(cherry,'M426 158 Q430 147 439 152 L454 164 L480 169 Q493 176 473 177 L449 176 Q440 175 426 158Z M427 159 L424 179 H427',2.7,'#b00e4d')
+    // Swept thigh and translucent diamond-patterned silk stockings.
+    tube(pearl,'M212 125 C232 91 252 103 270 99 L307 84 Q318 78 330 88 Q354 108 389 118 L416 123 L420 136 C380 138 344 130 315 110 Q277 151 256 154 L219 155Z',2.6,skin)
+    const silk='M269 100 L307 84 Q318 78 330 88 Q354 108 389 118 L416 123 L420 136 C380 138 344 130 315 110 Q296 133 281 139 Q281 113 269 100Z'
+    tube('#fc44be',silk,2.55,shade('#472058','#1d0a36',90,136))
+    c.save();c.clip(new Path2D(silk))
+    c.lineWidth=1;c.strokeStyle='#e367b756'
+    for(let x=214;x<475;x+=12){
+      c.stroke(new Path2D('M'+x+' 80l43 63 M'+x+' 80l-43 63'))
+    }
     c.restore()
-    // Arm, fingers curling round a stem, olives and a sparkling drink.
-    tube(pearl,'M137 107 Q147 95 157 104 L175 120 L189 92 L189 83 L193 78 Q198 77 200 82 L206 83 Q211 86 204 96 L195 98 L188 136 Q181 151 168 142 L145 126',2.6,skin)
-    tube(mint,'M183 104 L196 111 M181 109 L195 116',2)
-    tube(ice,'M178 49 L225 49 L201 74Z M201 74 L201 97 M192 99 H210',2.35)
-    tube(cherry,'M188 56 L216 56 L201 69Z',1.55,'#8c1545')
-    tube(gold,'M206 62 L220 33 M205 59 Q207 53 214 57 Q216 63 209 63Z',1.9)
-    tube(pearl,'M198 82 H205 M199 86 H206 M199 90 H205',1.9)
-    if(wink)star(221,34,8,white)
+    tube(mint,'M267 100 Q282 114 280 141 M274 98 Q289 112 287 135',2.2)
+    tube(cherry,'M402 121 L414 114 Q419 111 424 116 L437 124 L451 128 Q461 134 449 136 L423 139 Q414 140 402 121Z M404 123 L402 145 H405',2.7,'#b00e4d')
+    tube('#ff7fdf','M303 94 Q317 85 325 96 M344 112 Q371 125 391 126',1.5)
+    // Loose curls behind her arm and a cascade of gold on the shoulder.
+    tube(lemon,'M62 105 C37 104 38 77 53 69 C39 54 52 28 73 27 C86 1 132 5 140 30 Q161 34 156 59 C171 67 171 93 153 94 Q138 120 105 103Z',3,hair)
+    tube('#ffcd41','M61 92 C41 82 69 69 62 53 Q61 35 83 34 M75 27 Q96 6 123 21 M141 40 Q159 52 142 68 Q161 73 149 85',1.8)
+    // Bare back, hourglass waist and hip. A second arm rests on the sash.
+    tube(pearl,'M111 74 L104 95 C95 102 100 129 133 137 L183 163 Q215 177 246 170 Q271 164 268 136 C262 106 239 99 222 110 Q201 122 193 118 Q179 113 166 94 Q158 77 139 81 L130 63Z',2.5,skin)
+    tube(cherry,'M112 94 Q130 78 145 116 Q159 88 177 103 Q180 118 195 123 Q209 126 223 112 Q244 114 258 142 L263 160 Q233 181 191 166 L145 147 C110 145 92 116 112 94Z',3,ruby)
+    tube('#ff57bb','M107 117 Q114 151 145 117 Q153 145 180 118 M149 135 Q165 150 191 157 M158 136 Q179 148 199 148',1.85)
+    tube(mint,'M105 99 L101 89 M166 102 L156 85 M215 121 C201 137 202 153 218 171 M221 117 Q204 143 225 172',2)
+    tube(cherry,'M234 119 L274 120 M249 147 L290 157',2.6)
+    for(const [x,y] of [[274,120],[290,157]])star(x,y,3.5,white)
+    star(145,121,6,white)
+    tube(pearl,'M147 82 Q158 73 171 85 Q187 99 196 101 L219 94 L225 105 L194 117 Q189 119 171 108',2.1,skin)
+    tube(mint,'M192 100 L223 92 Q231 90 240 96 L251 103 Q254 109 246 108 L234 105 Q229 111 223 109 L196 117Z',2,dark)
+    tube(cherry,'M201 98 L207 114 M206 97 L212 112',2)
+    // Gloved hand under chin. Keep the forearm separate from the torso.
+    tube(pearl,'M108 97 C95 101 88 128 73 146 L67 154 L79 170 Q98 157 112 132',2.5,skin)
+    tube(cherry,'M111 94 C99 102 98 129 116 135 Q133 144 145 117 Q133 82 111 94Z',2.7,ruby)
+    tube('#fe85af','M109 112 Q110 102 118 101',1.5)
+    tube('#ec48bc','M79 172 Q58 181 54 166 Q49 153 69 105 L70 92 L81 74 Q84 70 86 77 L82 88 L94 80 Q98 80 95 85 L85 102 Q80 106 79 109 L80 144 Q90 162 79 172Z',2.4,dark)
+    tube(mint,'M65 116 L80 121 M62 122 L79 128',2.4)
+    tube(pearl,'M72 91 L78 85 M76 94 L84 87',1.4)
+    // Tilted face, vintage victory roll, cat-eye liner and kiss animation.
+    c.save();c.translate(106,55);c.rotate(-.32)
+    tube(pearl,'M-27 -10 Q-28 13 -13 27 Q-7 34 2 31 Q22 23 24 6 Q35 -8 23 -8 Q17 -28 -7 -24Z',2.1,'#f59a70')
+    fill('#ce4754','M-23 7 Q-19 13 -9 10 L-18 15Z M4 11 Q15 9 19 5 L14 13Z')
+    tube(lemon,'M-28 1 Q-46 -24 -22 -34 Q-6 -50 17 -31 Q33 -25 26 -2 Q20 -4 12 -21 Q0 -7 -20 -9 Q-15 -11 -13 -16 Q-23 -11 -28 1Z',2.6,hair)
+    tube('#ffdf59','M-30 -8 Q-24 -24 -5 -28 C14 -34 12 -18 -2 -19',2)
+    const line='#390e31'
+    fill(line,'M-22 -4 Q-17 -10 -7 -4 Q-18 -7 -22 -4 M0 -4 Q10 -14 16 -6 Q9 -8 0 -4')
+    for(const s of [-1,1]){
+      c.save();c.translate(s*10,1);c.scale(s,1)
+      if(!wink||s>0){
+        fill('#fff5cc','M-7 2 Q1 -4 7 0 Q1 9 -7 2')
+        fill(line,'M-5 .5 A3.8 3.8 0 1 1 2 .5 A3.8 3.8 0 1 1 -5 .5')
+        fill(line,'M-8 3 Q-3 -4 5 -3 L11 -7 L9 -3 L14 -4 Q10 0 5 2 Q0 -1 -8 3')
+        rect(c,-3,0,1.8,1.8,'#fffbf4')
+      }else fill(line,'M-8 2 Q2 4 10 -3 L9 1 L13 0 Q5 9 -8 2')
+      c.restore()
+    }
+    fill('#a23942','M-3 5 L-6 12 L0 11 L-3 10Z')
+    fill(line,'M12 12a1.45 1.45 0 1 0 .1 0')
+    fill('#a8063c',wink?'M-9 17 Q-5 13 -3 16 Q3 13 4 17 Q-2 29 -9 17':'M-13 17 Q-7 13 -4 16 Q-1 14 8 14 Q-3 30 -13 17')
+    fill('#fff4d3',wink?'M-6 18 L-2 17 L-4 19Z':'M-10 17 Q-3 19 5 15 Q-3 21 -10 17')
+    tube(mint,'M23 7 L30 16 L23 26 L17 16Z',1.9,dark)
+    c.restore()
+    tube(mint,'M109 85 Q120 91 137 75',2.5)
+    star(124,85,4,white)
+    // The kiss flies off to the side during the wink.
+    c.save();c.translate(wink?207:191,wink?39:52);c.rotate(.21)
+    tube(cherry,'M0 14 C-29 0 -10 -17 0 -6 C10 -17 29 0 0 14Z',2.5,wink?'#bc1247':dark)
+    if(wink)star(23,-17,9,white)
+    c.restore()
     // Hand-lettered script and spaced casino type.
     tube(cherry,'M275 47 C285 55 316 16 307 14 C297 11 282 49 283 61 Q267 86 261 73 C258 59 301 56 318 71 M326 44 C314 34 296 71 313 65 L330 42 Q313 76 333 60 M354 43 C340 37 322 69 338 65 C350 60 370 12 369 22 Q341 71 356 63 M367 43 Q349 79 375 54 L382 42 Q369 87 352 85 Q343 80 370 68 L391 55',2.9)
     glow(c,lemon,4)
@@ -14054,7 +14098,7 @@ function synthNeon(root,moving){
     tube(mint,'M395 27 H488 M396 66 H489',1.75)
   }
   function showgirl(x,y,z,yaw=0){
-    const frames=[false,true].map(wink=>keep(paint(512,202,(c,w,h)=>lady(c,w,h,wink))))
+    const frames=[false,true].map(wink=>keep(paint(1024,404,c=>{c.scale(2,2);lady(c,512,202,wink)})))
     const mat=keep(backlit(frames[0],1.24))
     const sign=new T.Mesh(keep(new T.PlaneGeometry(13,5.15)),mat)
     sign.name='Lady Luck • Tube marquee'
@@ -15746,7 +15790,66 @@ function synthBanter(radio,boss){
   return {cue,host,tick,damage,heard(beat){offered.add('pair:'+beat)}}
 }
 
-function synthFilm(root,radio,neon,sphere,banter,report){
+// The open mic borrows the real cabaret and pauses combat on the film clock.
+function synthKaraoke(root,reduced){
+  const {smoothstep:ease}=T.MathUtils
+  const bill=group(root,26.27,.302,6.43),body=group(bill),head=group(body)
+  const arms=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
+  const move=BillRig.attach(bill,body,head,arms,false)
+  bill.rotation.y=Math.PI/2
+  function pose(t){
+    const wind=ease(t,0,.58),big=ease(t,1.44,2.18),cut=ease(t,2.99,3.31)
+    const reach=(.48*wind+.52*big)*(1-cut),shrug=ease(t,3.47,4)
+    // Bill takes a step off the stand to check whether anyone heard.
+    const step=ease(t,3.07,3.55)
+    bill.position.set(26.27+.14*step,.302+.044*Math.sin(step*Math.PI),6.43+.35*step)
+    const vibrato=reduced.matches?0:Math.sin(t*23)*big*(1-cut)
+    const voice=(.6+.35*Math.sin(11*t)+.23*vibrato)*wind*(1-cut)
+    move('Idle',t*.38,false,voice)
+    bill.userData.trailerVoice=voice
+    body.rotation.set(-.19*wind+.38*big-.27*cut,.11*Math.sin(t*3),.07*reach)
+    head.rotation.set(.05+.24*reach+.05*vibrato-.23*cut,.16*Math.sin(t*5)+.69*shrug,-.14*reach+.21*shrug)
+    for(const {d,arm,elbow} of arms){
+      const flair=d>0?reach:reach*.64
+      arm.rotation.set(.61*flair,0,d*(.08+1.65*flair+.48*shrug))
+      elbow.rotation.x=-.72*flair-.56*shrug
+    }
+  }
+  function frame(t,shot,pan,narrow){
+    if(t<1.52){
+      const u=pan(0,1.52)
+      shot(23.01+.55*u,1.72,8.98-.23*u,26,1.5,6.44,41-5*u+23*narrow)
+    }else if(t<3.08){
+      const u=pan(1.52,3.08)
+      shot(24.54+.27*u,1.62,4.97+.13*u,26.02,1.86,6.44,39+12*narrow)
+    }else shot(23.89,1.82,8.15,26.07,1.68,6.62,37+14*narrow)
+  }
+  function lyrics(t,w,h,rect,text){
+    const mid=w/2,y=h-78,span=Math.min(326,w-20),drop=t>=3.08
+    rect(mid-span/2,y,span,48,'#10091ef5')
+    rect(mid-span/2,y,span,2,drop?'#ff4073':'#43fbe1')
+    text(drop?'EQUIPMENT FAILURE':'BILL KILLEM   /   LIVE',mid,y+16,10,drop?'#ff6085':'#ffda66')
+    if(drop)text('MIC  MUTED',mid,y+38,19,'#fff1d6')
+    else {
+      const lyric='OOPS!  I  DID  IT  AGAIN!'
+      const n=Math.min(18,Math.floor((span-28)/15)),x=mid-(lyric.length*n*.61)/2
+      text(lyric,x,y+38,n,'#fff4cc','left',span-14)
+      const u=reduced.matches?1:ease(t,.24,2.87)
+      ctx.save()
+      ctx.beginPath();ctx.rect(x,y+18,(span-20)*u,28);ctx.clip()
+      text(lyric,x,y+38,n,'#ff529b','left',span-14)
+      ctx.restore()
+    }
+  }
+  function dispose(){
+    bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
+    bill.removeFromParent()
+  }
+  pose(0)
+  return {pose,frame,lyrics,dispose}
+}
+
+function synthFilm(root,radio,neon,sphere,banter,report,show){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
@@ -15767,7 +15870,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
   const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
   const stage=synthFinale(root,radio,sphere,reduced)
   let finale=stage
-  const length={intro:finalBeat+2.5,exit:finale.duration,death:2.4}
+  const length={intro:finalBeat+2.5,exit:finale.duration,death:2.4,karaoke:4.28}
   let cut=null
   function controls(on){
     trigger=false
@@ -15789,7 +15892,11 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     cut={kind,age:0,onEnd,hold:0}
     for(const item of items){hide(item.root);hide(item.pad)}
     for(const e of [...effects,...bolts])hide(e.part)
-    if(kind==='death'){
+    if(kind==='karaoke'){
+      for(const f of enemies){hide(f.root);hide(f.shadow)}
+      cut.act=synthKaraoke(root,reduced)
+      radio.preload(['synth-penny-mic','synth-bill-mic'],()=>!!cut?.act)
+    }else if(kind==='death'){
       hurt=0
       cut.clock=ReelSound.start('death')
     }else if(kind==='intro'){
@@ -15814,6 +15921,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     if(!cut)return
     const ended=cut
     cut=null
+    ended.act?.dispose()
     if(ended.kind==='death')ReelSound.stop()
     if(ended.kind==='exit')finale.end()
     radio.clear()
@@ -15821,7 +15929,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
     hidden.length=0
     controls(false)
     if(abort)return
-    if(ended.kind==='intro')gameplayAudio.scene('game')
+    if(ended.kind==='intro'||ended.kind==='karaoke')gameplayAudio.scene('game')
     ended.onEnd?.(ended)
   }
   function film(dt){
@@ -15832,7 +15940,11 @@ function synthFilm(root,radio,neon,sphere,banter,report){
       if(kind==='intro')sphere.tick(dt)
     }
     const passed=t=>age<t&&age+dt>=t
-    if(kind==='exit'){
+    if(kind==='karaoke'){
+      show.tick(dt)
+      cut.act.pose(age+dt)
+      if(passed(3.08))sound(360,73,.38,.24,true)
+    }else if(kind==='exit'){
       // The lethal shot can still emit its tracer after roll() hides the
       // combat pass. Retire it before drawing the first camera move.
       if(!age)for(const e of [...effects,...bolts])hide(e.part)
@@ -15892,7 +16004,9 @@ function synthFilm(root,radio,neon,sphere,banter,report){
       camera.lookAt(tx,ty,tz)
       camera.fov=angle
     }
-    if(kind==='intro'){
+    if(kind==='karaoke'){
+      cut.act.frame(t,shot,pan,narrow)
+    }else if(kind==='intro'){
       if(t<suite){
         const u=pan(0,suite)
         shot(-1+u*2,7-2*u,18-6*u,0,5,-51,60+18*narrow)
@@ -15960,7 +16074,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
   function hud(w,h,rect,text){
     const {kind,age:t}=cut
     const duration=length[kind]
-    const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:sphere.spared?'LATE CHECKOUT':'FINAL CUT'}[kind]
+    const slate={intro:'SYNTH CITY',karaoke:'UNCANNY VALLEY  /  KARAOKE',death:'BACK TO ONE',exit:sphere.spared?'LATE CHECKOUT':'FINAL CUT'}[kind]
     // Introduce the new management in sync with the Sphere reveal.
     // Keep the eyes and the lower third clear, including on narrow phones.
     if(kind==='intro'&&t>=eye&&t<comeback+2.12){
@@ -15972,6 +16086,7 @@ function synthFilm(root,radio,neon,sphere,banter,report){
       const load=reduced.matches?(locked?1:0):u
       for(let i=0;i<24;i++)rect(x+6+(len-12)*i/24,y+20,(len-12)/24-2,6,i<load*24?color:'#3c2c50')
     }
+    if(kind==='karaoke')cut.act.lyrics(t,w,h,rect,text)
     if(kind==='intro'&&t>=finalBeat&&t<duration-.2)title(w,h,t-finalBeat,false)
     if(kind==='exit'){
       if(t>finale.title)title(w,h,t-finale.title,true)
@@ -16233,7 +16348,7 @@ function synthCity(root,stash,wrap){
   const practical=PracticalFX.ledger()
   // Revisit the most expensive loss during Penny's checkout shot.
   let loss
-  const cast=synthFilm(root,radio,neon,boss,banter,()=>({...practical.report(),focus:loss?.center}))
+  const cast=synthFilm(root,radio,neon,boss,banter,()=>({...practical.report(),focus:loss?.center}),show)
   // All grounded props share a single soft contact pass. A removed prop
   // retires its own instance when its gameplay volume is destroyed.
   const shadows=[]
@@ -16584,16 +16699,18 @@ function synthCity(root,stash,wrap){
   }
   function hint(){
     if(bike.riding)return bike.hint()
-    if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  BOMB AT OPEN MIC',()=>{
+    if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  SING KARAOKE',()=>{
       micUsed=true
-      banter.cue('mic',3)
-      sound(1560,1480,.26,.096);sound(360,73,.38,.24,true,.29)
+      cast.roll('karaoke',()=>{
+        banter.cue('mic',5,0)
+        announce('DEAD SILENCE   /   CLUB GUNS JAMMED  5s')
+      })
+      sound(1560,1480,.26,.096)
       for(const foe of enemies){
         const p=foe.root.position
         if(!foe.waiting&&foe.health>0&&p.x>11&&p.z> -2)MidnightFoes.jam(foe,5)
       }
       score+=150
-      announce('DEAD SILENCE   /   CLUB GUNS JAMMED  5s')
     }]
     for(const n of controls)if(dist(n)<2.65&&feet.z< -3.4)return n.on?['UPLINK '+n.code+'   /   OFFLINE']:['[E]  CUT UPLINK '+n.code,()=>trip(n)]
     if(Math.abs(feet.z+7)<1.9&&Math.abs(feet.x)>8&&Math.abs(feet.x)<13.2&&!controls[feet.x<0?0:1].on)
