@@ -14704,9 +14704,10 @@ function synthSphere(root){
   rig.name='PIT BOSS  /  Guest Services'
   const maxHP=2400
   let life=maxHP,online=false,age=0,death=-1,stagger=0,sparkAt=-1
+  let spared=false,wink=false
   let frame=0,patience=0,whiskers=false,mouth=0
   function react(level,stache=false){
-    if(life<=0)return
+    if(life<=0||spared)return
     patience=max(patience,level)
     whiskers||=stache
     frame=0
@@ -14813,7 +14814,7 @@ function synthSphere(root){
     const goodbye=life===0,broken=goodbye&&death>=0,angry=!goodbye&&patience>=3
     const flinch=stagger>0&&!broken
     const blink=age%4.8>4.61
-    const offset=goodbye?0:round(5*T.MathUtils.clamp(feet.x/12,-1,1))
+    const offset=goodbye||spared?0:round(5*T.MathUtils.clamp(feet.x/12,-1,1))
     const pitch=goodbye?1:round(T.MathUtils.clamp(35/max(.01,feet.z+52),0,4))
     c.drawImage(globe.image,192,64,128,96,0,0,128,96)
     if(broken){
@@ -14832,7 +14833,7 @@ function synthSphere(root){
         line(paper,3,x+10,37,x-10,57)
         continue
       }
-      if(blink||flinch){
+      if(blink||flinch||wink&&s===1){
         line(ink,5,x+s*12,41,x-s*10,50,x+s*12,54)
       }else{
         oval(x,y,16,17,angry?ink:'#ce7412')
@@ -14884,7 +14885,7 @@ function synthSphere(root){
 
   // The hotel's concierge has no targeting, damage or projectile logic.
   function activate(){
-    if(online||life<=0)return
+    if(online||spared||life<=0)return
     online=true;react(2)
     sound(123,49,.61,.23)
     sound(1160,193,.64,.16,true)
@@ -14914,6 +14915,18 @@ function synthSphere(root){
       frame=0
     }
     return true
+  }
+  function spare(){
+    if(!online||!life||spared)return false
+    online=false
+    spared=true
+    stagger=0
+    return true
+  }
+  function relief(t,lips,dt,winking){
+    patience=min(patience,max(0,4-Math.floor(t*3)))
+    wink=winking
+    tick(dt,lips)
   }
   // Signed time relative to the final blast. The LED face stays alive
   // for his checkout message, then fades separately from the housing.
@@ -14950,7 +14963,8 @@ function synthSphere(root){
     for(const r of resources)r.dispose()
   }
   expression()
-  return {bounds,tick,activate,hit,dispose,maxHP,react,shutdown,
+  return {bounds,tick,activate,hit,dispose,maxHP,react,shutdown,spare,relief,
+    get spared(){return spared},
     get mood(){return patience},get stache(){return whiskers},
     get hp(){return life},get active(){return online},get dead(){return !life},
     get phase(){
@@ -15290,6 +15304,134 @@ function synthFinale(root,radio,sphere,reduced){
       }
     }
   }
+  // Value catches a single expensive stunt car. Count catches a trashed
+  // casino floor even when the guest hasn't touched the vehicles.
+  function checkout({count,value}){
+    const hit=sphere.hp<sphere.maxHP
+    const lines=!count?[hit?'scuff':'spotless','deposit','hat','sphere-hat']:
+      count>=12||value>=75000?['rubble','street','street','sphere-hotel']:
+      count>=5||value>=20000?['invasion','winnings','winnings','sphere-debt']:
+      ['damages','room','room','penny-mortgage']
+    return ['bill-'+(hit?'mercy':'spare'),'penny-'+lines[0],'sphere-'+lines[1],'bill-'+lines[2],lines[3]]
+  }
+  function preview(report){
+    const parts=checkout(report)
+    for(const part of [...parts,'bill-mercy',...(!report.count?['penny-scuff']:[])]){
+      radio.recording('synth-'+part)?.load?.()?.catch(()=>{})
+    }
+  }
+  let hat
+  function mercy(report){
+    prepare()
+    preview(report)
+    rig.visible=bill.visible=true
+    const parts=checkout(report)
+    let at=.24
+    const cues=parts.map((part,i)=>{
+      const key='synth-'+part
+      const cue=[at,part.startsWith('bill-')?'Bill':part.startsWith('penny-')?'Penny':'Sphere',key]
+      at+=SynthDialogue[key].duration+[.27,.21,.19,.5,.49][i]
+      return cue
+    })
+    const [, [audit],[host],[answer],[tag]]=cues
+    const title=at,duration=title+3.15
+    const clean=report.count===0
+    if(clean){
+      hat=group(rig,0,14.55,-51)
+      const felt=bright(0x20152e),band=bright(0xef2074,1.36)
+      palette.push(felt,band)
+      stagePiece(hat,felt,[[-.15,.02,.02],[-.13,4,4],[.12,4.1,4.1],[.22,2.35,2.35],
+        [2.8,2.64,2.64],[3.07,2.48,2.48],[3.08,.01,.01]])
+      stagePiece(hat,band,[[.35,2.43,2.43],[1,2.5,2.5]])
+      stagePiece(hat,palette[1],[[1,2.5,2.5],[1.09,2.51,2.51]])
+      hat.visible=false
+    }
+    // Two hotel confetti cannons replace the blast. Only decorative meshes
+    // move on this clock, so the result can't affect the guest's final tab.
+    const confetti=[]
+    if(!reduced.matches)for(let j=0;j<56;j++){
+      const strip=box(rig,0,0,0,.115,.28,.028,[cyan,red,palette[1],palette[0]][j%4])
+      strip.visible=false
+      confetti.push(strip)
+    }
+    const tab=report.count+'  '+(report.count===1?'PROP':'PROPS')+'   /   '+PracticalFX.money(report.value)+'  IN DAMAGE'
+    function ticket(t,w,rect,text){
+      if(t<audit||t>=host)return
+      const width=Math.min(w-28,244)
+      rect((w-width)/2,30,width,22,'#160c26f0')
+      rect((w-width)/2,30,width,2,'#51edee')
+      text(tab,w/2,46,12,'#ffdc82','center',width-12)
+    }
+    function act(t,dt){
+      const line=radio.live
+      const lips=+(line?.guest?.mouth?.[Math.floor(radio.recording(line.key).currentTime*12)]||0)
+      sphere.relief(t-audit,line?.actor==='Sphere'?lips:0,dt,t>title+.54&&t<title+.94)
+      const back=t>=answer-.27,u=back?t-answer:t
+      bill.visible=t<audit||back&&t<tag-.32
+      if(bill.visible){
+        const talk=line?.actor==='Bill'?lips/3:0
+        const turn=ease(u,0,1.18)
+        const gesture=turn*(1-ease(u,2.1,3.12))
+        bill.rotation.y=Math.PI-(back?.38:1.04)+turn*(back?.22:.7)
+        motion('Idle',t*.31,false,talk)
+        bill.userData.trailerVoice=talk*.61
+        body.rotation.set(back?-.12*turn:.09*gesture,.12*turn,0)
+        head.rotation.set(.12+.055*sin(u*4)-.18*gesture,back?.21:.65-.35*turn,.12*gesture)
+        for(const {arm,elbow,d} of arms){
+          const lift=d===1||back?gesture:0
+          arm.rotation.set(-.37*lift,0,d*(.1+.8*lift))
+          elbow.rotation.x=-1.13*lift
+        }
+      }
+      if(hat){
+        const land=t-tag
+        hat.visible=land>=-.32
+        hat.position.y=14.55+(reduced.matches?0:8*(1-ease(land,-.32,.21))+
+          .6*sin(Math.PI*ease(land,.21,.54)))
+        hat.rotation.z=-.12
+        if(land>=.2&&land-dt<.2)sound(260,610,.16,.12)
+      }
+      if(t>=title&&t-dt<title)sound(790,1580,.26,.14)
+      for(const [j,p] of confetti.entries()){
+        const u=t-title+.14-.06*(j%6),s=j%2?1:-1
+        p.visible=u>0&&u<2.96
+        if(!p.visible)continue
+        p.position.set(s*(11-u*(1.4+j%9*.45))+.32*sin(u*5+j),
+          2+u*(13+j%7*1.17)-6.2*u*u,-36+5*sin(j))
+        p.rotation.set(j+u*6,u*5,j-u*3)
+      }
+    }
+    function cameraShot(t,shot,pan,narrow){
+      if(t<audit){
+        const u=pan(0,audit)
+        shot(2.23-.99*u,1.09+.28*u,-27.9-.61*u,.69,1.46,-30.4,42+20*narrow)
+      }else if(t<host){
+        const u=pan(audit,host)
+        const p=report.focus
+        if(p&&Math.abs(p.x)>13){
+          // Dolly down the room's centre aisle, looking towards the broken prop.
+          const side=Math.sign(p.x)
+          shot(side*(21-3*u),3.5+u,7,p.x,.82,p.z,63+16*narrow)
+        }else if(p){
+          const z=p.z< -16?-18:Math.min(20,p.z+8)
+          shot(p.x*.55+1.8-3.6*u,3.3+1.1*u,z,p.x,.78,p.z,59+20*narrow)
+        }else shot(1.8-3.6*u,4.8+1.7*u,20-5*u,0,2.9,-16,56+17*narrow)
+      }else if(t<answer-.27){
+        const u=pan(host,answer)
+        shot(-4+4*u,4.4+1.2*u,-21-2.9*u,0,6.8,-46,46-4*u+34*narrow)
+      }else if(t<tag-.32){
+        const u=pan(answer,tag)
+        shot(.74,1.44,-28.79-.23*u,.78,1.58,-30.4,41+14*narrow)
+      }else if(t<title){
+        const u=pan(tag-.32,title)
+        shot(2-3*u,6.3+4*u,-22+7*u,0,clean?8.65:5.9,-48,(clean?52:43)+28*narrow)
+      }else{
+        const u=pan(title,duration)
+        shot(0,9+2*u,-10+7*u,0,clean?.6:-.45,-48,(clean?56:49)+19*narrow)
+      }
+    }
+    return {cues,tick:act,cameraShot,ticket,title,duration,end}
+  }
   function particles(t){
     for(const {parts,at,x,y,z,size} of flares){
       for(const {part,j,dx,dy} of parts){
@@ -15342,11 +15484,12 @@ function synthFinale(root,radio,sphere,reduced){
   function dispose(){
     if(!rig)return
     bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
+    hat?.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
     shape.geometry.dispose()
     for(const mat of palette)mat.dispose()
     rig.removeFromParent()
   }
-  return {prepare,start,tick,cameraShot,cues,duration,title,blackout,end,dispose}
+  return {prepare,preview,mercy,start,tick,cameraShot,cues,duration,title,blackout,end,dispose}
 }
 
 ;
@@ -15445,6 +15588,27 @@ const SynthDialogue={
   'synth-bill-count':{"duration":2.75,"text":"Make it three. I get bored."},
   'synth-bill-lobby':{"duration":2.61,"text":"Penny, did we get the lobby?"},
   // END DAMAGE TAKES
+  // BEGIN MERCY TAKES
+  'synth-sphere-deposit':{"duration":4.95,"text":"Bill, you’re our first guest to get his entire deposit back.","mouth":"000001333100000002323301310133100000223222213322213211121000"},
+  'synth-sphere-hat':{"duration":3.46,"text":"Be honest, Bill. Does it suit me?","mouth":"123321022100000000000000000001312123121100"},
+  'synth-sphere-room':{"duration":2.78,"text":"Shall I put that on your room?","mouth":"0033332100000000001302322222221100"},
+  'synth-sphere-winnings':{"duration":3.13,"text":"I could take it out of your winnings.","mouth":"13321000000000022100121233212222211100"},
+  'synth-sphere-debt':{"duration":2.97,"text":"A small reduction in your debt.","mouth":"121112333210001213111110002222122000"},
+  'synth-sphere-street':{"duration":2.96,"text":"I’ve named a street after you, Bill.","mouth":"133112221100000000011022220112122100"},
+  'synth-sphere-hotel':{"duration":2.35,"text":"It used to be a hotel.","mouth":"13023121210000000002322011000"},
+  'synth-penny-spotless':{"duration":3.98,"text":"You’ve spared him. And you haven’t broken a thing.","mouth":"132221223212221000000000133313231133122023321100"},
+  'synth-penny-scuff':{"duration":3.54,"text":"Just the one enormous face to touch up, then.","mouth":"0221122133333333332110232111001121122012100"},
+  'synth-penny-damages':{"duration":3.49,"text":"There is the small matter of the damages.","mouth":"123221122212333333113321202332212221110000"},
+  'synth-penny-mortgage':{"duration":3.77,"text":"You had a room. Now you have a mortgage.","mouth":"1212322233220000000000000123322232333322201000"},
+  'synth-penny-invasion':{"duration":4.01,"text":"Bill, you’ve done more damage than the bloody invasion.","mouth":"0133321000000021233332233221122212312221221111000"},
+  'synth-penny-rubble':{"duration":4.67,"text":"Oh, how touching. You’ve spared the one thing you didn’t demolish.","mouth":"033332123112111100000001211133223332122221131011221111000"},
+  'synth-bill-spare':{"duration":3.17,"text":"Relax, big guy. I’m lettin’ you live.","mouth":"012232101102221000000003223122223321000"},
+  'synth-bill-mercy':{"duration":3.21,"text":"Sorry about the face, pal. You live.","mouth":"011332221112111222100000000001223333100"},
+  'synth-bill-hat':{"duration":3.14,"text":"Keep it. Buy yourself a little hat.","mouth":"01210000000000000023321231223212310000"},
+  'synth-bill-room':{"duration":2.9,"text":"Hear that, Penny? I got a room!","mouth":"02223212210000000000213321333331000"},
+  'synth-bill-winnings':{"duration":2.73,"text":"Wait a minute. What’d I win?","mouth":"013221221000000000000023323331100"},
+  'synth-bill-street':{"duration":2.45,"text":"Aw, hell. Which one?","mouth":"023322221333200000000211333100"},
+  // END MERCY TAKES
   'synth-bill':{
     duration:7.99,revision:'everything',
     cues:[
@@ -15458,6 +15622,8 @@ for(const line of Object.values(SynthDialogue))if(line.cues)line.text=line.cues.
 // Keep the caption from giving away a punchline during the actor's pause.
 // These marks follow the exported takes, including the pocket before each tag.
 for(const [part,at] of Object.entries({
+  'sphere-hat':2.27,'bill-spare':1.81,'bill-mercy':2.27,'bill-hat':1.41,'bill-room':1.56,'bill-winnings':1.75,
+  'bill-street':1.61,'penny-spotless':1.88,'penny-mortgage':1.96,'penny-rubble':1.8,
   'sphere-mess':1.43,'sphere-quarter':1.32,'sphere-broom':2.08,'sphere-view':3.47,'penny-view':1.56,'penny-lobby':.8,
   'bill-finale':3.51,'penny-finale':1.78,'penny-suite':2.79,'penny-show':2.47,'penny-gate':1.28,'penny-win':1.04,
   'bill-suite':2.26,'bill-strip':1.33,'bill-casino':1.59,'bill-show':2.71,
@@ -15570,7 +15736,7 @@ function synthBanter(radio,boss){
   return {cue,host,tick,damage,heard(beat){offered.add('pair:'+beat)}}
 }
 
-function synthFilm(root,radio,neon,sphere,banter){
+function synthFilm(root,radio,neon,sphere,banter,report){
   const {lerp:mix,smoothstep:ease,clamp}=T.MathUtils
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const position=new V(),rotation=new T.Quaternion(),hidden=[]
@@ -15589,7 +15755,8 @@ function synthFilm(root,radio,neon,sphere,banter){
     [comeback,'Bill','synth-bill']
   ]
   const finalBeat=comeback+SynthDialogue['synth-bill'].duration+.24
-  const finale=synthFinale(root,radio,sphere,reduced)
+  const stage=synthFinale(root,radio,sphere,reduced)
+  let finale=stage
   const length={intro:finalBeat+2.5,exit:finale.duration,death:2.4}
   let cut=null
   function controls(on){
@@ -15621,9 +15788,15 @@ function synthFilm(root,radio,neon,sphere,banter){
       for(const [,,key] of marks)radio.recording(key)?.load?.()?.catch(()=>{})
     }else{
       for(const f of enemies){hide(f.root);hide(f.shadow)}
-      finale.start()
-      sound(330,43,.84,.3)
-      sound(1880,120,.69,.095,true,.1)
+      if(sphere.spared){
+        finale=stage.mercy(report())
+        length.exit=finale.duration
+        sound(590,1180,.21,.11)
+      }else{
+        finale.start()
+        sound(330,43,.84,.3)
+        sound(1880,120,.69,.095,true,.1)
+      }
     }
   }
   function skip(abort=false){
@@ -15749,9 +15922,9 @@ function synthFilm(root,radio,neon,sphere,banter){
   }
   function title(w,h,elapsed,ending){
     const u=reduced.matches?1:ease(elapsed,0,.23)
-    const scale=Math.min((w-28)/420,h/253,1.25)*(1.13-.13*u)
+    const scale=Math.min((w-28)/420,h/253,1.25)*(1.13-.13*u)*(sphere.spared?.88:1)
     ctx.save()
-    ctx.translate(w*.5,h*(ending?.69:.55))
+    ctx.translate(w*.5,h*(sphere.spared?.742:ending?.69:.55))
     ctx.scale(scale,scale)
     ctx.transform(1,-.043,-.16,1,0,0)
     ctx.textAlign='center'
@@ -15769,13 +15942,14 @@ function synthFilm(root,radio,neon,sphere,banter){
     ctx.fillStyle=ink;ctx.fillText(label,0,12,390)
     ctx.fillStyle='#190b2b';ctx.fillRect(-156,29,312,24)
     ctx.font='900 15px monospace';ctx.fillStyle='#ffda63'
-    ctx.fillText(ending?'★  THE HOUSE ALWAYS LOSES  ★':'★  BILL KILLEM   /   TAKE 02  ★',0,46)
+    const tag=sphere.spared?'★  THE HOUSE GETS TO LIVE  ★':'★  THE HOUSE ALWAYS LOSES  ★'
+    ctx.fillText(ending?tag:'★  BILL KILLEM   /   TAKE 02  ★',0,46,304)
     ctx.restore()
   }
   function hud(w,h,rect,text){
     const {kind,age:t}=cut
     const duration=length[kind]
-    const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:'FINAL CUT'}[kind]
+    const slate={intro:'SYNTH CITY',death:'BACK TO ONE',exit:sphere.spared?'LATE CHECKOUT':'FINAL CUT'}[kind]
     // Introduce the new management in sync with the Sphere reveal.
     // Keep the eyes and the lower third clear, including on narrow phones.
     if(kind==='intro'&&t>=eye&&t<comeback+2.12){
@@ -15788,7 +15962,10 @@ function synthFilm(root,radio,neon,sphere,banter){
       for(let i=0;i<24;i++)rect(x+6+(len-12)*i/24,y+20,(len-12)/24-2,6,i<load*24?color:'#3c2c50')
     }
     if(kind==='intro'&&t>=finalBeat&&t<duration-.2)title(w,h,t-finalBeat,false)
-    if(kind==='exit'&&t>finale.title)title(w,h,t-finale.title,true)
+    if(kind==='exit'){
+      if(t>finale.title)title(w,h,t-finale.title,true)
+      else finale.ticket?.(t,w,rect,text)
+    }
     if(kind==='death'&&t>.46){
       rect(0,0,w,h,'#200b24a0')
       text('CUT!',w/2,h*.52,48,'#ffdc68')
@@ -15803,7 +15980,7 @@ function synthFilm(root,radio,neon,sphere,banter){
     radio.draw(w,h,rect,text,true)
     rect(0,h-3,w*clamp(t/duration,0,1),3,'#64ffe2')
   }
-  return {roll,skip,film,frame,hud,prepareFinale:finale.prepare,badges(){},get cut(){return cut},dispose(){skip(true);finale.dispose()}}
+  return {roll,skip,film,frame,hud,prepareFinale(){stage.prepare();stage.preview(report())},badges(){},get cut(){return cut},dispose(){skip(true);stage.dispose()}}
 }
 
 ;
@@ -16042,8 +16219,10 @@ function synthCity(root,stash,wrap){
   const boss=synthSphere(root),bike=synthBike(root)
   const radio=ballsywoodRadio(reduced),banter=synthBanter(radio,boss)
   const hospitality=synthHospitality(boss,banter,radio)
-  const cast=synthFilm(root,radio,neon,boss,banter)
   const practical=PracticalFX.ledger()
+  // Revisit the most expensive loss during Penny's checkout shot.
+  let loss
+  const cast=synthFilm(root,radio,neon,boss,banter,()=>({...practical.report(),focus:loss?.center}))
   // All grounded props share a single soft contact pass. A removed prop
   // retires its own instance when its gameplay volume is destroyed.
   const shadows=[]
@@ -16074,6 +16253,7 @@ function synthCity(root,stash,wrap){
       shade.setMatrixAt(item.shadowIndex,new T.Matrix4().makeScale(0,0,0))
       shade.instanceMatrix.needsUpdate=true
     }
+    if(!loss||item.value>=loss.value)loss=item
     score+=practical.record(item.code,time)
     radio.damage(item.budget??item.kind,banter.damage(item.code))
   })
@@ -16386,6 +16566,11 @@ function synthCity(root,stash,wrap){
       announce('FIREWALL DOWN   /   NORTH TO THE PIT')
     }else announce('UPLINK '+n.code+' OFFLINE   /   ONE LEFT')
   }
+  function spare(){
+    if(hp<=0||cast.cut||feet.z>=-18.5||bike.riding||!boss.spare())return
+    score+=2500
+    wrap()
+  }
   function hint(){
     if(bike.riding)return bike.hint()
     if(!micUsed&&Math.hypot(feet.x-25.62,feet.z-6.44)<2.1)return ['[E]  BOMB AT OPEN MIC',()=>{
@@ -16405,6 +16590,7 @@ function synthCity(root,stash,wrap){
     if(!unlockedGate()&&Math.abs(feet.x)<6.65&&feet.z< -12.6)return ['LOCKED   /   CUT BOTH UPLINKS']
     const ride=bike.hint()
     if(ride)return ride
+    if(boss.active&&feet.z< -18.5)return ['[E]  SPARE THE SPHERE',spare]
     const use=hospitality.hint()
     if(use)return use
     let nearest
@@ -16423,11 +16609,13 @@ function synthCity(root,stash,wrap){
   }
   function objective(){
     if(boss.dead)return 'THE HOUSE LOSES'
-    if(boss.active)return 'SHOOT THE FACE'
+    if(boss.spared)return 'SPHERE SPARED'
+    if(boss.active)return feet.z>=-18.5?'RETURN TO THE PIT':bike.riding?'DISMOUNT TO SPARE':'SHOOT OR SPARE'
     if(unlockedGate())return 'NORTH  /  THE PIT'
     return controls[0].on?'02  /  BACKSTAGE':controls[1].on?'01  /  THE VAULT':'UPLINKS  /  CLUB + SLOTS'
   }
   function animate(dt){
+    if(boss.spared)return
     age+=dt
     radio.tick();feedback.advance(dt)
     neon.tick(dt);show.tick(dt);casino.tick(dt);bike.tick(dt)
@@ -16440,7 +16628,7 @@ function synthCity(root,stash,wrap){
         cast.prepareFinale()
         banter.host('pit',6,0)
         banter.cue('boss',2)
-        announce('PIT BOSS   /   SHOOT ITS FACE')
+        announce('THE PIT   /   SHOOT OR SPARE')
       }
     }
     for(const wave of groups){
