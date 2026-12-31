@@ -7073,7 +7073,14 @@ function shoot(overrun=0){
 // their own feedback. A delayed rocket keeps its identity after a switch.
 function gunHit(foe,amount,point,id,blast=false){
   if(foe.health<=0)return
-  if(foe.midnight)midnight?.lot?.gunHit?.(foe,point,id)
+  if(foe.midnight){
+    const p=foe.root.position,yaw=foe.root.rotation.y
+    foe.shotAt=time
+    foe.shotHeight=point.y-p.y
+    foe.shotImpulse=viewReduced.matches?0:MidnightGuns.response[id].pop*(foe.kind==='tank'?.52:1)
+    foe.shotSide=Math.sign((point.x-p.x)*Math.cos(yaw)-(point.z-p.z)*Math.sin(yaw))||1
+    midnight?.lot?.gunHit?.(foe,point,id)
+  }
   damage(foe,amount,point,blast,id)
 }
 // A fresh press makes contact immediately. Reload and weapon cooldown
@@ -8124,21 +8131,17 @@ const MidnightSignals=(()=>{
       chest.rotation.z=-.16*cock+.15*snap
       head.rotation.y-=.22*cock
     }
-    for(const {arm,side,knee,thigh} of sides){
+    for(const {arm,side} of sides){
       arm.rotation.y=0
       if(kind==='demon'){
         arm.rotation.y=side*((lunge?.79:.43)*load+(rushing?.85:-.48*spent))
         arm.rotation.x+=lunge?1.21*load+(rushing?.52:0):.35*spent
-        knee.rotation.x+=.56*load
-        thigh.rotation.x-=.3*load
       }else if(kind==='reaper'){
         // Fold both blades into an X before the outward sweep.
         arm.rotation.y=side*(-.71*load+.69*sweep)
         arm.rotation.z-=side*.82*load
         arm.rotation.x+=.52*load+.27*side*sweep
       }else if(kind==='tank'){
-        knee.rotation.x+=.66*cock
-        thigh.rotation.x-=.33*cock
         arm.rotation.x-=.15*cock
         arm.rotation.z+=side*.36*cock
       }else if(kind==='alien'){
@@ -8852,8 +8855,7 @@ const MidnightAI=(()=>{
     const t=progress(b)
     const target=b.locked?b.mark:b.lastSeen
     const pitch=(b.visible||attacking(b))?-Math.atan2(target.y-p.y-1.13,Math.max(.1,Math.hypot(target.x-p.x,target.z-p.z))):0
-    animate(f,dt,Math.hypot(p.x-x,p.z-z),pitch,b.phase==='windup'?T.MathUtils.smoothstep(t,0,1):0)
-    MidnightSignals.pose(f,dt,b.phase,t,b.pattern)
+    animate(f,dt,Math.hypot(p.x-x,p.z-z),pitch,b.phase==='windup'?T.MathUtils.smoothstep(t,0,1):0,t)
     if(b.release)MidnightAttacks.release(f,f.volley++)
   }
   return {create,update,jam,cancel,gunshot,stagger}
@@ -8988,14 +8990,20 @@ const MidnightFoes=(()=>{
 
     for(const side of [-1,1]){
       const thigh=group(hips,side*(tank?.289:.199),0)
-      const knee=group(thigh,0,-.26)
+      const knee=group(hips,thigh.position.x,-.26)
+      const foot=group(hips,thigh.position.x,-.5)
       box(thigh,0,-.133,0,.24,.29,.248,machine?steel:coat)
       box(knee,0,-.096,0,tank?.37:.26,.307,.299,shade?ink:skin)
-      box(knee,0,-.231,.05,tank?.423:.308,.203,tank?.61:.47,ink)
-      if(machine)box(knee,0,-.251,.235,tank?.37:.24,.089,.191,steel)
+      box(foot,0,0,.05,tank?.423:.308,.203,tank?.61:.47,ink)
+      plate(foot,0,-.065,.055,tank?.434:.316,.074,tank?.625:.48,machine?steel:0x302745)
+      if(machine)box(foot,0,.018,.235,tank?.37:.24,.089,.191,steel)
+      plate(knee,0,-.036,.131,tank?.28:.18,.138,.069,coat)
       const arm=group(chest,side*girth*.586,.147,0)
-      plate(arm,0,0,0,tank?.429:.321,.375,.421,machine?skin:coat)
-      box(arm,0,-.169,.021,.232,.342,.293,skin)
+      const upper=group(chest,arm.position.x,.147,0),elbow=group(chest)
+      plate(upper,0,0,0,tank?.429:.321,.375,.421,machine?skin:coat)
+      box(upper,0,-.145,0,.232,.32,.243,skin)
+      plate(elbow,0,-.108,0,tank?.301:.211,.326,tank?.305:.217,machine?steel:skin)
+      box(elbow,0,-.198,0,tank?.334:.233,.073,tank?.321:.235,coat)
       if(machine){
         box(chest,side*.32,.396,-.265,.128,tank?.978:.645,.161,steel)
         box(chest,side*.32,tank?.826:.676,-.265,.158,.124,.179,ink)
@@ -9018,14 +9026,17 @@ const MidnightFoes=(()=>{
         box(arm,0,-.274,.423,.225,.225,.21,skin)
       }
       const muzzle=group(arm,0,-.159,.676)
-      sides.push({side,thigh,knee,arm,muzzle})
-      for(const [j,m] of [thigh,knee,arm].entries())batch(m,kind+side+'/'+j)
+      // Rebase the prop on the wrist. Preserve the muzzle and blade offsets.
+      for(const part of arm.children){part.position.y+=.205;part.position.z-=.275}
+      arm.position.add(new V(0,-.205,.275))
+      sides.push({side,thigh,knee,foot,upper,elbow,arm,muzzle,plant:new V(),from:new V(),to:new V()})
+      for(const [j,m] of [thigh,knee,arm,foot,upper,elbow].entries())batch(m,kind+side+'/'+j)
     }
     for(const [j,m] of [head,jaw,chest].entries())batch(m,kind+j)
     const core=box(chest,0,.061,.357,.1,.1,.092,glow)
     const parts=[]
     root.traverse(m=>{if(m.isMesh)parts.push([m,m.material])})
-    return {hips,chest,head,jaw,sides,core,parts,mask}
+    return {hips,chest,head,jaw,sides,core,parts,mask,grounded:false,step:null,previous:new V()}
   }
 
   function spawn(type,x,z,parent=scene,y=0){
@@ -9045,55 +9056,154 @@ const MidnightFoes=(()=>{
     return f
   }
 
-  function animate(f,dt,travel,aim,charge){
+  const goal=new V(),pole=new V(),delta=new V(),wish=new V(),down=new V(0,-1,0)
+  const ease=T.MathUtils.smoothstep
+  // Keep the boot on its world mark during support, including strafes and
+  // turns. Only one foot swings at a time. Resync after a launch or warp.
+  function feetPose(f,dt){
+    const r=f.rig,p=f.root.position,yaw=f.root.rotation.y
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),heavy=f.kind==='tank'
+    delta.subVectors(p,r.previous);delta.y=0
+    const warp=!r.grounded||delta.lengthSq()>.64
+    if(warp){r.step=null;delta.setScalar(0)}
+    r.previous.copy(p);r.grounded=true
+    const speed=delta.length()/Math.max(.001,dt)
+    const span=T.MathUtils.clamp(.34/Math.max(.1,speed),.085,heavy?.29:.205)
+    delta.multiplyScalar(Math.min(.16/Math.max(.001,delta.length()),span*.84/Math.max(dt,.001)))
+    let next=null,error=speed>.05?.105:.047
+    for(const s of r.sides){
+      const x=s.thigh.position.x
+      wish.set(p.x+x*cos,0,p.z-x*sin)
+      if(warp)s.plant.copy(wish)
+      const drift=wish.distanceTo(s.plant)
+      if(!r.step&&drift>error){
+        error=drift;next=s
+        s.to.copy(wish).add(delta)
+      }
+    }
+    if(next){
+      r.step=next;r.progress=0;r.duration=span
+      next.from.copy(next.plant)
+    }
+    const swing=r.step
+    let lift=0
+    if(swing){
+      const u=r.progress=Math.min(1,r.progress+dt/r.duration)
+      swing.plant.lerpVectors(swing.from,swing.to,ease(u,0,1))
+      lift=Math.sin(Math.PI*u)
+      if(u>=1)r.step=null
+    }
+    const hips=r.hips
+    hips.position.y=Math.min(.565,hips.position.y-.03)+lift*.016
+    hips.position.x=swing?-swing.side*lift*(heavy?.045:.029):0
+    for(const s of r.sides){
+      const dx=s.plant.x-p.x,dz=s.plant.z-p.z
+      const up=s===swing?lift:0
+      goal.set(cos*dx-sin*dz-hips.position.x,.102-hips.position.y+up*(heavy?.077:.129),sin*dx+cos*dz)
+      // A rush can exceed a full stride between steps. Shorten the trailing
+      // contact horizontally instead of letting the straight leg hover.
+      const offset=goal.x-s.thigh.position.x
+      const planar=offset*offset+goal.z*goal.z,limit=.528**2-goal.y*goal.y
+      if(planar>limit){
+        const scale=Math.sqrt(limit/planar)
+        goal.x=s.thigh.position.x+offset*scale
+        goal.z*=scale
+      }
+      pole.set(.22*s.side,0,1)
+      bendLimb(s.thigh,s.knee,s.foot,s.thigh.position,goal,pole,.27,.26)
+      s.foot.rotation.set(up?up*(.24-.47*r.progress):0,0,0)
+    }
+  }
+  function armsPose(f,drive,fling=0){
+    const r=f.rig,b=f.brain,slash=f.kind==='reaper'||f.kind==='demon'
+    for(const s of r.sides){
+      const {arm,upper,elbow,side}=s
+      const active=f.kind==='tank'||f.hand===(side+1)/2
+      const kick=active?f.recoil:0
+      const reach=slash?(b.phase==='rush'?.16:.165*f.recoil):.09*drive-.107*kick
+      const swing=side*f.pace*Math.sin(f.stride)*(1-drive)
+      goal.set(side*(.034+.065*fling),-.205+.069*drive-.11*fling,
+        .275+reach+.086*swing).applyQuaternion(arm.quaternion).add(upper.position)
+      pole.set(side*.58,-1,-.6)
+      bendLimb(upper,elbow,arm,upper.position,goal,pole,.267,.253)
+    }
+  }
+  // Airborne and falling actors use free joint angles instead of floor locks.
+  function loosePose(f,amount){
+    const r=f.rig
+    r.grounded=false
+    for(const s of r.sides){
+      const {thigh,knee,foot,side}=s
+      thigh.rotation.z=side*.22*amount
+      knee.position.copy(down).multiplyScalar(.27).applyQuaternion(thigh.quaternion).add(thigh.position)
+      knee.quaternion.premultiply(thigh.quaternion)
+      foot.position.copy(down).multiplyScalar(.26).applyQuaternion(knee.quaternion).add(knee.position)
+      foot.quaternion.copy(knee.quaternion)
+      foot.rotateX(.34*amount)
+    }
+    armsPose(f,0,amount)
+  }
+  function animate(f,dt,travel,aim,charge,t){
     const {hips,chest,head,jaw,sides,core}=f.rig
     const {machine}=f.midnight
     f.recoil=Math.max(0,f.recoil-dt*4.8)
     const hit=Math.min(1,f.stun/.14),breath=Math.sin(3.5*time+f.phase)
     f.pace+=(Math.min(1,travel/Math.max(.001,dt)) - f.pace)*Math.min(1,dt*14)
-    f.stride+=travel*(machine?5.4:4.65)
+    f.stride+=travel*(machine?9.3:8.5)
     const step=f.pace*Math.sin(f.stride)
-    hips.position.y=.59-.041*Math.abs(step)-charge*.042
-    chest.rotation.y=.141*step
+    hips.position.y=.588-.032*Math.abs(step)-charge*.042+.008*breath
+    chest.rotation.y=(machine?.074:.159)*step
     chest.rotation.x=hit*-.312+(f.kind==='demon'?.22:-.14)*f.recoil
     head.rotation.x=aim*.49-.067*breath-.131*hit
     head.rotation.y=-.096*step
     jaw.position.y=-.19-(machine?.023:.094)*charge-.015*breath
-    for(const {side,thigh,knee,arm} of sides){
-      const bend=.081+.6*f.pace*Math.max(0,side*Math.cos(f.stride))
-      thigh.rotation.x=-.551*side*step-bend*.49
-      knee.rotation.x=bend
+    for(const {side,arm} of sides){
+      arm.rotation.y=0
       const slash=f.kind==='demon'||f.kind==='reaper'
       arm.rotation.x=slash?.41*step*side-charge*.89+f.recoil*.42:
         aim+.17*(1-charge)-chest.rotation.x-(f.hand===(side+1)/2?f.recoil*.3:0)
       arm.rotation.z=side*(slash?.17+.871*charge:.07)
     }
     core.scale.setScalar(.076+.172*charge+.05*f.recoil)
-    // Directional torso snap on top of the authored pose. Leave the
-    // navigation root, attack timing and collision bounds alone.
+    chest.rotation.z=head.rotation.z=0
+    MidnightSignals.pose(f,dt,f.brain.phase,t,f.brain.pattern)
+    // Resolve impacts after the attack tell so the recoil survives its twist.
     const elapsed=time-f.shotAt
-    if(elapsed<.18){
-      const punch=f.shotImpulse*(1-T.MathUtils.smoothstep(elapsed,.018,.18))
+    if(elapsed<.29){
+      const punch=f.shotImpulse*(1-ease(elapsed,.018,.164)-.21*Math.sin(Math.PI*ease(elapsed,.128,.29)))
       chest.rotation.y+=punch*f.shotSide
-      chest.rotation.x-=punch*.48
-      head.rotation.x-=punch*.64
-      for(const {arm,side} of sides)arm.rotation.z+=punch*side
+      chest.rotation.z+=punch*f.shotSide*.54
+      chest.rotation.x-=punch*.42
+      head.rotation.x-=punch*(f.shotHeight>1.35?1.18:.56)
+      head.rotation.z-=punch*f.shotSide*.74
+      hips.position.y-=Math.max(0,punch)*(f.shotHeight<.82?.23:.08)
+      for(const {arm,side} of sides)arm.rotation.z+=punch*side*(side===f.shotSide?1.45:.54)
     }
+    feetPose(f,dt)
+    armsPose(f,f.brain.phase==='volley'?1:charge)
     flashAlien(f,elapsed<.18?elapsed<.018&&f.shotImpulse>0:f.stun>.09)
   }
   function fall(f,dt){
     if(!f.root.parent)return
-    const {hips,head,sides}=f.rig
-    const t=f.deathTime+=dt,snap=T.MathUtils.smoothstep(t,.08,.53)
+    const {hips,chest,head,sides,jaw}=f.rig
+    const t=f.deathTime+=dt,metal=f.midnight.machine
+    const snap=ease(t,.045,metal?.39:.425),side=f.shotSide||Math.sign(Math.sin(f.phase))||1
+    const bounce=Math.sin(Math.PI*ease(t,metal?.39:.425,.54))
+    const buckle=Math.sin(Math.PI*ease(t,0,.38))
     flashAlien(f,t<.062)
-    hips.position.y=.59-.24*snap
-    hips.rotation.x=-1.49*snap
-    hips.rotation.z=Math.sin(f.phase)*.47*snap
-    head.rotation.x+=dt*1.2
-    for(const {side,arm,thigh} of sides){
-      arm.rotation.z=side*(.32+snap*1.05)
-      thigh.rotation.x=side*.32*snap
+    hips.position.y=.558-.179*snap-.119*buckle+.043*bounce
+    const collapse=metal?1:-1
+    hips.rotation.x=collapse*((metal?1.49:1.48)*snap-.11*bounce)
+    hips.rotation.z=side*(metal?.12:.36)*snap
+    chest.rotation.set((metal?.42:-.26)*buckle,side*.25*buckle,0)
+    head.rotation.set(-.45*buckle+.19*snap,.23*side*snap,side*.23*bounce)
+    jaw.position.y=-.19-(metal?.024:.12)*buckle
+    for(const s of sides){
+      s.arm.rotation.set(-.51*buckle,s.side*.27*snap,s.side*(.19+(metal?.56:1.14)*snap+.29*buckle))
+      s.thigh.rotation.set(-.64*buckle-(metal?.48:.16)*snap,0,0)
+      s.knee.rotation.set(1.41*buckle+snap*(metal?1.06:.37)+s.side*side*.12*snap,0,0)
     }
+    loosePose(f,snap)
     if(t<.54)return
     if(f.lastCall)return LastCallGore.finish(f)
     const p=hips.getWorldPosition(new V())
@@ -9118,7 +9228,7 @@ const MidnightFoes=(()=>{
     bounds(f)
     if(f.kind==='tank')f.bounds.expandByVector(extra)
   }
-  return {spawn,update,types,jam:MidnightAI.jam}
+  return {spawn,update,types,loosePose,jam:MidnightAI.jam}
 })()
 
 ;
@@ -12899,11 +13009,11 @@ function ballsywoodKicks(breakables,reduced,impact,cue){
     head.rotation.x=-.32*swing
     core.scale.setScalar(.076)
     for(const {side,arm,thigh,knee} of sides){
-      arm.rotation.z=side*(.32+1.04*swing)+.24*roll
-      arm.rotation.x=-.51*swing+side*.43*roll
-      thigh.rotation.x=(-.65+side*.34)*swing
-      knee.rotation.x=(.79-side*.44)*swing
+      arm.rotation.set(-.51*swing+side*.43*roll,side*.32*swing,side*(.32+1.04*swing)+.24*roll)
+      thigh.rotation.set((-.65+side*.34)*swing-.28*side*roll,0,0)
+      knee.rotation.set((.79-side*.44)*swing+.29*side*roll,0,0)
     }
+    MidnightFoes.loosePose(f,swing)
     flashAlien(f,!blasted&&!reduced.matches&&k.age<.025)
   }
   function slam(p){
@@ -13932,9 +14042,6 @@ function episodeImpacts(moving,breakables,reduced,impact,pass){
   function gunHit(f,point,id){
     if(id===5)return // the rocket's detonation owns its cue
     const style=MidnightGuns.response[id]
-    f.shotAt=time
-    f.shotImpulse=reduced.matches?0:style.pop*(f.kind==='tank'?.52:1)
-    f.shotSide=Math.sign(point.x-f.root.position.x)||1
     if(!fx||reduced.matches||time<nextSpark)return
     const distance=camera.position.distanceTo(point)
     if(distance>28)return
