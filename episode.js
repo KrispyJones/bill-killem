@@ -2471,8 +2471,8 @@ const BillRig=(()=>{
         if(n==='spine'||/^(upper_arm|forearm|hand)/.test(n))m.premultiply(torso)
         if(/^(head|Eye|Brow|Mustache)/.test(n))m.premultiply(neck)
       }
-      const delivery=root.userData.trailerVoice||0
-      byName.Mustache.elements[13]+=.018*speech+.026*delivery
+      const delivery=motion.solve?speech:root.userData.trailerVoice||0
+      byName.Mustache.elements[13]+=motion.solve ? .029*speech : .018*speech+.026*delivery
       if(delivery)for(const name of bones)if(name.startsWith('Brow'))byName[name].elements[13]+=.013*delivery
       // Existing choreography writes these joints after pose(), including
       // horse riding, recoil, kicks, and the feature editor's prop cues.
@@ -2489,6 +2489,7 @@ const BillRig=(()=>{
           byName['foot'+k].copy(lower)
         }
       }
+      motion.solve?.(byName,torso,mats)
       for(const part of models){
         part.mesh.visible=part.mesh.material.map.image.width>1
         if(part.mesh.visible)skin(part,mats)
@@ -2502,7 +2503,154 @@ const BillRig=(()=>{
     root.name='Bill Killem'
     return motion
   }
-  return {attach}
+  // The episode works in metres, +Y up, with Bill facing local -Z.
+  // All targets are relative to his floor mark, independent of the camera.
+  function performer(root,body,head,limbs){
+    const motion=attach(root,body,head,limbs,false)
+    const vec=(x,y,z)=>new V(x,y,z)
+    const shift=new T.Matrix4(),rotation=new T.Quaternion()
+    const a=new V(),b=new V(),axis=new V(),pole=new V(),joint=new V(),tip=new V()
+    const origin=new V(),reach=new V(),translation=new T.Matrix4()
+    // Rotate the bind vector onto the solved segment without scaling the skin.
+    function segment(matrix,from,to,base,end){
+      a.subVectors(to,from).normalize()
+      b.subVectors(end,base).normalize()
+      rotation.setFromUnitVectors(a,b)
+      matrix.makeRotationFromQuaternion(rotation)
+      matrix.setPosition(a.copy(from).applyQuaternion(rotation).negate().add(base))
+    }
+    function solve(chain,base,goal){
+      const {start,hinge,stop,l1,l2,bend,upper,lower}=chain
+      axis.subVectors(goal,base)
+      const distance=axis.length()
+      if(distance<1e-6)axis.set(0,-1,0)
+      else axis.multiplyScalar(1/distance)
+      const r=T.MathUtils.clamp(distance,Math.abs(l1-l2)+.0001,l1+l2-.0001)
+      pole.copy(bend).addScaledVector(axis,-axis.dot(bend))
+      if(pole.lengthSq()<1e-8)pickPole(axis,pole)
+      pole.normalize()
+      const along=(r*r+l1*l1-l2*l2)/(2*r)
+      joint.copy(base).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(Math.max(0,l1*l1-along*along)))
+      tip.copy(base).addScaledVector(axis,r)
+      segment(upper,start,hinge,base,joint)
+      segment(lower,hinge,stop,joint,tip)
+    }
+    function pickPole(dir,out){
+      out.set(0,Math.abs(dir.y)<.9?1:0,Math.abs(dir.y)<.9?0:1)
+      out.addScaledVector(dir,-dir.dot(out))
+    }
+    function chain(start,hinge,stop,bend){
+      return {start,hinge,stop,bend,l1:start.distanceTo(hinge),l2:hinge.distanceTo(stop),
+        upper:new T.Matrix4(),lower:new T.Matrix4()}
+    }
+    const patch=document.createElement('canvas')
+    patch.width=patch.height=48
+    const ctx=patch.getContext('2d'),falloff=ctx.createRadialGradient(24,24,0,24,24,24)
+    falloff.addColorStop(0,'#000');falloff.addColorStop(.5,'#0009');falloff.addColorStop(1,'#0000')
+    ctx.fillStyle=falloff;ctx.fillRect(0,0,48,48)
+    const map=new T.CanvasTexture(patch)
+    const shade=group(root)
+    shade.name='Bill • contact shadows'
+    function shadow(w,h,opacity){
+      const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({
+        map,transparent:true,opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}))
+      m.rotation.x=-Math.PI/2
+      m.position.y=.009
+      shade.add(m)
+      return m
+    }
+    shadow(1.25,.84,.52)
+    const sides=limbs.map(({d})=>({
+      d,k:d===1?'.L':'.R',shadow:shadow(.5,.73,.84),foot:vec(d*.19,.2,0),roll:0,
+      leg:chain(vec(d*.135,.737,0),vec(d*.176,.493,-.074),vec(d*.19,.2,0),vec(0,0,-1)),
+      arm:chain(vec(d*.304,1.217,.051),vec(d*.412,.99,.122),vec(d*.4,.706,-.01),vec(d*.52,-1,.62)),
+      hand:vec(0,0,0),weight:0
+    }))
+    let drop=0,prop=null
+    const socket=new T.Matrix4(),handRot=new T.Quaternion(),goalRot=new T.Quaternion()
+    // The floor mark stays fixed. Only the pelvis and its descendants bob.
+    motion.floor=(height=-.012)=>{
+      drop=height
+      for(const s of sides){
+        s.foot.set(s.d*.19,.2,0)
+        s.roll=s.weight=0
+      }
+    }
+    motion.floor()
+    motion.foot=(d,x,z,lift=0,roll=0)=>{
+      const s=sides[d>0?1:0]
+      s.foot.set(x,.2+lift,z);s.roll=roll
+    }
+    motion.reach=(d,x,y,z,weight=1)=>{
+      const s=sides[d>0?1:0]
+      s.hand.set(x,y,z);s.weight=T.MathUtils.clamp(weight,0,1)
+    }
+    // Advance from distance travelled, so easing into a stop cannot make
+    // the animation outrun the body. The last half stride closes the stance.
+    motion.travel=(distance,length,steps)=>{
+      const stride=length/steps,phase=distance/stride
+      const stop=T.MathUtils.smoothstep(phase,steps-1,steps)
+      motion.floor(T.MathUtils.lerp(-.087+.062*Math.sin(Math.PI*phase)**2,-.012,stop))
+      for(const s of sides){
+        const cycle=(phase+(s.d>0?1:0))%2
+        const u=T.MathUtils.clamp((cycle-.92)/1.08,0,1)
+        const swing=Math.sin(Math.PI*u)**2
+        const travel=stride*(cycle-.46-2*u*u*(3-2*u))
+        motion.foot(s.d,s.d*.19,travel*(1-stop),.153*swing*(1-stop),-.33*swing*(1-stop))
+        motion.reach(s.d,s.d*.425,.88+.11*swing,-.08-travel*.89,1-stop)
+      }
+    }
+    motion.hold=object=>{prop=object;prop.matrixAutoUpdate=false}
+    motion.solve=(bones,torso,matrices)=>{
+      shift.makeTranslation(0,drop,0)
+      for(const m of matrices)m.premultiply(shift)
+      for(const s of sides){
+        const {d,k,foot,leg,arm,hand,weight}=s
+        origin.copy(leg.start);origin.y+=drop
+        solve(leg,origin,foot)
+        bones['thigh'+k].copy(leg.upper)
+        bones['shin'+k].copy(leg.lower)
+        bones['foot'+k].makeRotationX(s.roll).setPosition(a.copy(leg.stop).applyAxisAngle(axis.set(1,0,0),s.roll).negate().add(tip))
+        s.shadow.position.set(tip.x,.011,tip.z-.025)
+        s.shadow.material.opacity=Math.max(.08,.87-5*(tip.y-.2))
+        const wrist=bones['hand'+k]
+        if(weight){
+          origin.copy(arm.start).applyMatrix4(torso);origin.y+=drop
+          reach.copy(arm.stop).applyMatrix4(wrist).lerp(hand,weight)
+          solve(arm,origin,reach)
+          bones['upper_arm'+k].copy(arm.upper)
+          bones['forearm'+k].copy(arm.lower)
+          wrist.copy(arm.lower)
+        }
+        if(d===1&&prop?.visible){
+          // Follow the actual wrist and limit barrel swing as Bill runs.
+          handRot.setFromRotationMatrix(wrist)
+          goalRot.setFromAxisAngle(axis.set(1,0,0),-1.36)
+          handRot.slerp(goalRot,.87)
+          socket.makeRotationFromQuaternion(handRot).setPosition(a.copy(arm.stop).applyMatrix4(wrist))
+          prop.matrix.copy(socket).multiply(translation.makeTranslation(0,.13,-.1))
+          prop.matrixWorldNeedsUpdate=true
+        }
+      }
+    }
+    motion.dispose=()=>{
+      map.dispose()
+      for(const part of shade.children)part.material.dispose()
+    }
+    return motion
+  }
+
+  // Twelve amplitude samples per second from the finished dialogue WAVs.
+  function delivery(key,seconds){
+    const samples=readings[key]
+    return samples ? (Number(samples[Math.floor(seconds*12)])||0)/3 : 0
+  }
+  const readings={
+    entrance:'1232332121100',
+    actor:'0121111111210000000000002332322221000',
+    'synth-bill-mic':'023113322011233111111211000000000012111100'
+  }
+  return {attach,performer,delivery}
 })()
 
 
@@ -5943,13 +6091,7 @@ const MidnightGuns=(()=>{
     box(root,0,-.02,.018,.161,.125,.37,frame)
     box(root,0,.012,.194,.134,.078,.024,black)
     if(!display){
-      // Gloved hands and a wrist guard, visible during the breech animation.
-      box(root,0,-.146,.157,.177,.13,.166,0x613c3d)
-      box(root,0,-.171,.271,.178,.156,.143,black)
-      box(root,0,-.125,.224,.182,.055,.06,shell)
-      box(root,-.072,-.139,-.284,.22,.136,.19,0x724339)
-      box(root,-.186,-.23,-.144,.145,.143,.318,black).rotation.x=.52
-      for(let i=0;i<3;i++)box(root,-.121,-.067,-.237-i*.046,.091,.058,.04,0x4d3541)
+      // The view rig supplies the hands independently of the receiver.
       for(let i=0;i<5;i++)gauge.push(box(root,(i-2)*.022,.017,.208,.01,.022,.011,bulb))
     }
     if(id===3){
@@ -6443,9 +6585,11 @@ const models=weapons.map((weapon,id)=>{
   const metal=surface(0x726886,'plate',0)
   const steel=surface(0xcac4d8,'slide',0),black=surface(0x433c56,'plate',0)
   box(root,0,-.116,.1,.13,.25,.13,surface(0x332d42,'grip',0)).rotation.x=-.24
-  box(root,0,-.14,.18,.19,.145,.21,0x583635)
-  box(root,0,-.2,.28,.21,.17,.18,black)
-  box(root,0,-.08,.19,.18,.035,.07,accent)
+  if(!midnightMode){
+    box(root,0,-.14,.18,.19,.145,.21,0x583635)
+    box(root,0,-.2,.28,.21,.17,.18,black)
+    box(root,0,-.08,.19,.18,.035,.07,accent)
+  }
   const receiver=midnightMode&&id===0?(root.userData.slide=group(root)):root
   box(receiver,0,0,0,.156,.126,.43,metal)
   box(receiver,0,.068,0,.128,.025,.42,steel)
@@ -6476,8 +6620,10 @@ const models=weapons.map((weapon,id)=>{
       box(root,side*.096,-.028,.045,.065,.12,.31,accent)
     }
     const support=midnightMode&&id===1?(root.userData.pump=group(root)):root
-    box(support,-.095,-.115,-.24,.23,.12,.22,0x583635)
-    box(support,-.16,-.21,-.11,.18,.14,.32,black).rotation.x=.5
+    if(!midnightMode){
+      box(support,-.095,-.115,-.24,.23,.12,.22,0x583635)
+      box(support,-.16,-.21,-.11,.18,.14,.32,black).rotation.x=.5
+    }
     if(support!==root){
       box(support,0,-.041,-.388,.292,.099,.23,accent)
       for(let j=0;j<5;j++)box(support,0,-.04,-.47+j*.04,.306,.108,.023,black)
@@ -6527,7 +6673,7 @@ function buildKick(){
   stagePiece(shin,rubber,[[.083,.097,.094],[.091,.102,.098],[.14,.102,.1],[.146,.091,.089]])
   stagePiece(shin,welt,[[.094,.104,.1],[.108,.104,.101]])
   stagePiece(shin,denim,[[.124,.088,.086],[.158,.115,.113],[.19,.116,.108],
-    [.214,.1,.104],[.259,.115,.117],[.294,.106,.111],[.39,.132,.143],[.66,.145,.154]])
+    [.214,.1,.104],[.259,.115,.117],[.294,.106,.111],[.39,.132,.143],[midnightMode?.49:.66,.145,.154]])
   stagePiece(shin,0x688ed3,[[.139,.102,.096],[.15,.12,.116],[.174,.119,.116],[.182,.113,.111]])
   stagePiece(shin,0x293761,[[.182,.115,.11],[.195,.116,.111],[.209,.105,.108]])
   // Run a double seam along the outside fold of the denim.
@@ -6535,6 +6681,87 @@ function buildKick(){
     box(shin,x,.307,-.116,.006,.218,.008,0x7995d4).rotation.x=-.193
 }
 buildKick()
+// Solve from the contact back toward Bill. The wrist and ankle stay locked
+// even when a reload or a weapon swap takes the shoulder out of reach.
+const viewReduced=window.matchMedia('(prefers-reduced-motion: reduce)')
+const viewRig=midnightMode?createViewRig():null
+function createViewRig(){
+  const target=new V(),guide=new V(),invert=new T.Quaternion()
+  const leather=0x633433,trim=0xcb703b,pad=0x302839,edge=0x57465a
+  function chain(parent,length,width,cloth){
+    const lower=group(parent),upper=group(parent),end=new T.Object3D()
+    stagePiece(upper,cloth,[[-.56,width,width],[-.31,width*1.16,width*1.1],
+      [-.08,width*1.1,width],[.025,width,width],[.08,.002,.002]])
+    return {lower,upper,end,length}
+  }
+  function solve(c,start,x,y,z,span){
+    bendLimb(c.lower,c.upper,c.end,start,target.set(x,y,z),guide,c.length,span)
+  }
+  const leg=chain(boot,.46,.143,0x344c91)
+  leg.lower.add(shin)
+  shin.position.set(0,0,0)
+  shin.rotation.set(Math.PI,0,0)
+  const ankle=new V(0,-.054,.016)
+  function kickPose(){
+    invert.copy(boot.quaternion).invert()
+    target.set(-.18,-.76,.021).sub(boot.position).applyQuaternion(invert).divideScalar(boot.scale.x)
+    guide.set(-.65,.38,0).applyQuaternion(invert)
+    solve(leg,ankle,target.x,target.y,target.z,.56)
+  }
+  const arms=[1,-1].map(side=>{
+    const root=group(hands),palm=group(root),c=chain(root,.46,.095,0xb86641)
+    root.name=side>0?'Bill • trigger':'Bill • support'
+    const fore=c.lower
+    stagePiece(fore,pad,[[-.47,.088,.088],[-.38,.105,.097],[-.23,.107,.106],
+      [-.13,.094,.096],[-.09,.088,.087],[-.03,.091,.084],[.04,.062,.065]])
+    stagePiece(fore,trim,[[-.064,.094,.091],[-.047,.093,.09]])
+    stagePiece(fore,edge,[[-.12,.1,.1],[-.095,.095,.095]])
+    stagePiece(palm,leather,[[-.084,.011,.026],[-.068,.076,.092],[.023,.095,.107],
+      [.067,.079,.078],[.078,.038,.04]])
+    const fingers=[]
+    for(let i=0;i<4;i++){
+      const digit=group(palm)
+      if(side<0)digit.position.set(-.058,.044,-.086+i*.053)
+      else digit.position.set(-.04,.049-i*.036,-.073)
+      const r=side<0?.026:.019
+      stagePiece(digit,pad,[[-.062,r,r],[.018,r*1.08,r],[.044,r*.87,r*.88],[.048,.002,.002]])
+      if(side>0)digit.rotation.z=-1.28
+      else digit.rotation.z=-.34
+      fingers.push(digit)
+    }
+    const thumb=group(palm,side>0?-.069:.063,.026,.016)
+    stagePiece(thumb,0x985337,[[-.066,.026,.027],[.027,.034,.033],[.074,.023,.027],[.08,.002,.002]])
+    thumb.rotation.x=-1.03
+    return {root,palm,c,side,fingers}
+  })
+  return function pose(model,id,size,load){
+    const assist=model.userData.pump?.position.z||0
+    const press=MidnightGuns.lightPulse(id)
+    const release=viewReduced.matches?0:load*load
+    for(const {root,palm,c,side,fingers} of arms){
+      const right=side>0
+      root.visible=right||id!==0||release>.001
+      if(!root.visible)continue
+      palm.scale.setScalar(size)
+      if(right){
+        palm.position.set(.028,-.144,.158)
+        fingers[0].position.z=-.088+.028*press
+      }else{
+        const front=id===0?.08:id===1?-.36+assist:id===2?-.29:-.28
+        const reach=id===0?1-release:Math.sin(Math.PI*release)
+        palm.position.set(-.121-.115*reach,-.136-.16*reach,front+(.1-front)*release)
+        for(const digit of fingers)digit.rotation.z=-.34+.67*release
+      }
+      palm.position.multiplyScalar(size).applyQuaternion(model.quaternion).add(model.position)
+      palm.quaternion.copy(model.quaternion)
+      if(!right)palm.rotateZ(.63*release)
+      guide.set(side*.72,-1,.12)
+      solve(c,palm.position,side*.23,-.29,.048,.55)
+      c.lower.scale.set(size,1,size)
+    }
+    if(boot.visible)kickPose()
+  }
+}
 const flash=group(hands)
 for(let i=0;i<4;i++) box(flash,0,0,0,.06,.37,.04,i%2?amber:light).rotation.z=i*.78
 function drawGun(id=gun,ready=1){
@@ -6559,6 +6786,12 @@ function drawGun(id=gun,ready=1){
     else model.position.y-=.2*T.MathUtils.smoothstep(t,midnight?.46:.03,midnight?.74:.36)*(1-T.MathUtils.smoothstep(t,1.2,1.58))
   }
   model.rotation.set((midnight?0:recoil*.28)-lower*.6,.19,-lower*.6)
+  // Roll the breech into view as the support hand comes off the fore-end.
+  if(viewRig&&lower>0&&!viewReduced.matches){
+    model.position.y+=.296*lower
+    model.position.z-=.094*lower
+    model.rotation.x+=.44*lower
+  }
   if(midnight)MidnightGuns.recoilPose(model,id)
   if(ready<1){
     const low=1-ready
@@ -6594,9 +6827,10 @@ function drawGun(id=gun,ready=1){
     boot.position.set(-.187+.028*narrow-.114*(1-out),
       -.153+.014*snap-.52*(1-out),-.845-.027*snap+.175*(1-out))
     boot.rotation.set(.29+.16*(1-out)-.055*snap,-.303+.17*narrow,-.22-.27*(1-out),'ZYX')
-    shin.rotation.x=Math.PI/2+.152+.18*(1-out)
+    if(!viewRig)shin.rotation.x=Math.PI/2+.152+.18*(1-out)
   }
   if(id>=3)MidnightGuns.pose(model)
+  if(viewRig)viewRig(model,id,size,lower)
   renderer.clearDepth()
   if(phoneVideo)phoneVideo.drawHands()
   else renderer.render(hands,handsCamera)
@@ -11483,8 +11717,8 @@ function ballsywoodRetake(reduced){
     if(t>=2.6){
       // Bill hustles back to his spike and checks the crew before action.
       const u=reduced.matches?1:clamp((t-2.6)/.86,0,1)
-      pose(25.25-(1-u)*1.85,4.6,17.25-(1-u)*2.45,-2.47+.31*u,t,u<1,
-        -.42*ease(t,3.39,3.82)+.49*ease(t,4.17,4.53))
+      pose(25.25-(1-u)*1.85,4.6,17.25-(1-u)*2.45,Math.atan2(-1.85,-2.45)+.335*ease(t,3.46,3.76),t,u<1,
+        -.42*ease(t,3.39,3.82)+.49*ease(t,4.17,4.53),null,u*Math.hypot(1.85,2.45))
     }
     if(passed(4.21)){
       sound(2530,510,.063,.54,true)
@@ -11623,7 +11857,7 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
   const hidden=[]
   const bill=group(root),body=group(bill),head=group(body)
   const limbs=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
-  const motion=BillRig.attach(bill,body,head,limbs,false)
+  const motion=BillRig.performer(bill,body,head,limbs)
   // Bill's atlas is shared by other shots. Give just this performer a
   // private tint so we can keep his face in shadow until the downbeat.
   const gels=new Map()
@@ -11634,6 +11868,16 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
     if(!gels.has(key))gels.set(key,part.material.clone())
     part.material=gels.get(key)
   }
+  // A separate copy of the sidearm slide shares the game's materials.
+  const carry=group(bill)
+  carry.name='Bill • sidearm'
+  carry.visible=false
+  const slide=models[0].userData.slide.clone()
+  slide.traverse(o=>{if(o.isMesh)o.geometry=o.geometry.clone()})
+  carry.add(slide)
+  box(carry,0,.01,-.245,.1,.09,.085,0x27263c)
+  box(carry,0,-.117,.10,.085,.245,.08,0x342135)
+  motion.hold(carry)
   const costume=gels.get('costume')
   function resetEntrance(){
     for(const mat of gels.values())mat.color.set(0xffffff)
@@ -11730,30 +11974,36 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
     if(kind==='showtime')reveal(length.showtime,0)
     if(kind==='exit')finalCut.set(true)
   }
-  function pose(x,y,z,yaw,t,running,turn=0,speaking=false){
+  function pose(x,y,z,yaw,t,running,turn=0,entranceTime=null,distance=null){
     bill.visible=true
+    carry.visible=false
+    motion.floor()
+    for(const {arm,elbow} of limbs){
+      arm.rotation.set(0,0,0)
+      elbow.rotation.set(0,0,0)
+    }
     bill.position.set(x,y,z)
     bill.rotation.y=yaw
-    const talk=speaking||radio.live?.actor==='Bill'&&radio.live.start+radio.live.duration>voiceClock
-    const mouth=talk?Math.max(0,Math.sin(t*28)*Math.cos(t*5)):0
+    const mouth=entranceTime!==null?BillRig.delivery('entrance',entranceTime):
+      radio.live?.actor==='Bill'?BillRig.delivery(radio.live.key,radio.recording(radio.live.key).currentTime):0
     motion(running?'Run':'Idle',running?t*1.59:t*.375,false,mouth)
     head.rotation.set(-.035+.052*Math.sin(5*t),turn,.045*Math.sin(3*t))
-    body.rotation.y=turn*.36
+    body.rotation.set(0,turn*.36,0)
+    if(distance!==null)motion.travel(distance,Math.hypot(1.85,2.45),6)
   }
   function entrancePose(t){
     const unmasked=t>=nameCue
     const aside=ease(t,12.99,13.46)
     const lift=ease(t,11.38,12.12)
     const turn=.36*(1-lift)+.08*lift-.25*ease(t,12.54,13.12)+.74*aside
-    const speaking=t>=asideCue&&t<14.21
     const step=reduced.matches?0:1-ease(t,entrance,5.97)
-    pose(25.25,4.6,17.25,-2.28,t,false,turn,speaking)
+    pose(25.25,4.6,17.25,-2.28,t,false,turn,t-asideCue)
     // Plant the leading boot, ball the fists and lift his chin into the light.
     const flex=(ease(t,7.67,8.52)-ease(t,12.99,13.62))*.27
-    for(const {d,arm,elbow,leg,knee} of limbs){
+    for(const {d,arm,elbow} of limbs){
       arm.rotation.z=d*flex*.58
       elbow.rotation.x=flex
-      if(d===1){leg.rotation.x=.49*step;knee.rotation.x=-.82*step}
+      if(d===1)motion.foot(d,.19,-.13*step,.125*step,-.18*step)
     }
     head.rotation.x+=-.29*(1-lift)+.07*lift-.12*aside
     body.rotation.x=.067*step+.045*aside
@@ -11821,6 +12071,10 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
         const run=clamp((t-.86)/2.44,0,1)
         const z=10.05+6.38*(1-(1-run)**1.25)
         pose(102.25,3.6,z,Math.PI,t,t<3.27,-.35*(1-ease(t,3.35,4.75)))
+        carry.visible=true
+        motion.travel(z-10.05,6.38,12)
+        const swing=Math.cos((z-10.05)*12*Math.PI/6.38)
+        motion.reach(1,.44,.81,-.145+.11*swing*(1-run))
       }
     }
     return t>=length[kind]
@@ -12069,6 +12323,7 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
   }
   function dispose(){
     pyro?.dispose()
+    motion.dispose()
     bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
     for(const mat of gels.values())mat.dispose()
     bill.removeFromParent()
@@ -15407,7 +15662,7 @@ function synthFinale(root,radio,sphere,reduced){
     radio.preload(cues.map(c=>c[2]),()=>!!rig&&!sphere.spared&&!sphere.dead)
     bill=group(rig);body=group(bill);head=group(body)
     arms=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
-    motion=BillRig.attach(bill,body,head,arms,false)
+    motion=BillRig.performer(bill,body,head,arms)
     bill.position.set(.78,.01,-30.4)
     palette.push(bright(0xffefd0,2),bright(0xffac21,1.55),bright(0xff4c0e,1.2),
       bright(0xad313b,.87),bright(0x503149,1),bright(0x241c35,1))
@@ -15462,14 +15717,15 @@ function synthFinale(root,radio,sphere,reduced){
       bill.rotation.y=Math.PI-1.16+turn*.79
       const talk=line?.actor==='Bill'?lips/3:0
       motion('Idle',t*.29,false,talk)
-      bill.userData.trailerVoice=talk*.61
+      motion.floor()
       body.rotation.set(-lean*.12,.14*turn,.028*sin(t*2))
       head.rotation.set(.09-.21*lean+.052*sin(u*5),.56*turn-.31*lean,.08*cos(u*2.8)-.14*lean)
       // Open palm on "nice guys", then tuck the arm away for the aside.
       const shrug=ease(u,-.15,.48)*(1-ease(u,1.85,2.74))
       for(const {arm,elbow,d} of arms){
         arm.rotation.set(-.26*shrug,0,d*(.08+.58*shrug))
-        elbow.rotation.x=-.91*shrug
+        elbow.rotation.x=.91*shrug
+        motion.reach(d,d*.66,1.19,-.255,shrug)
       }
     }
   }
@@ -15542,13 +15798,14 @@ function synthFinale(root,radio,sphere,reduced){
         const gesture=turn*(1-ease(u,2.1,3.12))
         bill.rotation.y=Math.PI-(back?.38:1.04)+turn*(back?.22:.7)
         motion('Idle',t*.31,false,talk)
-        bill.userData.trailerVoice=talk*.61
+        motion.floor()
         body.rotation.set(back?-.12*turn:.09*gesture,.12*turn,0)
         head.rotation.set(.12+.055*sin(u*4)-.18*gesture,back?.21:.65-.35*turn,.12*gesture)
         for(const {arm,elbow,d} of arms){
           const lift=d===1||back?gesture:0
           arm.rotation.set(-.37*lift,0,d*(.1+.8*lift))
-          elbow.rotation.x=-1.13*lift
+          elbow.rotation.x=1.13*lift
+          motion.reach(d,d*.61,1.36,-.28,lift)
         }
       }
       if(hat){
@@ -15651,6 +15908,7 @@ function synthFinale(root,radio,sphere,reduced){
   }
   function dispose(){
     if(!rig)return
+    motion.dispose()
     bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
     hat?.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
     shape.geometry.dispose()
@@ -16369,7 +16627,7 @@ function synthKaraoke(root,reduced,radio,audience){
   const {smoothstep:ease}=T.MathUtils
   const bill=group(root,26.27,.302,6.43),body=group(bill),head=group(body)
   const arms=[-1,1].map(d=>({d,arm:group(body),elbow:group(body),leg:group(body),knee:group(body)}))
-  const move=BillRig.attach(bill,body,head,arms,false)
+  const move=BillRig.performer(bill,body,head,arms)
   bill.rotation.y=Math.PI/2
   function pose(t){
     const line=T.MathUtils.clamp(Math.floor((t-verse)/bar),0,3)
@@ -16379,16 +16637,22 @@ function synthKaraoke(root,reduced,radio,audience){
     const step=ease(t,stop,stop+.58),wink=ease(t,reply+2.37,reply+2.78)
     const sway=reduced.matches?0:Math.sin(beat)*(1-cut)
     const vibrato=reduced.matches?0:Math.sin(t*26)*big*(1-cut)
-    bill.position.set(26.27+.14*step,.302+.04*Math.sin(step*Math.PI),6.43+.35*step+.09*sway)
-    const talking=t>reply&&t<duration-.5&&(t<reply+1.73||t>reply+2.65)
+    bill.position.set(26.27+.14*step,.302,6.43+.35*step+.065*sway)
     const voice=aside ? (+aside.line.mouth[Math.floor(asideTime(t)*12)]||0)/3
-      : talking ? .57+.34*Math.sin(14*t) : 0
+      : radio.live?.key==='synth-bill-mic' ? BillRig.delivery('synth-bill-mic',radio.recording('synth-bill-mic').currentTime) : 0
     const listen=ease(t,3.48,3.92)*(1-ease(t,5.42,5.83))
     const asideTurn=ease(t,9.14,9.65)*(1-ease(t,11.53,12.32))
     const both=ease(t,15.45,15.88)*(1-ease(t,17.61,18.03))
     const winkCue=ease(t,verse+12,verse+12.69)*(1-ease(t,verse+12.8,verse+13.32))
     move('Idle',t*.38,false,voice)
-    bill.userData.trailerVoice=voice
+    move.floor(-.023-.014*Math.abs(sway))
+    // Local +X points toward negative world Z on the stage. Support feet
+    // hold their marks during the sway, then step away from the microphone.
+    for(const d of [-1,1]){
+      const stride=ease(step,d<0?0:.36,d<0?.64:1)
+      const lift=Math.sin(stride*Math.PI)
+      move.foot(d,d*.19+.065*sway+.35*(step-stride),.14*(stride-step),.086*lift,-.11*lift)
+    }
     body.rotation.set(-.16*raise+.37*big-.25*cut,.13*sway,.09*sway)
     head.rotation.set(.07+.21*big+.05*vibrato-.22*cut-.15*wink-.12*winkCue,.18*sway+.54*shrug-.22*wink,-.15*big+.18*step+.22*wink+.3*winkCue)
     // He takes a splash as encouragement and doubles down on the bow.
@@ -16399,16 +16663,16 @@ function synthKaraoke(root,reduced,radio,audience){
     }
     head.rotation.z+=.26*listen
     head.rotation.y+=.55*asideTurn
-    for(const {d,arm,elbow} of arms){
+    for(const {d} of arms){
       const lead=line%2===0?d>0:d<0
       const flair=((lead ? .59 : .2)*raise+(lead ? .5 : .78)*big+.13*sway)*(1-cut)
-      arm.rotation.set(.61*flair,0,d*(.08+1.65*flair+.68*shrug))
-      elbow.rotation.x=-.72*flair-.65*shrug
-      if(d===1){
-        arm.rotation.z+=listen*.7
-        elbow.rotation.z=listen*1.8
-      }
-      arm.rotation.z+=d*.36*both
+      // Keep the elbow below the hand as the palm turns toward the crowd.
+      const ear=d===1?listen:0
+      const open=Math.min(1,Math.max(0,flair)+shrug+.32*both)
+      const x=d*(.425+.255*open)
+      const y=.784+.63*flair+.44*shrug+.11*both
+      const z=-.08-.22*open
+      move.reach(d,x+(.303-x)*ear,y+(1.538-y)*ear,z+(-.06-z)*ear)
     }
   }
   function frame(t,shot,pan,narrow){
@@ -16477,6 +16741,7 @@ function synthKaraoke(root,reduced,radio,audience){
     stopAside()
     fx.pause()
     audience.dispose()
+    move.dispose()
     bill.traverse(o=>{if(o.isMesh)o.geometry.dispose()})
     bill.removeFromParent()
   }
