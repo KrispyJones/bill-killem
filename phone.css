@@ -91,6 +91,21 @@ html:has(.handheld){overscroll-behavior:none}
 #setPicker a[aria-current]{color:#fff4c4;background:#731d43;border-color:#ffcd50}
 #setPicker a:hover,#setPicker a:focus-visible{color:#8fffe0;border-color:#8fffe0}
 #menu.paused #setPicker{display:none}
+#menu.paused #watchTrailer{display:none}
+#watchTrailer,#trailer button{
+  min-height:44px;background:#181127f5;color:#82fff1;border-color:#74e9da;
+  box-shadow:0 5px #21656e,0 8px #191220;touch-action:manipulation
+}
+#watchTrailer{margin-left:.55em;padding-inline:1em}
+#watchTrailer:is(:hover,:focus-visible),#trailer button:is(:hover,:focus-visible){color:#141024;background:#91fff1}
+#trailer{background:transparent;border:0;color:#fff5da;padding:0 0 9px;max-width:100%;max-height:100%;overflow:auto}
+#trailer::backdrop{background:#080610fa}
+#trailer video{width:min(100vw,1280px);max-height:calc(100vh - 78px);max-height:calc(100dvh - 78px - env(safe-area-inset-bottom));aspect-ratio:16/9;background:black;object-fit:contain}
+#trailer a{color:#82fff1}
+#trailer button{display:block;font-size:16px;margin:10px auto 0}
+@media(max-width:460px){
+  #menu.takeTwo:not(.paused) :is(#play,#watchTrailer){padding-inline:.73em;font-size:clamp(13px,3.85vw,16px);min-height:44px}
+}
 /* Final cost report. The receipt can scroll independently of the score. */
 #menu.fxEnd:not([hidden]){
   --paper:#fff1cb;--ink:#281c2a;--gold:#ffcf50;--aqua:#74ffda;

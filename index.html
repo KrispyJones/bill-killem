@@ -58,16 +58,22 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 #menu.takeTwo:not(.paused) :is(#mix,#fxOptions){display:none}
 #menu.takeTwo footer > div:last-child{line-height:1.65}
 #midnightLink,[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="phone.css?v=24d22e592986">
+<link rel="stylesheet" href="phone.css?v=60f8f916636d">
 
 <canvas id="world"></canvas><canvas id="hud"></canvas>
 <audio id="theme" loop preload="auto"></audio>
 <audio id="clubTrack" loop preload="auto"></audio>
+<dialog id="trailer" aria-label="Bill Killem • Take Two trailer">
+<video controls playsinline preload="none" data-src="squad-cut.mp4?v=4218f6f72348" aria-label="Squad Cut"></video>
+<p hidden>Trailer unavailable. <a href="squad-cut.mp4?v=4218f6f72348">Open the video directly</a></p>
+<button type="button" autofocus>✕ CLOSE</button>
+</dialog>
 <div id="menu" class="takeTwo">
 <header><h1>BILL KILLEM</h1><h2>★ TAKE TWO ★</h2></header>
 <footer>
 <div id="summary">Loading Ballsywood…</div>
 <button id="play">▶ LET’S ROLL</button>
+<button id="watchTrailer" type="button" aria-haspopup="dialog" aria-controls="trailer" hidden>WATCH TRAILER</button>
 <div id="mix">
 <label>MUSIC <input id="musicLevel" type="range" min="0" max="100" value="32"></label>
 <label>SFX <input id="fxLevel" type="range" min="0" max="100" value="80"></label>
@@ -79,5 +85,5 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 </div>
 <div><b>WASD</b> Move　 <b>SPACE</b> Jump　 <b>MOUSE</b> Aim / Fire　 <b>1–3</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>V</b> Quip　 <b>E</b> Use　 <b>X</b> After hours　 <b>Z</b> Improv　 <b>C</b> Camera</div>
 </footer></div>
-<script src="episode.js?v=41b27991de12"></script>
+<script src="episode.js?v=b1b4f01263ba"></script>
 </html>

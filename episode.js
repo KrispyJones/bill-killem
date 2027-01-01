@@ -18387,6 +18387,31 @@ if(midnightMode)midnight=(()=>{
   $('#menu h2').textContent='★ TAKE TWO ★'
   $('#menu footer > div:last-child').innerHTML='<b>WASD</b> Move　 <b>MOUSE</b> Aim / Fire　 <b>SPACE</b> Jump　 <b>1–9</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>E</b> Use　 <b>TAB</b> Map'
   $('#drunkFX').parentElement.hidden=true
+  if(demo){
+    const watch=$('#watchTrailer'),screening=$('#trailer'),film=$('#trailer video')
+    const error=$('#trailer p')
+    watch.hidden=false
+    watch.onclick=()=>{
+      error.hidden=true
+      film.hidden=false
+      screening.showModal()
+      film.src=film.dataset.src
+      // Start inside the tap gesture. If autoplay is restricted, native controls remain usable.
+      film.play().catch(()=>{})
+    }
+    film.onerror=()=>{
+      if(!screening.open||!film.hasAttribute('src'))return
+      film.hidden=true
+      error.hidden=false
+    }
+    $('#trailer button').onclick=film.onended=()=>screening.close()
+    screening.onclose=()=>{
+      film.pause()
+      film.removeAttribute('src')
+      film.load()
+      watch.focus({preventScroll:true})
+    }
+  }
   const picker=document.createElement('nav')
   picker.id='setPicker'
   picker.setAttribute('aria-label','Select a level')
