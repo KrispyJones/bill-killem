@@ -2597,9 +2597,22 @@ const BillRig=(()=>{
       for(const s of sides){
         const cycle=(phase+(s.d>0?1:0))%2
         const u=T.MathUtils.clamp((cycle-.92)/1.08,0,1)
-        const swing=Math.sin(Math.PI*u)**2
-        const travel=stride*(cycle-.46-2*u*u*(3-2*u))
-        motion.foot(s.d,s.d*.19,travel*(1-stop),.153*swing*(1-stop),-.33*swing*(1-stop))
+        let swing=Math.sin(Math.PI*u)**2
+        let travel=stride*(cycle-.46-2*u*u*(3-2*u))
+        // Land the lead foot on the stop mark before the trailing boot
+        // lifts. Blending both positions to neutral drags the planted sole.
+        const lead=s.d===(steps%2?1:-1)
+        const remaining=steps-phase
+        if(lead&&remaining<=1.08){
+          const land=T.MathUtils.smoothstep(phase,steps-1.08,steps-.32)
+          travel=stride*(1.54*(1-land)-remaining)
+          swing=.82*Math.sin(Math.PI*land)
+        }else if(!lead&&remaining<=.32){
+          const close=T.MathUtils.smoothstep(phase,steps-.32,steps)
+          travel=stride*(.54*(1-close)-remaining)
+          swing=.32*Math.sin(Math.PI*close)
+        }
+        motion.foot(s.d,s.d*.19,travel,.153*swing,-.33*swing)
         motion.reach(s.d,s.d*.425,.88+.11*swing,-.08-travel*.89,1-stop)
       }
     }
@@ -4479,12 +4492,17 @@ function posePerformer(dancer,elapsed,clock){
     }
     const extension=inside ? 0 : kick
     if(inside && turn>0){
-      // Pivot close to the pole on the toe of the supporting boot.
-      foot.rotation.x=mix(foot.rotation.x,.44,turn)
-      foot.rotation.y=mix(foot.rotation.y,side*.42,turn)
-      toe.set(0,-.132,.211).applyQuaternion(foot.quaternion)
-      ankle.lerp(offset.set(-side*.218,0,0).sub(toe),turn)
-      ankle.y=Math.max(ankle.y,-toe.y)
+      // Keep the contact mark in stage space during each planted half of
+      // the pivot. The boot pivots with the orbit only while the toe is up.
+      const plantYaw=foot.rotation.y-side*.16
+      const transfer=Math.sin(turn*Math.PI)
+      const lift=foot.rotation.x
+      foot.rotation.x=mix(lift,.44,turn)
+      foot.rotation.y+=side*.26*turn
+      toe.set(0,-.132,.222).applyQuaternion(foot.quaternion)
+      offset.set(-side*.207,.14*lift,0).applyAxisAngle(stageUp,plantYaw).sub(toe)
+      ankle.lerp(offset,turn)
+      ankle.y=Math.max(ankle.y,-toe.y)+.065*transfer
     }else if(extension){
       const extended=star!==encore
       ankle.lerp(extended?offset.set(-side*.99,.78,-.64):offset.set(-side*.63,.86,.32),kick)
@@ -4595,7 +4613,10 @@ function lapPose(show,dt){
   const lift=mix(.04*(1-Math.cos(phase*2)),.033*(1-Math.cos(q*2)),quick)
   const rise=(1-Math.cos(slow-.55))*.032
   const height=.963-.043*travel*step*step-.14*dip+.047*airborne-.315*drop-.055*strut*(1+Math.sin(half-.6))
-  const depth=mix(.105,seatZ-path.z+.105-.495+.048*front,sit)
+  // In the episode Bill sits with his heels under him. The longer studio
+  // routine uses the older, extended leg rest and a different seat depth.
+  const seated=!!show.origin
+  const depth=mix(.105,seatZ-path.z+.105-(seated ? .35 : .495-.048*front),sit)
   const centerX=-side*.48
   const dx=.042*travel*step+(.104*sway+.019*lead*Math.sin(phase*2))*lap+.089*strut*Math.sin(half)
   const dz=lap*mix(.055*roll,.072*Math.sin(slow*2),sweep)+.034*drop
@@ -4603,7 +4624,9 @@ function lapPose(show,dt){
   root.position.set(home.x+path.x,mix(.94,.04,hop)+airborne*.46,path.z-.105)
   root.rotation.y=0
   const {offset,turn,euler,body,torsoYaw,facing,shoulder,arm,hold,guide,joint,boot}=lapTargets
-  hips.position.lerp(offset.set(centerX+dx,mix(height,.737+mix(lift,rise,sweep)*lap,sit),depth+dz),blend)
+  const seatLift=mix(lift,rise,sweep)
+  const sittingHeight=seated ? .635+.48*seatLift : .737+seatLift*lap
+  hips.position.lerp(offset.set(centerX+dx,mix(height,sittingHeight,sit),depth+(seated ? .46 : 1)*dz),blend)
 
   function angles(part,x,y,z){
     turn.setFromEuler(euler.set(x,y,z,'YXZ'))
@@ -4615,7 +4638,8 @@ function lapPose(show,dt){
   show.lens+=((show.firstPerson?0:1)-show.lens)*(1-Math.exp(-dt*8))
   const cameraTurn=show.lens*(frame-(star?0:window(64,66.3,73,75)))
   angles(hips,.081*lap*Math.sin(phase+.7)+.14*drop,yaw+hipYaw,bank)
-  angles(torso,.065*travel-.12*airborne+lap*pitch*Math.sin(phase-.86)+.168*lean
+  const seatedPitch=seated?(star?-.38:.38)+.061*Math.sin(phase-.86):lap*pitch*Math.sin(phase-.86)+.168*lean
+  angles(torso,.065*travel-.12*airborne+seatedPitch
     +.142*drop-.19*toss+.046*shoulderPulse,
     -.09*travel*step-.56*hipYaw+.64*look+.34*cameraTurn+.131*shoulderPulse+.21*strut*Math.sin(slow),
     -.77*bank+.084*Math.sin(phase-.54)+.1*strut*Math.sin(half-.4)+.055*shoulderPulse)
@@ -4648,7 +4672,7 @@ function lapPose(show,dt){
     arm.copy(lapReach(s*(.095+.32*airborne),-.54+.51*airborne,.27*s*step*travel))
     if(s===side && wave) arm.lerp(lapReach(s*(.22+.13*step),.37,.24),wave)
     if(front){
-      hold.set(centerX+s*.303,1.116,seatZ-root.position.z-.127)
+      hold.set(centerX+s*.303,seated?1.022:1.116,seatZ-root.position.z-.127)
       if(frame) hold.lerp(lapReach(s*(.24+.055*roll),.24+.091*s*step,.26),frame)
       arm.lerp(hold,front)
     }
@@ -4711,7 +4735,7 @@ function lapPose(show,dt){
     dancerLeg(thigh,calf,foot,joint,boot,guide)
     foot.rotation.set(.71*airborne+.79*kick+.9*stepLift,footYaw+s*(.13+.22*sit),0,'YXZ')
     shadow.visible=airborne<.025 && foot.position.y<.215
-    shadow.position.set(foot.position.x,-.003,foot.position.z+.082*Math.cos(footYaw))
+    shadow.position.set(foot.position.x,seated?.004:-.003,foot.position.z+.082*Math.cos(footYaw))
     shadow.rotation.set(-Math.PI/2,foot.rotation.y,0,'YXZ')
     shadow.scale.set(.22,.36,.002)
   }
@@ -9316,13 +9340,15 @@ const MidnightFoes=(()=>{
     if(warp){r.step=null;delta.setScalar(0)}
     r.previous.copy(p);r.grounded=true
     const speed=delta.length()/Math.max(.001,dt)
-    const span=T.MathUtils.clamp(.34/Math.max(.1,speed),.085,heavy?.29:.205)
-    delta.multiplyScalar(Math.min(.16/Math.max(.001,delta.length()),span*.84/Math.max(dt,.001)))
-    let next=null,error=speed>.05?.105:.047
+    // Aim for the middle of the *next* support phase. A short lead leaves
+    // the boot behind its hip on touchdown and forces it to drag to catch up.
+    const span=T.MathUtils.clamp(.255/Math.max(.1,speed),.03,heavy?.29:.205)
+    delta.multiplyScalar(span*1.5/Math.max(dt,.001))
+    let next=null,error=speed>.05?.024:.047
     for(const s of r.sides){
       const x=s.thigh.position.x
       wish.set(p.x+x*cos,0,p.z-x*sin)
-      if(warp)s.plant.copy(wish)
+      if(warp){s.plant.copy(wish);s.yaw=yaw}
       const drift=wish.distanceTo(s.plant)
       if(!r.step&&drift>error){
         error=drift;next=s
@@ -9330,14 +9356,20 @@ const MidnightFoes=(()=>{
       }
     }
     if(next){
-      r.step=next;r.progress=0;r.duration=span
+      // The first half-step has no preceding forward placement.
+      const launch=speed>.05&&error<.095
+      r.step=next;r.progress=0;r.duration=span*(launch?.54:1)
+      if(launch)next.to.addScaledVector(delta,-.3)
       next.from.copy(next.plant)
+      next.startYaw=next.yaw
     }
     const swing=r.step
     let lift=0
     if(swing){
       const u=r.progress=Math.min(1,r.progress+dt/r.duration)
       swing.plant.lerpVectors(swing.from,swing.to,ease(u,0,1))
+      const turn=yaw-swing.startYaw
+      swing.yaw=swing.startYaw+Math.atan2(Math.sin(turn),Math.cos(turn))*ease(u,0,1)
       lift=Math.sin(Math.PI*u)
       if(u>=1)r.step=null
     }
@@ -9359,7 +9391,7 @@ const MidnightFoes=(()=>{
       }
       pole.set(.22*s.side,0,1)
       bendLimb(s.thigh,s.knee,s.foot,s.thigh.position,goal,pole,.27,.26)
-      s.foot.rotation.set(up?up*(.24-.47*r.progress):0,0,0)
+      s.foot.rotation.set(up?up*(.24-.47*r.progress):0,s.yaw-yaw,0,'YXZ')
     }
   }
   function armsPose(f,drive,fling=0){
@@ -9439,7 +9471,7 @@ const MidnightFoes=(()=>{
     const bounce=Math.sin(Math.PI*ease(t,metal?.39:.425,.54))
     const buckle=Math.sin(Math.PI*ease(t,0,.38))
     flashAlien(f,t<.062)
-    hips.position.y=.558-.179*snap-.119*buckle+.043*bounce
+    hips.position.y=.602-.223*snap-.092*buckle+.043*bounce
     const collapse=metal?1:-1
     hips.rotation.x=collapse*((metal?1.49:1.48)*snap-.11*bounce)
     hips.rotation.z=side*(metal?.12:.36)*snap
@@ -9447,11 +9479,24 @@ const MidnightFoes=(()=>{
     head.rotation.set(-.45*buckle+.19*snap,.23*side*snap,side*.23*bounce)
     jaw.position.y=-.19-(metal?.024:.12)*buckle
     for(const s of sides){
-      s.arm.rotation.set(-.51*buckle,s.side*.27*snap,s.side*(.19+(metal?.56:1.14)*snap+.29*buckle))
-      s.thigh.rotation.set(-.64*buckle-(metal?.48:.16)*snap,0,0)
+      s.arm.rotation.set(-.51*buckle-(metal?.99:0)*snap,s.side*.27*snap,s.side*(.19+(metal?.56:1.14)*snap+.29*buckle))
+      s.thigh.rotation.set(-.76*buckle-(metal?.48:.16)*snap,0,0)
       s.knee.rotation.set(1.41*buckle+snap*(metal?1.06:.37)+s.side*side*.12*snap,0,0)
     }
     loosePose(f,snap)
+    // Flex the ankles before the boots leave the ground. The last contact
+    // can be a heel, horn or gun barrel. Adjust only the visual pelvis,
+    // never the navigation root or the point used for damage and scoring.
+    if(t<.54){
+      for(const s of sides)s.foot.quaternion.slerp(flat.copy(hips.quaternion).invert(),1-ease(snap,.47,.83))
+      f.root.updateMatrixWorld(true)
+      let floor=f.root.matrixWorld.elements[13]
+      for(const part of f.rig.parts){
+        const mesh=part[0],e=mesh.matrixWorld.elements,p=mesh.geometry.attributes.position.array
+        for(let i=0;i<p.length;i+=3)floor=Math.min(floor,e[1]*p[i]+e[5]*p[i+1]+e[9]*p[i+2]+e[13])
+      }
+      hips.position.y+=f.root.matrixWorld.elements[13]-floor
+    }
     if(t<.54)return
     if(f.lastCall)return LastCallGore.finish(f)
     const p=hips.getWorldPosition(new V())
@@ -9462,7 +9507,7 @@ const MidnightFoes=(()=>{
     f.shadow.removeFromParent()
   }
 
-  const extra=new V(.145,0,.041)
+  const extra=new V(.145,0,.041),flat=new T.Quaternion()
   function update(f,dt){
     if(f.kickFlight){
       midnight.lot.kicks.step(f,dt)
@@ -11608,14 +11653,18 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
       cut.seated={dancer:d,home:new V(),lead:d.side,lens:1,origin:d.root.position.clone()}
       base.visible=true
       base.rotation.y=d.stageFacing-Math.PI
-      base.position.set(0,0,-1.32).applyQuaternion(base.quaternion).add(cut.seated.origin)
+      // The pole stands on a raised collar, while all four chair legs
+      // rest on the deck. Keep the boots behind the theater footlights.
+      const theater=d.stageFacing===Math.PI
+      base.position.set(0,theater?-.041:-.006,theater?-.94:-1.32)
+        .applyQuaternion(base.quaternion).add(cut.seated.origin)
       d.springTime=undefined
     }
     const show=cut.seated
     show.beat=(d.side<0?21.4:16.2)+t*2.244
     lapPose(show,dt)
     d.root.position.x+=d.side*.48
-    d.root.position.z-=seatZ+(d.side<0?.083:.036)
+    d.root.position.z-=seatZ
     d.root.position.applyQuaternion(base.quaternion).add(base.position)
     d.root.rotation.y=base.rotation.y
     updateSprings(d,dt)
@@ -11624,7 +11673,7 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     motion('Idle',t*.34,false)
     motion.floor(-.143)
     for(const s of [-1,1]){
-      motion.foot(s,s*.19,-.303)
+      motion.foot(s,s*.19,-.257)
       motion.reach(s,s*.424,.887,-.138)
     }
   }
@@ -11800,21 +11849,22 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     const p=d.root.position
     return {d,star,p,pistol,muzzle,flash,accent,age:0,travel:0,speed:0,
       trail:[p.clone(),feet.clone()],lag:star?1.32:2.62,shot:0,fire:1.45,scan:0,
-      aim:null,pitch:0,burst:0,kills:0,shots:0,boots:[new V(),new V()],support:0,
-      previous:p.clone(),course:new V()}
+      aim:null,pitch:0,burst:0,kills:0,shots:0,
+      boots:[-1,1].map(s=>({s,mark:new V(),from:new V(),aim:new V(),progress:1,lift:0})),planted:false,
+      previous:p.clone(),course:new V(),route:p.clone()}
   }
 
   // Follow Bill's actual route, including every stair, jump and moving
   // platform. Different spacing keeps the pair in single file in the vents.
   function follow(a,dt){
-    const {trail,p}=a
+    const {trail,route:p}=a
     const last=trail.at(-1)
     const step=last.distanceTo(feet)
     if(step>5){
       // Lift or service vent. Take the same transfer instead of walking
       // through the ceiling. Start a new trail at the arrival point.
       p.copy(feet)
-      a.previous.copy(p);a.support=0;a.speed=0
+      a.previous.copy(p);a.planted=false;a.speed=0
       trail.length=0
       trail.push(feet.clone())
     }else if(step>.19||Math.abs(last.y-feet.y)>.14)trail.push(feet.clone())
@@ -11905,6 +11955,47 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
   }
 
   const offsetStep=new V(),reverse=new T.Quaternion(),braceHand=new V()
+  // Hold the stance foot in stage space. A short lateral shuffle needs a
+  // wider base and shorter steps than a sprint straight down the aisle.
+  function advanceBoots(a,dt,run,sideTravel,forwardTravel){
+    const q=a.d.root.quaternion,strafe=Math.abs(sideTravel)*run
+    const pace=a.course.length()
+    const step=.52-.22*strafe,span=clamp(step/Math.max(.1,pace),.068,.246)
+    let next=null,drift=.066,progress=1,urgent=false
+    for(const b of a.boots){
+      const s=b.s
+      b.aim.set(s*(.16+.079*strafe),.132,-s*.11*(1-run))
+      b.aim.applyQuaternion(q).add(a.p)
+      if(!a.planted){b.mark.copy(b.aim);b.progress=1;b.lift=0}
+      if(b.progress<1){
+        progress=Math.min(progress,b.progress)
+        continue
+      }
+      const gap=b.mark.distanceTo(b.aim)
+      offsetStep.copy(b.mark).sub(a.p).applyQuaternion(reverse)
+      const retreat=s*offsetStep.x<.124||Math.hypot(offsetStep.x-s*.114,offsetStep.z)>.407
+      if(retreat&&!urgent||retreat===urgent&&gap>drift){drift=gap;next=b;urgent=retreat}
+    }
+    if(next&&(urgent||progress>mix(.97,.48,run))){
+      next.progress=0
+      next.span=span
+      next.from.copy(next.mark)
+    }
+    a.planted=true
+    for(const b of a.boots){
+      if(b.progress>=1)continue
+      // Settle on the contact frame. A fractional tick left over at the
+      // end of a step used to retarget the heel after it touched down.
+      const phase=b.progress+dt/b.span
+      const u=b.progress=phase>=.997?1:phase
+      const lead=step*run*(1.45-u)
+      offsetStep.set(sideTravel*lead,0,forwardTravel*lead)
+      offsetStep.x=b.s*Math.max(-.042,offsetStep.x*b.s)
+      b.aim.add(offsetStep.applyQuaternion(q))
+      b.mark.lerpVectors(b.from,b.aim,smooth(u,0,1))
+      b.lift=(.072+.092*run)*Math.sin(u*Math.PI)
+    }
+  }
   function pose(a,dt){
     const {d,age,shot,pistol,flash}=a
     const {hips,torso,head,hair,limbs}=d
@@ -11930,27 +12021,23 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     reverse.copy(d.root.quaternion).invert()
     offsetStep.subVectors(a.p,a.previous);a.previous.copy(a.p)
     offsetStep.y=0
-    if(offsetStep.lengthSq()>1e-9)a.course.copy(offsetStep).normalize()
-    offsetStep.copy(a.course).applyQuaternion(reverse)
+    a.course.lerp(offsetStep.multiplyScalar(1/Math.max(dt,.001)),1-Math.exp(-dt*24))
+    offsetStep.copy(a.course).normalize().applyQuaternion(reverse)
     const sideTravel=offsetStep.x,forwardTravel=offsetStep.z
-    const support=age>1.21&&run>.1?(Math.sin(stride)>0?1:-1):0
+    if(age>1.05)advanceBoots(a,dt,run,sideTravel,forwardTravel)
     for(const {s,upper,forearm,hand,fingers,thigh,calf,foot,shadow} of limbs){
-      const phase=stride+(s<0?Math.PI:0)
       hip.set(s*.114,-.024,0).applyQuaternion(hips.quaternion).add(hips.position)
       const step=s===d.side?flourish:0
-      const swing=run*Math.max(0,-Math.sin(phase))
-      const strideLength=.36*run*Math.cos(phase)
-      ankle.set(s*.16+sideTravel*strideLength,.132+.17*swing+.24*step,
-        forwardTravel*strideLength-s*.11*(1-run)-.26*step)
-      const mark=a.boots[s>0?1:0]
-      if(s===support){
-        if(s!==a.support)mark.copy(ankle).applyQuaternion(d.root.quaternion).add(a.p)
-        offsetStep.copy(mark).sub(a.p).applyQuaternion(reverse)
-        if(offsetStep.distanceToSquared(ankle)>.16)mark.copy(ankle).applyQuaternion(d.root.quaternion).add(a.p)
-        else{ankle.x=offsetStep.x;ankle.z=offsetStep.z}
+      const boot=a.boots[s>0?1:0]
+      ankle.set(s*.16,.132,-s*.11)
+      if(a.planted){
+        ankle.copy(boot.mark).sub(a.p).applyQuaternion(reverse)
+        ankle.y=.132+boot.lift
+        if(s*ankle.x<.084)ankle.x=s*.084
       }
-      dancerLeg(thigh,calf,foot,hip,ankle,guide.set(.24*s,0,1))
-      foot.rotation.set(.34*swing+.48*step,s*.13+.41*sideTravel*run,0)
+      ankle.y+=.24*step;ankle.z-=.26*step
+      dancerLeg(thigh,calf,foot,hip,ankle,guide.set(.24*s+.32*sideTravel*run,0,1))
+      foot.rotation.set(1.75*boot.lift+.48*step,s*.13+.41*sideTravel*run,0)
       shadow.visible=foot.position.y<.17
       shadow.position.set(foot.position.x,.006,foot.position.z+.068)
       shadow.rotation.set(-Math.PI/2,foot.rotation.y,0,'YXZ')
@@ -11969,13 +12056,37 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
       hand.rotation.set(-lift-.84*(1-draw)-.85*flourish,s<0?.37*draw:0,s*.08*(1-draw)+(s<0?.42*draw:0))
       fingers.visible=false
     }
-    a.support=support
     updateSprings(d,dt)
   }
+  // Keep a shared crossing direction for the whole pass, so the pair do
+  // not swap sides halfway through a reversal. Keep their trails untouched.
+  const lane=new V()
+  function makeRoom(a,b){
+    const separation=a.p.distanceTo(b.p)
+    if(separation>1.28){lane.setScalar(0);return}
+    if(!lane.lengthSq()){
+      lane.subVectors(a.route,b.route)
+      if(Math.hypot(lane.x,lane.z)<.001)lane.copy(a.course)
+      lane.set(-lane.z,0,lane.x).normalize()
+    }
+    const amount=.462*(1-smooth(separation,.08,1.28))
+    for(const member of team.values()){
+      const shift=member===a?amount:-amount
+      origin.copy(member.p);origin.y+=.62
+      point.copy(origin).addScaledVector(lane,shift*1.5)
+      if(clear(origin,point))member.p.addScaledVector(lane,shift)
+    }
+  }
   function tick(dt){
+    let first
     for(const a of team.values()){
       a.age+=dt
       follow(a,dt)
+      a.p.copy(a.route)
+      if(first)makeRoom(first,a)
+      first=a
+    }
+    for(const a of team.values()){
       a.d.root.visible=a.p.distanceToSquared(feet)>.36
       fight(a,dt)
     }
@@ -12132,8 +12243,9 @@ function ballsywoodRetake(reduced){
     if(t>=2.6){
       // Bill hustles back to his spike and checks the crew before action.
       const u=reduced.matches?1:clamp((t-2.6)/.86,0,1)
-      pose(25.25-(1-u)*1.85,4.6,17.25-(1-u)*2.45,Math.atan2(-1.85,-2.45)+.335*ease(t,3.46,3.76),t,u<1,
-        -.42*ease(t,3.39,3.82)+.49*ease(t,4.17,4.53),null,u*Math.hypot(1.85,2.45))
+      // Turn to the crew through the spine without spinning planted boots.
+      pose(25.25-(1-u)*1.85,4.6,17.25-(1-u)*2.45,Math.atan2(-1.85,-2.45),t,u<1,
+        -.42*ease(t,3.39,3.82)+.49*ease(t,4.17,4.53),null,u*Math.hypot(1.85,2.45),.335*ease(t,3.46,3.76))
     }
     if(passed(4.21)){
       sound(2530,510,.063,.54,true)
@@ -12389,7 +12501,7 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
     if(kind==='showtime')reveal(length.showtime,0)
     if(kind==='exit')finalCut.set(true)
   }
-  function pose(x,y,z,yaw,t,running,turn=0,entranceTime=null,distance=null){
+  function pose(x,y,z,yaw,t,running,turn=0,entranceTime=null,distance=null,pivot=0){
     bill.visible=true
     carry.visible=false
     motion.floor()
@@ -12403,7 +12515,7 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
       radio.live?.actor==='Bill'?BillRig.delivery(radio.live.key,radio.recording(radio.live.key).currentTime):0
     motion(running?'Run':'Idle',running?t*1.59:t*.375,false,mouth)
     head.rotation.set(-.035+.052*Math.sin(5*t),turn,.045*Math.sin(3*t))
-    body.rotation.set(0,turn*.36,0)
+    body.rotation.set(0,turn*.36+pivot,0)
     if(distance!==null)motion.travel(distance,Math.hypot(1.85,2.45),6)
   }
   function entrancePose(t){
