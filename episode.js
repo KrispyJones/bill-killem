@@ -2960,6 +2960,8 @@ function billEntrance(read,s,retake){
 function billSays(event,dancer=null){
   if(!event||lapShow||roseVoice||production?.town?.busy?.()||production?.projecting||production?.cutting?.())return
   const action=event==='kill'||event==='damage'||(midnight?.lot?.radio&&(event==='kick'||event==='boom'))
+  // Automatic pickups and combat barks share the radio's quiet period.
+  if((action||typeof event==='number')&&midnight?.lot?.radio?.resting)return
   const tip=event==='tip'
   if(tip&&(!dancer||feet.z<24||respondent===dancer))return
   if(action&&(speaking!==null||voiceClock<nextQuip))return
@@ -3019,6 +3021,7 @@ function updateBillVoice(dt){
   if(!call||window.LastCallLines?.blocks()||window.StudioSpeech?.talking()||roseVoice||voiceClock<call.when||speaking!==null||voiceClock<breath)return
   pendingCallout=null
   if(call.until<voiceClock||lapShow||(call.dancer&&feet.z<24))return
+  if(midnight?.lot?.radio?.resting&&(call.priority<=1||typeof call.event==='number'))return
   const pair=call.pair?.map(k=>lineIndex[k])
   const canJoin=pair&&pair.every(i=>i!=null&&voiceClock>=(recent.get(i)??-100)+10)
   const choice=canJoin?pair[0]:call.role&&drawLine(call.role.join('|'),call.role.map(k=>lineIndex[k]))
@@ -3059,6 +3062,7 @@ function playVoice(clip){
     respondent=null
     speaking=null
     breath=voiceClock+.46
+    midnight?.lot?.radio?.finishedLine?.()
     applyMix()
   }
   clip.onended=clip.onerror=done
@@ -9530,7 +9534,7 @@ const MidnightFoes=(()=>{
 // Shared entry point. Only the local campaign test loads additional sets.
 const MidnightMaps=[
   {
-    title:'BALLSYWOOD',zone:'BALLSYWOOD',task:'SHOWTIME  /  START PROJECTOR',exit:'FINAL CUT',
+    title:'BALLSYWOOD',zone:'BALLSYWOOD',task:'SHOWTIME',exit:'FINAL CUT',
     kit:1,flavor:'STOP THE PIRATE FEED WITH STAR & ROXY'
   },
   {title:'SYNTH CITY',zone:'SYNTH CITY',synth:true,kit:5,flavor:'THE HOUSE ALWAYS KNOWS'}
@@ -9822,11 +9826,11 @@ function ballsywoodStory(emit,speak){
     }
     speak('Penny',id,BallsywoodLines[id],true)
   }
-  function tick(dt,atStage=true){
+  function tick(dt,atStage=true,channelBusy=false){
     if(!reply)return
     if(!atStage){reply=null;return}
     reply.left-=dt
-    if(reply.left>0)return
+    if(reply.left>0||channelBusy)return
     const {id}=reply
     reply=null
     speak('Penny',id,BallsywoodLines[id],true)
@@ -10084,6 +10088,14 @@ const ballsywoodRadio=(()=>{
       return speak('Penny',key,BallsywoodLines[key],priority)
     }
     let live=null,duckUntil=0,waiting=null
+    // Measure quiet from playback completion, including buffering and pauses.
+    // Never bank a backlog of incidental lines while a conversation plays.
+    let quietUntil=0,replyAfter=0
+    function finishedLine(){
+      quietUntil=voiceClock+12
+      replyAfter=voiceClock+.36
+    }
+    function resting(){return voiceClock<quietUntil}
     const spent=new Set()
     let broken=0,cars=0,invoice=null,nextInvoice=0,hostUntil=0
     // Count once per destroyed object, including collateral damage. Reserve a
@@ -10098,7 +10110,7 @@ const ballsywoodRadio=(()=>{
         hostUntil=voiceClock+.95
         return
       }
-      if(voiceClock<nextInvoice||waiting||midnight.lot.story.pending||midnight.lot.cast.cut)return
+      if(resting()||live||speaking!==null||voiceClock<nextInvoice||waiting||midnight.lot.story.pending||midnight.lot.cast.cut)return
       const specific=car?[cars===3?'Horse':kind==='taxi'?'Taxi':'Car']:damageLines[kind]
       let id=specific?.find(k=>!spent.has(k))
       const priority=id?(car?3:2):1
@@ -10108,7 +10120,7 @@ const ballsywoodRadio=(()=>{
     }
     function tryInvoice(){
       if(!invoice)return
-      if(voiceClock>invoice.expires||midnight.lot.story.pending||midnight.lot.cast.cut){invoice=null;return}
+      if(resting()||voiceClock>invoice.expires||midnight.lot.story.pending||midnight.lot.cast.cut){invoice=null;return}
       if(voiceClock<invoice.at||live||speaking!==null)return
       const {id}=invoice
       const duration=agent('penny-cost-'+id.toLowerCase())
@@ -10158,7 +10170,7 @@ const ballsywoodRadio=(()=>{
       speak('Bill',key,BillPerformance.clips[key].text,true)
     }
     function tick(){
-      if(live&&voiceClock>=duckUntil&&speaking!==live.index){
+      if(live&&voiceClock>=duckUntil&&voiceClock>=replyAfter&&speaking!==live.index){
         const {key,comeback,tag}=live
         live=null
         if(!waiting&&!midnight.lot.story.pending&&!midnight.lot.cast.cut){
@@ -10227,8 +10239,7 @@ const ballsywoodRadio=(()=>{
         }
         rect(ex-4,ey+7,8,2+(+guest.mouth[Math.floor(at*12)]||0),'#21142a')
       }
-      const header=host?'SPHERE  /  GUEST SERVICES':agentCall?(width>=199?'PENNY PRICE  /  BILL’S AGENT':'PENNY  /  AGENT'):actor.toUpperCase()
-      const label=tip&&width<header.length*6.3+tip.length*6.3+6?actor.toUpperCase():header
+      const label=actor.toUpperCase()
       const headWidth=Math.ceil(label.length*6.2)
       const top=y+Math.floor((height-23-rows.length*13)/2)
       text(label,left,top+13,10,color,'left',width)
@@ -10246,7 +10257,9 @@ const ballsywoodRadio=(()=>{
         await voices[slots.get(key)].load().catch(()=>{})
       }
     }
-    return {speak,agent,prop,damage,exchange,tick,draw,preload,
+    return {speak,agent,prop,damage,exchange,tick,draw,preload,finishedLine,
+      get resting(){return resting()},
+      get breathing(){return voiceClock<replyAfter},
       recording(key){return voices[slots.get(key)??lineIndex[key]]},
       narrate(key){speak('Announcer',key,narrator[key][0],true)},
       clear(){
@@ -11946,7 +11959,7 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     damage(a.aim,star?29:17,target,false,0,false,true)
     if(a.aim.health<=0){
       a.kills++
-      if(!signed&&distance<10&&p.distanceToSquared(target)<49){
+      if(!signed&&!radio.resting&&distance<10&&p.distanceToSquared(target)<49){
         signed=!!radio.agent('penny-contract')
       }
       announce(d.name.toUpperCase()+'   ★   +100')
@@ -14073,7 +14086,7 @@ function ballsywood(root,makeItem){
   function reward(id,txt){
     if(seen.has(id))return
     seen.add(id);score+=500
-    announce('SECRET '+seen.size+'/8   •   '+txt)
+    announce('SECRET  /  '+txt)
     sound(520,1100,.28,.2);sound(760,1370,.28,.16,false,.09)
   }
   function breakFan(){
@@ -14121,7 +14134,7 @@ function ballsywood(root,makeItem){
     else if(screen.visible&&screenBody.distanceToPoint(p)<.18)tear()
     else if(vent.visible&&p.distanceTo(vent.position)<1.35){
       book('Vent')
-      vent.visible=false;ventTag.visible=false;burst(vent.position,cyan,8);announce('VENT OPEN   /   E TO CLIMB')
+      vent.visible=false;ventTag.visible=false;burst(vent.position,cyan,8);announce('VENT OPEN')
     }
   }
   const gate=group(moving,366/4,0,90/4)
@@ -14268,7 +14281,9 @@ function ballsywood(root,makeItem){
     finalCut.set(power&&reader.open&&exitCrew.every(f=>f.health<=0))
     scan(reader.open,age)
     radio.tick()
-    story.tick(dt,stage)
+    // The recorded take can start late on a phone. Never cut it short to
+    // hit the nominal reply time.
+    story.tick(dt,stage,!!radio.live||speaking!==null)
     projection.visible=power&&screen.visible
     if(projection.visible){
       const pulse=reduced.matches?0:Math.floor(age*6)
@@ -14316,10 +14331,13 @@ function ballsywood(root,makeItem){
       m.scale.setScalar(.84*(1-p*p))
     }
   }
-  function floorPlan(w,h,rect,text,pass,power){
+  function floorPlan(w,h,rect,text,pass,power,goal){
     rect(0,0,w,h,'#090817f7')
-    text('01    /    BALLSYWOOD',w/2,24,14,'#ffca55')
-    const k=Math.min((w-54)/355,.77),tx=w/2-251*k,tz=176-180*k
+    // Landscape touch buttons occupy the top center. Keep the floor plan
+    // and player marker clear of both the buttons and their heading.
+    const inset=phone&&w>480?42:0
+    text('01    /    BALLSYWOOD',w/2,24+inset,14,'#ffca55')
+    const k=Math.min((w-54)/355,inset?.65:.77),tx=w/2-251*k,tz=176+inset/2-180*k
     ctx.save();ctx.translate(tx,tz);ctx.scale(k,k)
     ctx.fillStyle='#44425b';ctx.strokeStyle='#8e859c';ctx.lineWidth=1.4
     ctx.beginPath()
@@ -14336,12 +14354,12 @@ function ballsywood(root,makeItem){
     rect(258,120,33,36,'#946445')
     for(let j=0;j<6;j++)for(const x of [308,335])rect(x,193+8.3*j,17,4,'#ae6279')
     ctx.restore()
-    for(const [x,z,name] of [[100,78,'IN'],[196,214,'BLVD'],[275,192,'LOBBY'],[330,269,'STAGE'],[332,154,(pass?'':'KEY ')+(power?'ON':'PWR')],[322,87,'ARCADE'],[400,53,'EXIT']]){
+    for(const [x,z,name] of [[100,100,'FAN'],[196,214,'BLVD'],[275,192,'LOBBY'],[330,269,'STAGE'],[332,154,'BOOTH'],[322,87,'ARCADE'],[400,53,'EXIT']]){
       text(name,tx+k*x,tz+k*z+3,9,name==='EXIT'?'#98ffbc':'#ffe1a6')
     }
     ctx.save();ctx.translate(tx+feet.x*4*k,tz+feet.z*4*k);ctx.rotate(-camera.rotation.y)
     ctx.fillStyle='#66fbff';ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.fill();ctx.restore()
-    text('PASS  /  PROJECTOR  /  ARCADE  /  EXIT',w/2,328,11,'#ffcf57')
+    text(goal,w/2,328,11,'#ffcf57')
     text((phone?'MAP':'TAB')+' TO CLOSE    •    ACTION CONTINUES',w/2,345,9,'#fff0d4')
   }
   const roster=[
@@ -16928,6 +16946,8 @@ function synthBanter(radio,boss){
     if(boss.dead||hp<=0)return false
     broken++
     boss.react(broken>=14?4:broken>=9?3:broken>=5?2:broken>=2?1:0)
+    // The host's face and the damage ledger still react to every hit.
+    if(radio.resting||radio.live||speaking!==null){incident=null;return true}
     if(!incident||voiceClock>incident.until){
       incident={first:service[code],count:0,at:voiceClock+.62}
     }
@@ -16964,6 +16984,7 @@ function synthBanter(radio,boss){
   function offer(beat,priority,delay,sphere){
     const id=(sphere?'sphere:':'pair:')+beat
     if(offered.has(id)||beat==='better'&&broken)return
+    if(priority<4&&radio.resting)return
     if(priority>=6)incident=null
     offered.add(id)
     // If Bill has already moved on, do not read out the previous drink or
@@ -16991,7 +17012,11 @@ function synthBanter(radio,boss){
       broken&&pending[i].beat==='better')pending.splice(i,1)
     const p=pending[0]
     if(incident&&voiceClock>incident.until)incident=null
-    if(radio.live||speaking!==null||voiceClock<next)return
+    if(radio.live||speaking!==null||radio.breathing||voiceClock<next)return
+    if(radio.resting){
+      incident=null
+      if(!p||p.priority<4)return
+    }
     // Deliberate interactions and story beats keep priority over destruction.
     if(incident&&(!p||p.priority<4)){
       if(voiceClock>=incident.at&&voiceClock>=quietUntil)respond()
@@ -18185,23 +18210,24 @@ function synthCity(root,stash,wrap){
     if(unlockedGate()){
       gateBody.makeEmpty()
       sound(45,153,1.25,.24)
-      announce('FIREWALL DOWN   /   NORTH TO THE PIT')
-    }else announce('UPLINK '+n.code+' OFFLINE   /   ONE LEFT')
+      announce('FIREWALL DOWN')
+    }else announce('UPLINK '+n.code+' OFFLINE')
   }
   function payout(jackpot){
     if(hp<=0||boss.dead||boss.spared)return
-    banter.cue(jackpot?'win':'loss',3,0)
+    banter.cue(jackpot?'win':'loss',5,0)
     if(!jackpot){
       sound(610,160,.24,.14)
       announce('YOU WIN A FREE CREDIT CHECK')
       return
     }
     score+=100
-    hp=Math.min(100,hp+20)
+    const restored=Math.min(20,100-hp)
+    hp+=restored
     midnight.jackpot()
     sound(800,1760,.24,.14)
     sound(2640,1360,.41,.12,false,.12)
-    announce('777 JACKPOT   /   LUCKY SEVENS   +100 PTS   +20 HP')
+    announce('777  /  LUCKY SEVENS'+(phone?'':' [0]')+'   +100 PTS'+(restored?'   +'+restored+' HP':''))
   }
   function spare(){
     if(hp<=0||cast.cut||feet.z>=-18.5||bike.riding||!boss.spare())return
@@ -18222,7 +18248,12 @@ function synthCity(root,stash,wrap){
       }
       score+=150
     }]
-    for(const n of controls)if(dist(n)<2.65&&feet.z< -3.4)return n.on?['UPLINK '+n.code+'   /   OFFLINE']:['[E]  CUT UPLINK '+n.code,()=>trip(n)]
+    for(const n of controls)if(dist(n)<2.65&&feet.z< -3.4){
+      if(!n.on)return ['[E]  CUT UPLINK '+n.code,()=>trip(n)]
+      // The console and completion banner already confirm the shutdown.
+      if(noticeTime<=0)return ['UPLINK '+n.code+'   /   OFFLINE']
+      return
+    }
     if(Math.abs(feet.z+7)<1.9&&Math.abs(feet.x)>8&&Math.abs(feet.x)<13.2&&!controls[feet.x<0?0:1].on)
       return [Math.abs(feet.x)<11?'EXIT ONLY   /   USE MAIN ENTRANCE':'CUT UPLINK TO OPEN']
     if(!unlockedGate()&&Math.abs(feet.x)<6.65&&feet.z< -12.6)return ['LOCKED   /   CUT BOTH UPLINKS']
@@ -18247,7 +18278,7 @@ function synthCity(root,stash,wrap){
     if(boss.spared)return 'SPHERE SPARED'
     if(boss.active)return feet.z>=-18.5?'RETURN TO THE PIT':bike.riding?'DISMOUNT TO SPARE':'SHOOT OR SPARE'
     if(unlockedGate())return 'NORTH  /  THE PIT'
-    return controls[0].on?'02  /  BACKSTAGE':controls[1].on?'01  /  THE VAULT':'UPLINKS  /  CLUB + SLOTS'
+    return controls[0].on?'UPLINK 02  /  BACKSTAGE':controls[1].on?'UPLINK 01  /  VAULT':'UPLINKS  /  CLUB + SLOTS'
   }
   function animate(dt){
     if(boss.spared)return
@@ -18272,7 +18303,6 @@ function synthCity(root,stash,wrap){
         cast.prepareFinale()
         banter.host('pit',6,0)
         banter.cue('boss',2)
-        announce('THE PIT   /   SHOOT OR SPARE')
       }
     }
     for(const wave of groups){
@@ -18305,7 +18335,7 @@ function synthCity(root,stash,wrap){
       resupply-=dt
       if(resupply<=0&&midnight.reserve[0]+clips[0]<8){
         midnight.reserve[0]+=24;resupply=5
-        announce('COMPLIMENTS OF THE HOUSE   /   +24 SIDEARM')
+        announce('+24 SIDEARM')
       }
     }
   }
@@ -18385,7 +18415,9 @@ if(midnightMode)midnight=(()=>{
   document.title='Bill Killem • Take Two'
   menu.classList.add('takeTwo')
   $('#menu h2').textContent='★ TAKE TWO ★'
-  $('#menu footer > div:last-child').innerHTML='<b>WASD</b> Move　 <b>MOUSE</b> Aim / Fire　 <b>SPACE</b> Jump　 <b>1–9</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>E</b> Use　 <b>TAB</b> Map'
+  const legend=$('#menu footer > div:last-child')
+  legend.classList.add('controlLegend')
+  legend.innerHTML='<b>WASD</b> Move　 <b>MOUSE</b> Aim / Fire　 <b>SPACE</b> Jump　 <b>1–9</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>E</b> Use　 <b>TAB</b> Map'
   $('#drunkFX').parentElement.hidden=true
   if(demo){
     const watch=$('#watchTrailer'),screening=$('#trailer'),film=$('#trailer video')
@@ -18479,10 +18511,12 @@ if(midnightMode)midnight=(()=>{
     }
     if(id==='health'){
       if(hp>=100)return
-      hp=Math.min(100,hp+40);announce('FIRST AID   /   '+hp+' HP')
+      const gain=Math.min(40,100-hp)
+      hp+=gain;announce('+'+gain+' HP')
     }else if(id==='armor'){
       if(armor>=100)return
-      armor=Math.min(100,armor+50);announce('FLAK VEST   /   '+armor+' ARMOR')
+      const gain=Math.min(50,100-armor)
+      armor+=gain;announce('+'+gain+' ARMOR')
     }else if(id==='ammo'){
       let filled=false
       for(let j=0;j<weapons.length;j++){
@@ -18495,7 +18529,7 @@ if(midnightMode)midnight=(()=>{
     }else if(id==='pass'){
       if(feet.y<1.5)return
       blue=true
-      announce(index?'BLUE PASS   /   FIND THE READER':'RED PASS   /   PROJECTION BOOTH')
+      announce(index?'BLUE PASS':'RED PASS')
     }else{
       if(owned(id))reserve[id]=Math.min(5*weapons[id].size,reserve[id]+weapons[id].size)
       else if(id>=7){
@@ -18511,8 +18545,9 @@ if(midnightMode)midnight=(()=>{
       }
       select(id)
       if(id<=2)billSays(id)
-      const trick=['','BUCKSHOT','PIERCING BEAM','NAIL FAN','CHAIN ARC','BLAST RADIUS','RAIL SLUG','8 • BURN AT CLOSE RANGE','9 • TWO RICOCHETS']
-      announce(weapons[id].name+'   /   '+trick[id])
+      // The selected weapon's name already appears beside the ammo count.
+      const trick=['','BUCKSHOT','PIERCING BEAM','NAIL FAN','CHAIN ARC','BLAST RADIUS','RAIL SLUG','CLOSE-RANGE BURN','TWO RICOCHETS']
+      announce(trick[id]||weapons[id].name)
     }
     sound(485,1260,.2,.21)
     item.root.visible=item.pad.visible=false
@@ -18605,7 +18640,7 @@ if(midnightMode)midnight=(()=>{
       })
       introPending=!restore
       $('#menu h2').textContent='★ TAKE TWO ★'
-      summary.textContent=chapter()+'   •   '+map.flavor
+      summary.textContent=''
       play.textContent='▶ LET’S ROLL'
       return
     }
@@ -18614,9 +18649,9 @@ if(midnightMode)midnight=(()=>{
       introPending=!restore
       $('#menu h2').textContent='★ TAKE TWO ★'
       exitCrew=lot.exitCrew
-      summary.textContent=chapter()+'   •   '+map.flavor
+      summary.textContent=demo?'':chapter()+'   •   '+map.flavor
       play.textContent=demo?'▶ LET’S ROLL':'▶ START LEVEL 1'
-      announce(chapter())
+      if(!demo)announce(chapter())
       return
     }
     lot=midnightBuild(map,i,root)
@@ -18682,13 +18717,13 @@ if(midnightMode)midnight=(()=>{
         secret=true;unbolt(door);score+=500;announce('SECRET FOUND   /   UNION BREAK ROOM')
       }]
       if(door.lock==='s')return ['POWER OFF   /   '+map.task]
-      return blue?[index?'[E]  USE BLUE PASS':'[E]  USE RED PASS',()=>{unbolt(door);announce('ACCESS GRANTED')}]:['BLUE PASS REQUIRED']
+      return blue?[index?'[E]  USE BLUE PASS':'[E]  USE RED PASS',()=>{unbolt(door);announce('ACCESS GRANTED')}]:[index?'BLUE PASS REQUIRED':'RED PASS REQUIRED']
     }
     if(!power&&dist(lot.button.position)<2.66&&feet.y>1.52)return ['[E]  '+map.task,()=>{
       power=true;score+=250;lot.led.material=cyan
       for(const d of lot.doors)if(d.lock==='s')unbolt(d)
       if(!index)lot.showtime()
-      announce(index?'POWER ON   /   EXIT OPEN':'CURTAIN UP   /   STAR & ROXY LIVE')
+      if(index)announce('EXIT OPEN')
     }]
     if(dist(lot.pod.position)<3.12){
       if(!power)return ['EXIT OFFLINE']
@@ -18711,7 +18746,7 @@ if(midnightMode)midnight=(()=>{
     menu.classList.remove('paused')
     if(!introPending)return
     introPending=false
-    if(map.synth)return lot.cast.roll('intro',()=>announce('SYNTH CITY   /   THE HOUSE ALWAYS KNOWS'))
+    if(map.synth)return lot.cast.roll('intro')
     lot.cast.roll('intro',shot=>{
       // When the shotgun is already in frame, collect the normal spawn
       // pickup before the first playable render to avoid a one-frame pistol.
@@ -18725,7 +18760,6 @@ if(midnightMode)midnight=(()=>{
     if(lot.cast?.cut)return lot.cast.skip()
     const action=hint()
     if(action?.[1])action[1]()
-    else announce(action?.[0]||objective())
   }
   const reader=()=>lot.doors.find(d=>d.lock==='k')
   const objective=()=>map.synth?lot.objective():!index&&!lot.story.forged?'BREAK ROOF FAN':!index&&!blue?'BOOTH   /   RED PASS':!index&&!power?'START PROJECTOR':!index&&!reader().open?'ARCADE   /   RED DOOR':!blue?'FIND BLUE PASS':!reader().open?'OPEN BLUE GATE':!power?map.task:
@@ -18737,7 +18771,7 @@ if(midnightMode)midnight=(()=>{
   }
   function paused(){
     menu.classList.add('paused')
-    summary.textContent=chapter()+'   /   '+objective()
+    summary.textContent=objective()
   }
   let closeBill=null
   function finishLevel(win){
@@ -18805,21 +18839,23 @@ if(midnightMode)midnight=(()=>{
   function hud(w,h,rect,text){
     if(lot.cast?.cut)return lot.cast.hud(w,h,rect,text)
     if(showMap){phone?.offer?.(false);phone?.counter(false)}
-    if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power)
+    if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power,objective())
     if(showMap)return floorPlan(w,h,rect,text)
     const mid=w/2
     const compact=w<420
     function tag(x,y,width,edge){
       rect(x,y,width,34,black);rect(x,y,width,2,edge)
     }
-    const left=Math.min(187,w*.57)
-    tag(9,8,left,gold)
-    text('0'+(index+1)+'   '+map.zone,17,22,10,gold,'left',left-15)
-    text(objective(),17,36,11,white,'left',left-15)
+    const goal=objective()
+    const left=Math.min(187,w*.57,Math.ceil(goal.length*6.85)+18)
+    rect(9,8,left,23,black)
+    rect(9,8,left,2,gold)
+    text(goal,17,24,11,white,'left',left-15)
     if(lot.jamTime>0){
-      rect(9,42,left,16,black)
-      text('ROXY  /  GUNS JAMMED   '+Math.ceil(lot.jamTime)+'s',17,54,10,teal,'left',left-15)
-      rect(9,56,left*lot.jamTime/7,2,teal)
+      const width=Math.min(136,w*.57)
+      rect(9,32,width,18,black)
+      text('GUNS JAMMED  '+Math.ceil(lot.jamTime)+'s',17,44,10,teal,'left',width-15)
+      rect(9,48,width*lot.jamTime/7,2,teal)
     }
     const right=Math.min(128,w-left-27)
     tag(w-right-9,8,right,teal)
@@ -18843,7 +18879,6 @@ if(midnightMode)midnight=(()=>{
       rect(mid-span/2,59,span,21,black)
       text(notice,mid,74,12,gold,'center',w-28)
     }
-    else if(time-started<6&&!phone)text('TAB   /   FLOOR PLAN',mid,74,10,teal)
     MidnightAttacks.hud(mid,180,text)
     MidnightGuns.reticle(mid,180,rect)
     const color=hit?'#ff3a26':white
@@ -18853,14 +18888,12 @@ if(midnightMode)midnight=(()=>{
     }
     rect(mid,180,1,1,white)
     if(!lot.radio?.draw(w,h,rect,text,false,stagePrompt)&&speaking!==null){
-      const line=subtitles[speaking],span=Math.min(line.length*7+22,w-16)
-      rect(mid-span/2,287,span,21,black)
-      text(line,mid,302,11,white,'center',span-8)
-    }
-    if(reloading>0){
-      const y=lot.radio?.live?248:270
-      rect(mid-40,y-11,80,15,black)
-      text('RELOADING',mid,y,10,white)
+      const line=subtitles[speaking]
+      const safe=phone&&w>480?Math.max(188,w-410):w-16
+      const span=Math.min(line.length*7+22,safe)
+      const rows=hudLines(line,11,span-12),top=308-8-13*rows.length
+      rect(mid-span/2,top,span,308-top,black)
+      rows.forEach((row,i)=>text(row,mid,top+15+i*13,11,white,'center',span-12))
     }
     const width=Math.min(146,(w-22)/2)
     tag(9,317,width,gold)
@@ -18869,7 +18902,7 @@ if(midnightMode)midnight=(()=>{
     text('ARMOR',width,331,9,teal,'right')
     text(armor,width,347,16,teal,'right')
     tag(w-9-width,317,width,gold)
-    text(weapons[gun].name,w-width-2,331,10,gold,'left',width-14)
+    text(reloading>0?'RELOADING':weapons[gun].name,w-width-2,331,10,reloading>0?teal:gold,'left',width-14)
     text(clips[gun]+' / '+reserve[gun],w-17,347,14,white,'right')
     if(!compact){
       const slots=owned(MidnightGuns.jackpotId)?weapons.length:MidnightGuns.jackpotId
@@ -18879,10 +18912,11 @@ if(midnightMode)midnight=(()=>{
         rect(x-step*.43,330,step*.86,18,j===gun?gold:black)
         text((j+1)%10,x,343,Math.min(11,step*.83),j===gun?'#251428':owned(j)?(j>=7?'#6dffd9':white):'#827782')
       }
-      text(blue?(index?'◆ BLUE PASS':'◆ RED PASS'):phone?'':'TAB  /  MAP',mid,323,10,blue?(index?teal:'#ff6958'):white)
+      if(blue)text(index?'◆ BLUE PASS':'◆ RED PASS',mid,323,10,index?teal:'#ff6958')
     }
   }
   enter(startIndex)
+  play.disabled=false
   return {start,tick,use,hud,wound,take,jackpot,retake,get takeNumber(){return takeNumber},reload,reserve,owned,paused,retry,finish:finishLevel,toggleMap(){showMap=!showMap},
     get root(){return root},get level(){return index+1},get lot(){return lot},get status(){return {blue,power,secret:lot.seen?!!lot.seen.size:secret,armor,found,won}}}
 })()

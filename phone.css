@@ -91,6 +91,9 @@ html:has(.handheld){overscroll-behavior:none}
 #setPicker a[aria-current]{color:#fff4c4;background:#731d43;border-color:#ffcd50}
 #setPicker a:hover,#setPicker a:focus-visible{color:#8fffe0;border-color:#8fffe0}
 #menu.paused #setPicker{display:none}
+#menu.takeTwo #summary:empty,#menu.takeTwo:not(.paused) .controlLegend{display:none}
+#menu.takeTwo:not(.paused) #setPicker{margin-bottom:clamp(14px,2.4vh,30px)}
+body:has(#menu.fxEnd:not([hidden])) #hud{visibility:hidden}
 #menu.paused #watchTrailer{display:none}
 #watchTrailer,#trailer button{
   min-height:44px;background:#181127f5;color:#82fff1;border-color:#74e9da;

@@ -58,7 +58,7 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 #menu.takeTwo:not(.paused) :is(#mix,#fxOptions){display:none}
 #menu.takeTwo footer > div:last-child{line-height:1.65}
 #midnightLink,[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="phone.css?v=60f8f916636d">
+<link rel="stylesheet" href="phone.css?v=da6584e88c8f">
 
 <canvas id="world"></canvas><canvas id="hud"></canvas>
 <audio id="theme" loop preload="auto"></audio>
@@ -72,7 +72,7 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 <header><h1>BILL KILLEM</h1><h2>★ TAKE TWO ★</h2></header>
 <footer>
 <div id="summary">Loading Ballsywood…</div>
-<button id="play">▶ LET’S ROLL</button>
+<button id="play" disabled>LOADING…</button>
 <button id="watchTrailer" type="button" aria-haspopup="dialog" aria-controls="trailer" hidden>WATCH TRAILER</button>
 <div id="mix">
 <label>MUSIC <input id="musicLevel" type="range" min="0" max="100" value="32"></label>
@@ -85,5 +85,9 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 </div>
 <div><b>WASD</b> Move　 <b>SPACE</b> Jump　 <b>MOUSE</b> Aim / Fire　 <b>1–3</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>V</b> Quip　 <b>E</b> Use　 <b>X</b> After hours　 <b>Z</b> Improv　 <b>C</b> Camera</div>
 </footer></div>
-<script src="episode.js?v=b1b4f01263ba"></script>
+<script>
+if(Number(new URLSearchParams(location.search).get('midnight'))===2)
+  document.getElementById('summary').textContent='Loading Synth City…'
+</script>
+<script src="episode.js?v=2ef5a8cd540c" onerror="document.getElementById('summary').textContent='Game failed to load. Refresh to try again.'"></script>
 </html>
