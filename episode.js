@@ -10186,7 +10186,7 @@ const ballsywoodRadio=(()=>{
       tryProp()
       tryInvoice()
     }
-    function draw(w,h,rect,text,cinema=false,tip=null){
+    function draw(w,h,rect,text,cinema=false,tip=null,available){
       if(!live)return false
       const {actor,text:caption,start,duration,guest}=live
       const at=speaking===live.index?voices[live.index].currentTime:Math.min(voiceClock-start,duration)
@@ -10196,9 +10196,9 @@ const ballsywoodRadio=(()=>{
       // Leave the middle of the picture clear. In landscape the card sits
       // between both thumbs, just above the permanent status strip.
       const wide=phone&&w>480&&!cinema
-      const size=wide?T.MathUtils.clamp(w-404,224,408):Math.min(424,w-16)
+      const size=Math.min(available??w,wide?T.MathUtils.clamp(w-404,224,408):Math.min(424,w-16))
       const x=Math.round((w-size)/2)
-      const portrait=host?42:agentCall?(size<295?44:56):0
+      const portrait=size<212?0:host?42:agentCall?(size<295?44:56):0
       const left=x+10+portrait,width=x+size-left-8
       // Break long captions at the actor's pause when both phrases fit.
       // Do this only on a new line or after a change of screen orientation.
@@ -10217,11 +10217,11 @@ const ballsywoodRadio=(()=>{
       const y=h-(cinema?8:49)-height
       rect(x,y,size,height,'#100d1df5')
       rect(x,y,3,height,color)
-      if(agentCall){
+      if(agentCall&&portrait){
         // Follow the clip, including its breaths, network buffering and pauses.
         pennyPortrait(ctx,x+5,y+Math.floor((height-portrait)/2)-1,portrait,live.key,at,reduced.matches)
       }
-      if(host){
+      if(host&&portrait){
         const boss=midnight.lot.boss,ey= y+Math.floor(height/2),ex=x+26
         const mood=boss.dead?0:boss.mood,angry=mood>=3
         const squint=mood===4?4:mood>=2?2:0
@@ -14346,14 +14346,73 @@ function ballsywood(root,makeItem){
     if(x>=258&&z<=(x<291?120:182)&&feet.y>=loft-.1)return 'UPPER'
     return 'GROUND'
   }
-  function floorPlan(w,h,rect,text,pass,power,goal){
+  // Follow the public doorways from the current room. The service shaft can
+  // deposit Bill behind the booth, bypassing both stairs and arcade.
+  function mapRoute(x,z,level,pass,power){
+    const path=[[x,z]],upper=level==='UPPER',booth=!pass||!power
+    function finish(name,x,z){path.push([x,z]);return {name,path}}
+    if(!hatch||level==='ROOF')return finish('FAN',103,99)
+    if(level==='GROUND'){
+      if(x<247){
+        if(x<164&&z>=144){ // Window back onto the boulevard.
+          if(z<168)path.push([153,154])
+          path.push([154,189],[182,189])
+        }else if(z<153&&x<182)path.push([162,108],[198,143])
+        if(z<165||z>214)path.push([205,190])
+        path.push([247,190],[275,190])
+      }else if(x>=300){ // Stage and rear aisle lead through the side door.
+        if(z>284)path.push([330,293])
+        if(z>=249)path.push([330,Math.min(z,273)],[330,244])
+        if(z>=236)path.push([305,244])
+        else if(z<192)path.push([305,188])
+        else if(x>307)path.push([330,244],[305,244])
+        path.push([305,215],[294,215],[294,196],[275,196])
+      }else if(z>=205){ // Go around the concession counter.
+        if(z>=248)path.push([282,242])
+        const aisle=x<269&&z<248?253:294
+        if(z>222)path.push([aisle,239])
+        path.push([aisle,198],[275,198])
+      }
+      if(z>164||x<258||x>291)path.push([275,163])
+    }
+    if(!upper)path.push([275,105])
+    const inBooth=upper&&z>=115&&x>=302
+    if(inBooth&&x>=364){
+      if(x>=386)path.push([375,142])
+      path.push([375,157],[354,157])
+    }
+    if(booth){
+      if(!inBooth){
+        if(upper&&x>=345&&z<86)path.push([342,Math.min(z,62)])
+        path.push([325,105])
+      }
+      if(!inBooth||z<133)path.push([325,138])
+      if(!pass)return finish('RED PASS',332,153)
+      if(!inBooth||z<153||x<329)path.push([335,154])
+      return finish('PROJECTOR',button.position.x*4,button.position.z*4)
+    }
+    if(inBooth){
+      if(z>133)path.push([325,140])
+      path.push([325,105])
+    }
+    if(!upper||!inBooth&&x<310)path.push([315,103])
+    if(!upper||inBooth||x<366){
+      if(upper&&!inBooth&&x>=345&&z<86)path.push([342,Math.min(z,62)],[342,90])
+      path.push([359,90])
+    }
+    if(!reader.open)return finish('RED DOOR',reader.x*4,reader.z*4)
+    if(!upper||x<380||z>79)path.push([384,90],[384,66])
+    if(!upper||x<403||z>60)path.push([409,66])
+    return finish('EXIT',pod.position.x*4,pod.position.z*4)
+  }
+  function floorPlan(w,h,rect,text,pass,power,goal,inset=0){
     rect(0,0,w,h,'#090817f7')
     // Landscape touch buttons occupy the top center. Keep the floor plan
     // and player marker clear of both the buttons and their heading.
-    const inset=phone&&w>480?42:0
     const level=floor(),upper=level==='UPPER',onRoof=level==='ROOF'
     text('BALLSYWOOD  /  '+level,w/2,24+inset,13,'#ffca55')
-    const k=Math.min((w-54)/355,inset?.65:.77),tx=w/2-251*k,tz=176+inset/2-180*k
+    const k=Math.min((w-112)/342,(h-88-inset)/337)
+    const tx=Math.min(w/2-249*k,w-74-420*k),tz=176+inset/2-181*k
     ctx.save();ctx.translate(tx,tz);ctx.scale(k,k)
     ctx.fillStyle=upper?'#262439':'#46435b';ctx.strokeStyle='#8e859c';ctx.lineWidth=1.4
     ctx.beginPath()
@@ -14366,7 +14425,9 @@ function ballsywood(root,makeItem){
     for(const [x,z,u,v] of barriers){
       ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(u,v);ctx.stroke()
     }
-    rect(79,44,42,72,onRoof?'#a34164':'#3c344c')
+    if(onRoof)rect(79,44,42,72,'#a34164')
+    rect(380,39,40,21,'#130e22')
+    if(power)rect(403,39,12,21,'#80b7bf')
     rect(258,94,33,26,upper?'#a34164':'#532d47')
     rect(258,120,33,36,'#553843')
     for(let j=0;j<6;j++)rect(260,121+j*6,29,3,'#ffcc58')
@@ -14375,32 +14436,51 @@ function ballsywood(root,makeItem){
     for(let j=0;j<6;j++)for(const x of [308,335])rect(x,193+8.3*j,17,4,'#ae6279')
     ctx.restore()
     const X=x=>Math.round(tx+k*x),Z=z=>Math.round(tz+k*z)
-    const target=!hatch||onRoof?'FAN':!pass||!power?'BOOTH':!reader.open?'ARCADE':'EXIT'
-    // Trace only known corridors. Leave the secret lift and vent undisclosed.
-    const route=target==='FAN'?[]:target==='BOOTH'?[[275,168],[275,105],[325,105],[325,137]]:
-      target==='ARCADE'?[[275,168],[275,105],[325,105],[325,95],[360,90]]:
-      [[360,90],[383,90],[384,70],[409,70],[409,45]]
-    if(route.length){
-      ctx.save();ctx.beginPath();ctx.strokeStyle='#ffcd51';ctx.lineWidth=2;ctx.setLineDash([3,3])
-      for(const [x,z] of route)ctx.lineTo(X(x),Z(z))
-      ctx.stroke();ctx.restore()
+    const px=X(feet.x*4),pz=Z(feet.z*4)
+    const {name,path}=mapRoute(feet.x*4,feet.z*4,level,pass,power)
+    const [gx,gz]=path[path.length-1],dx=X(gx),dz=Z(gz)
+    ctx.save();ctx.beginPath();ctx.strokeStyle='#ffcd51';ctx.lineWidth=2;ctx.setLineDash([3,3])
+    for(const [x,z] of path)ctx.lineTo(X(x),Z(z))
+    ctx.stroke();ctx.restore()
+    // Keep the pin on the actual switch, door or item. Put its caption in
+    // the margin so the player marker never hides the objective.
+    const width=name.length*6+8,left=gx<200
+    const labelX=left?X(78)-width-6:X(420)+6
+    // On shorter landscape displays USE and LOAD reach halfway up the map.
+    // Bend the callout up in the margin, clear of the touch cluster.
+    const labelY=!left&&inset&&w<730?Math.min(dz,Z(63)):dz
+    ctx.save();ctx.beginPath();ctx.strokeStyle='#ffcd51'
+    ctx.moveTo(dx,dz)
+    if(labelY!==dz){
+      const bend=Math.max(dx,X(377))
+      ctx.lineTo(bend,dz);ctx.lineTo(bend,labelY);ctx.lineTo(labelX,labelY)
     }
-    for(const [x,z,name] of [[103,100,'FAN'],[196,214,'BLVD'],[275,192,'LOBBY'],[330,269,'STAGE'],[332,154,'BOOTH'],[322,75,'ARCADE'],[400,53,'EXIT']]){
-      const selected=name===target
-      const width=name.length*5.6+6
-      if(selected)rect(X(x)-width/2,Z(z)-6,width,13,'#ffcd51')
-      if(selected){ctx.fillStyle='#211226';ctx.textAlign='center';ctx.font='bold 9px monospace';ctx.fillText(name,X(x),Z(z)+3)}
-      else text(name,X(x),Z(z)+3,9,'#ffe1a6')
+    else ctx.lineTo(left?labelX+width:labelX,dz)
+    ctx.stroke()
+    rect(dx-4,dz-4,9,9,ink);rect(dx-3,dz-3,7,7,'#ffcd51')
+    rect(labelX,labelY-7,width,14,'#ffcd51')
+    ctx.fillStyle='#211226';ctx.textAlign='center';ctx.font='bold 10px monospace'
+    ctx.fillText(name,labelX+width/2,labelY+3);ctx.restore()
+    for(const [x,z,title] of [[196,229,'BLVD'],[274,223,'LOBBY'],[330,269,'STAGE'],[327,144,'BOOTH'],[322,69,'ARCADE'],[396,52,'EXIT']]){
+      if(title===name||title==='BOOTH'&&name==='RED PASS')continue
+      const u=X(x),v=Z(z),span=title.length*3+8
+      if(Math.abs(px-u)<span&&Math.abs(pz-v)<13)continue
+      if(Math.abs(dx-u)<span&&Math.abs(dz-v)<12)continue
+      text(title,u,v+3,9,'#ffe1a6')
     }
-    text(upper?'STAIRS ↓':'STAIRS ↑',X(253),Z(138)+3,10,'#ffcf57','right')
+    const stairsY=Z(level==='GROUND'&&feet.x*4<247?108:138)
+    if(px>X(253)+6||px<X(253)-55||Math.abs(pz-stairsY)>12)
+      text(upper?'STAIRS ↓':'STAIRS ↑',X(253),stairsY+3,10,'#ffcf57','right')
     if(seen.has(5)||!vent.visible){
       text('↑',X(286),Z(289)+4,12,'#88fff4')
       text('↓',X(375),Z(161)+4,12,'#88fff4')
     }
     ctx.save();ctx.translate(tx+feet.x*4*k,tz+feet.z*4*k);ctx.rotate(-camera.rotation.y)
-    ctx.fillStyle='#66fbff';ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.fill();ctx.restore()
-    text(goal,w/2,328,11,'#ffcf57')
-    text((phone?'MAP':'TAB')+' TO CLOSE    •    ACTION CONTINUES',w/2,345,9,'#fff0d4')
+    ctx.fillStyle='#66fbff';ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.closePath()
+    ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.stroke();ctx.fill();ctx.restore()
+    const short=phone&&innerHeight<340
+    text(goal,w/2,328,short?13:11,'#ffcf57')
+    text((phone?'MAP':'TAB')+' TO CLOSE    •    ACTION CONTINUES',w/2,345,short?12:9,'#fff0d4')
   }
   const roster=[
     [0,141,92],['reaper',198,121],[1,212,172],[4,201,245],[0,174,291],[1,232,319],
@@ -18379,28 +18459,43 @@ function synthCity(root,stash,wrap){
       }
     }
   }
-  function statusHud(w,h,rect,text){
+  function statusHud(w,h,rect,text,noticeY=59,choosing=false){
     hospitality.hud(w,h,rect,text)
     if(!boss.active||hospitality.hand)return
-    const span=Math.min(275,w-36),x=(w-span)/2,y=noticeTime>0?84:59
+    const span=Math.min(275,w-36),x=(w-span)/2,y=choosing?188:noticeY+(noticeTime>0?25:0)
     rect(x,y,span,22,'#12091bea')
     text(boss.phase,w/2,y+12,10,'#ffe384','center',span-5)
     rect(x+3,y+16,(span-6)*boss.hp/boss.maxHP,4,'#ff4257')
   }
-  function floorPlan(w,h,rect,text){
-    const shift=phone&&w>480?42:0
-    const s=Math.min((w-25)/68,(h-100-shift)/82),mx=w/2,my=h/2-3+shift/2
+  function floorPlan(w,h,rect,text,pass,power,goal,inset=0){
+    const s=Math.min((w-25)/68,(h-100-inset)/82),mx=w/2,my=h/2-3+inset/2
     const X=x=>Math.round(mx+x*s),Y=z=>Math.round(my+z*s)
+    const px=X(feet.x),py=Y(feet.z)
     function zone(x,z,a,b,c){rect(X(x),Y(z),X(a)-X(x),Y(b)-Y(z),c)}
-    const print=(v,x,z,c='#ffdf87')=>text(v,X(x),Y(z)+3,9,c,'center',s*19)
+    // The heading names Bill's room even when the arrow covers its label.
+    function print(v,x,z,c='#ffdf87'){
+      if(Math.abs(px-X(x))<v.length*2.8+9&&Math.abs(py-Y(z))<14)return
+      text(v,X(x),Y(z)+3,9,c,'center',s*19)
+    }
     rect(0,0,w,h,'#0c081aeF')
     const suite=feet.z>=29,stairs=feet.z>=22.4&&!suite&&Math.abs(feet.x)<=3.5
-    text('SYNTH CITY  /  '+(suite?'SUITE':stairs?'STAIRS':'STREET'),mx,22+shift,13,'#ffba54')
-    text(objective(),mx,39+shift,11,aqua)
+    const wing=Math.abs(feet.x)>11&&feet.z>=-10&&feet.z<=16
+    let room=suite?'SUITE':stairs?'STAIRS':feet.z< -16?'THE PIT':'STRIP'
+    if(wing){
+      const left=feet.x<0
+      room=left?'SLOTS':'CLUB'
+      if(feet.z< -2){
+        room=left?'01 VAULT':'02 BACKSTAGE'
+        if(controls[left?0:1].on)room+='  ✓'
+      }
+    }
+    text('SYNTH CITY  /  '+room,mx,22+inset,13,'#ffba54')
+    text(goal||objective(),mx,39+inset,11,aqua)
     zone(-11,-16,11,29,suite?'#372743':'#513759');zone(-10,29,10,40,suite?'#a34164':'#58314d')
     zone(-20,-38,20,-16,unlockedGate()?'#8d3e60':'#442844')
     for(let j=0;j<5;j++)rect(X(-3.5),Y(22.5+j*1.32),X(3.5)-X(-3.5),2,'#ffcc58')
-    text(suite?'DOWN TO STRIP':'UP',X(5),Y(26)+3,10,'#ffcf57','left')
+    if(suite)text('DOWN TO STRIP',X(5)+8,Y(26)+3,10,'#ffcf57','left')
+    else print('UP',11,26,'#ffcf57')
     zone(-6,-16,6,-14.9,unlockedGate()?'#55ffaf':'#ff444a')
     print('PIT BOSS',0,-29)
     print('STRIP',0,6)
@@ -18416,10 +18511,12 @@ function synthCity(root,stash,wrap){
       print(n.on?'✓ OFF':'◆ '+n.code,side*21,-6,n.on?'#72ff98':'#ffdf85')
       print(side>0?'CLUB':'SLOTS',side*21,7,aqua)
     }
-    ctx.save();ctx.translate(X(feet.x),Y(feet.z));ctx.rotate(-camera.rotation.y)
-    ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.fill();ctx.restore()
-    if(!unlockedGate())text('01  VAULT    /    02  BACKSTAGE',mx,h-30,11,'#fff2aa')
-    text((phone?'MAP':'TAB')+'  •  CLOSE     ACTION CONTINUES',mx,h-12,10,aqua)
+    ctx.save();ctx.translate(px,py);ctx.rotate(-camera.rotation.y)
+    ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.closePath()
+    ctx.strokeStyle='#150f26';ctx.lineWidth=2;ctx.lineJoin='round';ctx.stroke();ctx.fill();ctx.restore()
+    const short=phone&&innerHeight<340
+    if(!unlockedGate())text('01  VAULT    /    02  BACKSTAGE',mx,h-30,short?13:11,'#fff2aa')
+    text((phone?'MAP':'TAB')+'  •  CLOSE     ACTION CONTINUES',mx,h-12,short?12:10,aqua)
   }
   function dispose(){
     hospitality.clear();cast.dispose();house.dispose();radio.dispose();feedback.dispose()
@@ -18784,7 +18881,7 @@ if(midnightMode)midnight=(()=>{
     }]
     if(dist(lot.pod.position)<3.12){
       if(!power)return ['EXIT OFFLINE']
-      if(exitCrew.some(f=>f.health>0))return ['CLEAR THE EXIT GUARDS']
+      if(exitCrew.some(f=>f.health>0))return // Already shown as the active objective.
       return ['[E]  '+map.exit,()=>{
         totalSecrets+=lot.seen?.size??Number(secret)
         score+=1000
@@ -18857,7 +18954,8 @@ if(midnightMode)midnight=(()=>{
         // Keep the first set replayable directly from either receipt.
         const replay=document.createElement('a')
         replay.id='replayFirst';replay.href=picker.firstChild.href
-        replay.textContent=map.synth?'↩ BALLSYWOOD':'↻ REPLAY 01'
+        replay.textContent='↻ REPLAY 01'
+        replay.setAttribute('aria-label','Replay Ballsywood')
         replay.onclick=e=>{
           e.preventDefault()
           enter(0)
@@ -18907,11 +19005,38 @@ if(midnightMode)midnight=(()=>{
     text('BLUE PASS  →  POWER  →  EXIT',w/2,296,11,gold)
     text((phone?'MAP':'TAB')+'  /  CLOSE MAP     •     ACTION CONTINUES',w/2,322,10,white)
   }
+  // Measure the real controls after rotation, resuming or returning from a cut.
+  // Cache the result so gameplay never forces layout on every frame.
+  let layout,tools,gunPad,loadPad,rack,fps
+  function mobileLayout(w,h){
+    if(!phone)return null
+    if(!tools){
+      tools=$('#controls .tools')
+      gunPad=$('[data-pad=cycle]')
+      loadPad=$('[data-pad=reload]')
+      rack=$('#weaponRack')
+      fps=$('#frameRate')
+    }
+    const meter=fps&&!fps.hidden
+    if(layout&&layout.w===w&&layout.height===innerHeight&&layout.meter===meter)return layout
+    const screen=hudCanvas.getBoundingClientRect(),bar=tools.getBoundingClientRect()
+    if(!bar.height)return null
+    const overlay=bar.top<screen.bottom
+    const bottom=overlay?Math.ceil((Math.max(bar.bottom,meter?fps.getBoundingClientRect().bottom:0)-screen.top)*h/screen.height):0
+    const side=overlay?Math.floor(Math.min(bar.left,screen.width-bar.right)*w/screen.width)-14:w
+    const space=overlay?Math.min(screen.width/2-gunPad.getBoundingClientRect().right,loadPad.getBoundingClientRect().left-screen.width/2):screen.width/2
+    const caption=overlay?Math.max(110,Math.floor(space*2*w/screen.width)-12):w-16
+    return layout={w,height:innerHeight,meter,bottom,side,caption}
+  }
+  const hudCanvas=$('#hud')
   function hud(w,h,rect,text){
     if(lot.cast?.cut)return lot.cast.hud(w,h,rect,text)
     phone?.refreshRack()
+    const pads=mobileLayout(w,h)
+    const inset=pads?.bottom?Math.max(0,pads.bottom-6):0
+    const choosing=phone&&rack&&!rack.hidden
     if(showMap){phone?.offer?.(false);phone?.counter(false)}
-    if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power,objective())
+    if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power,objective(),inset)
     if(showMap)return floorPlan(w,h,rect,text)
     const mid=w/2
     const compact=w<420
@@ -18919,7 +19044,7 @@ if(midnightMode)midnight=(()=>{
       rect(x,y,width,34,black);rect(x,y,width,2,edge)
     }
     const goal=objective()
-    const left=Math.min(187,w*.57,Math.ceil(goal.length*6.85)+18)
+    const left=Math.min(187,w*.57,pads?.side??w,Math.ceil(goal.length*6.85)+18)
     rect(9,8,left,23,black)
     rect(9,8,left,2,gold)
     text(goal,17,24,11,white,'left',left-15)
@@ -18929,7 +19054,7 @@ if(midnightMode)midnight=(()=>{
       text('GUNS JAMMED  '+Math.ceil(lot.jamTime)+'s',17,44,10,teal,'left',width-15)
       rect(9,48,width*lot.jamTime/7,2,teal)
     }
-    const right=Math.min(128,w-left-27)
+    const right=Math.min(128,w-left-27,pads?.side??w)
     tag(w-right-9,8,right,teal)
     text((kills-firstKill)+' / '+enemies.length+'  KILLS',w-17,23,11,white,'right',right-13)
     text(lot.seen?'SECRETS  '+lot.seen.size+' / '+(lot.secretCount??8):'SECRET  '+Number(secret)+' / 1',w-17,36,10,teal,'right',right-13)
@@ -18939,17 +19064,18 @@ if(midnightMode)midnight=(()=>{
     const cue=phone?prompt?.[0].replace('[E]','USE  •'):prompt?.[0]
     const stagePrompt=prompt?.[2]&&cue
     if(cue&&!(stagePrompt&&lot.radio.live)){
-      const width=Math.min(w-14,Math.ceil(cue.length*8.2)+19)
+      const width=Math.min(pads?.caption??(w-14),Math.ceil(cue.length*8.2)+19)
       const y=stagePrompt?(speaking===null?h-70:h-98):214
       rect(mid-width/2,y,width,21,black)
       text(cue,mid,y+15,13,gold,'center',width-12)
     }
     lot.cast?.badges(w,rect,text)
-    lot.statusHud?.(w,h,rect,text)
-    if(noticeTime>0){
+    const noticeY=Math.max(59,inset+10)
+    lot.statusHud?.(w,h,rect,text,noticeY,choosing)
+    if(noticeTime>0&&!choosing){
       const span=Math.min(notice.length*7.3+22,w-14)
-      rect(mid-span/2,59,span,21,black)
-      text(notice,mid,74,12,gold,'center',w-28)
+      rect(mid-span/2,noticeY,span,21,black)
+      text(notice,mid,noticeY+15,12,gold,'center',w-28)
     }
     MidnightAttacks.hud(mid,180,text)
     MidnightGuns.reticle(mid,180,rect)
@@ -18959,9 +19085,9 @@ if(midnightMode)midnight=(()=>{
       rect(mid+step-2,180,5,1,color);rect(mid,178+step,1,5,color)
     }
     rect(mid,180,1,1,white)
-    if(!lot.radio?.draw(w,h,rect,text,false,stagePrompt)&&speaking!==null){
+    if(!lot.radio?.draw(w,h,rect,text,false,stagePrompt,pads?.caption)&&speaking!==null){
       const line=subtitles[speaking]
-      const safe=phone&&w>480?Math.max(188,w-410):w-16
+      const safe=pads?.caption??(w-16)
       const span=Math.min(line.length*7+22,safe)
       const rows=hudLines(line,11,span-12),top=308-8-13*rows.length
       rect(mid-span/2,top,span,308-top,black)
@@ -18992,11 +19118,13 @@ if(midnightMode)midnight=(()=>{
         text((j+1)%10,x,343,Math.min(11,step*.83),j===gun?'#251428':owned(j)?(j>=7?'#6dffd9':white):'#827782')
       }
     }
-    if(!compact&&blue)text(index?'◆ BLUE PASS':'◆ RED PASS',mid,323,10,index?teal:'#ff6958')
+    if(!compact&&blue&&!reader()?.open)text(index?'◆ BLUE PASS':'◆ RED PASS',mid,323,10,index?teal:'#ff6958')
   }
   enter(startIndex)
   play.disabled=false
-  return {start,tick,use,hud,wound,take,jackpot,retake,get takeNumber(){return takeNumber},reload,reserve,owned,paused,retry,finish:finishLevel,toggleMap(){showMap=!showMap},
+  return {start,tick,use,hud,wound,take,jackpot,retake,get takeNumber(){return takeNumber},reload,reserve,owned,paused,retry,finish:finishLevel,
+    toggleMap(){showMap=!showMap;if(showMap)phone?.closeRack()},
+    closeMap(){showMap=false},
     get root(){return root},get level(){return index+1},get lot(){return lot},get status(){return {blue,power,secret:lot.seen?!!lot.seen.size:secret,armor,found,won}}}
 })()
 
@@ -19543,7 +19671,7 @@ if(midnight&&touchEpisode){
         <button data-pad="pause" aria-label="Pause"><i></i></button>
         <button data-pad="map" aria-label="Toggle map">MAP</button>
       </div>
-      <button data-pad="cycle" aria-label="Next weapon, hold to choose" aria-controls="weaponRack" aria-expanded="false">GUN ›</button>
+      <button data-pad="cycle" aria-label="Next weapon, hold to choose" aria-controls="weaponRack" aria-expanded="false"><span>GUN ›<br><small>HOLD</small></span></button>
       <button data-pad="reload" aria-label="Reload">LOAD</button>
       <button data-pad="use">USE</button>
       <button data-pad="kick">KICK</button>
@@ -19558,15 +19686,37 @@ if(midnight&&touchEpisode){
     const fireCap=overlay.querySelector('[data-pad=fire] span')
     const held=new Map(),contacts=new Set()
     const cycle=overlay.querySelector('[data-pad=cycle]'),rack=overlay.querySelector('#weaponRack')
-    let timer,hover
+    let timer,hover,rackMask=0
     function closeRack(){
       clearTimeout(timer)
+      for(const t of held.values())if(t.action==='cycle'||t.action==='equip')t.cancelled=true
+      hover?.classList.remove('hover')
       hover=null
       rack.hidden=true
       cycle.setAttribute('aria-expanded','false')
     }
-    function refreshRack(){
+    function refreshRack(opening=false){
       if(rack.hidden)return
+      // Collecting a gun while moving can change the number of columns.
+      // Keep the targets fixed until the selecting thumb lifts.
+      let mask=0
+      for(let id=0;id<weapons.length;id++)if(midnight.owned(id))mask|=1<<id
+      if(mask!==rackMask){
+        let choosing=false
+        for(const t of held.values())if(!t.cancelled&&(t.dragging||t.action==='equip'))choosing=true
+        if(opening||!choosing){
+          rackMask=mask
+          rack.replaceChildren()
+          for(const [id,weapon] of weapons.entries()){
+            if(!(mask&(1<<id)))continue
+            const slot=document.createElement('button')
+            slot.dataset.weapon=id
+            slot.append(weapon.name,document.createElement('b'))
+            rack.append(slot)
+          }
+          rack.style.setProperty('--slots',rack.childElementCount)
+        }
+      }
       for(const slot of rack.children){
         const id=Number(slot.dataset.weapon),ammo=slot.lastElementChild
         const count=clips[id]+' / '+midnight.reserve[id]
@@ -19578,20 +19728,13 @@ if(midnight&&touchEpisode){
       }
     }
     function openRack(t){
-      if(!active||midnight.lot.cast?.cut)return
+      if(!active||t.cancelled||midnight.lot.cast?.cut)return
       clearTimeout(timer)
+      midnight.closeMap()
       t.opened=true
-      rack.replaceChildren()
-      for(const [id,weapon] of weapons.entries()){
-        if(!midnight.owned(id))continue
-        const slot=document.createElement('button')
-        slot.dataset.weapon=id
-        slot.append(weapon.name,document.createElement('b'))
-        rack.append(slot)
-      }
-      rack.style.setProperty('--slots',rack.childElementCount)
+      if(cycle.firstElementChild)cycle.textContent='GUN ›'
       rack.hidden=false
-      refreshRack()
+      refreshRack(true)
       cycle.setAttribute('aria-expanded','true')
     }
     function aimSlot(e){
@@ -19608,7 +19751,7 @@ if(midnight&&touchEpisode){
       if(slot&&active&&!midnight.lot.cast?.cut)select(Number(slot.dataset.weapon))
     }
     let look=null,fire=null,canUse=false
-    const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,counter,refreshRack,
+    const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,counter,refreshRack,closeRack,
       cards(on){
         use.textContent=on?'HIT':'USE'
         kickButton.textContent=on?'STAND':'KICK'
@@ -19687,7 +19830,7 @@ if(midnight&&touchEpisode){
     function press(action){
       if(midnight.lot.cast?.cut&&action!=='pause'&&action!=='use')return
       switch(action){
-        case 'fire':trigger=true;shoot();break
+        case 'fire':midnight.closeMap();trigger=true;shoot();break
         case 'kick':doKick();break
         case 'use':interact();break
         case 'jump':jump();break
@@ -19710,13 +19853,15 @@ if(midnight&&touchEpisode){
       const x=e.clientX,y=e.clientY,button=e.target.closest('button')
       const action=button?.hasAttribute('data-weapon')?'equip':button?.dataset.pad||(x<innerWidth*.44?'move':'aim')
       if(midnight.lot.cast?.cut&&action!=='pause'&&action!=='use')return
+      contacts.add(e.pointerId)
       if(!rack.hidden&&action!=='equip'){
         closeRack()
-        if(action!=='pause'&&action!=='map')return
+        // A tap on empty space or GUN just dismisses the picker. A new
+        // movement drag or an explicit action takes effect on this contact.
+        if(action==='cycle'||action==='aim'||rack.contains(e.target))return
       }
       // A second thumb on the same zone may outlive the thumb that owns it.
       // Track that contact too, even though it has no action of its own.
-      contacts.add(e.pointerId)
       for(const other of held.values()){
         if(other.action==='pause')cancelTap(other)
         if(other.action===action||action==='pause')return
@@ -19758,11 +19903,14 @@ if(midnight&&touchEpisode){
     })
     overlay.addEventListener('pointermove',e=>{
       const t=held.get(e.pointerId)
-      if(!t||!active)return
+      if(!t||t.cancelled||!active)return
       if(t.action==='move')return moveStick(t,e.clientX,e.clientY)
       const dx=e.clientX-t.x,dy=e.clientY-t.y
       if(t.action==='cycle'||t.action==='equip'){
-        if(t.action==='cycle'&&!t.opened&&dx*dx+dy*dy>slop*slop)openRack(t)
+        if(t.action==='cycle'&&dx*dx+dy*dy>slop*slop){
+          t.dragging=true
+          if(!t.opened)openRack(t)
+        }
         if(!rack.hidden)aimSlot(e)
         return
       }
@@ -19797,6 +19945,7 @@ if(midnight&&touchEpisode){
       if(t===fire)releaseFire()
       t.button?.classList.remove('down')
       if(t.action==='cycle'||t.action==='equip'){
+        if(t.cancelled)return
         clearTimeout(timer)
         if(e.type!=='pointerup'||!active)return closeRack()
         if(t.action==='cycle'&&!t.opened)return press('cycle')
@@ -19804,6 +19953,7 @@ if(midnight&&touchEpisode){
         const slot=aimSlot(e)
         // Lift on GUN to leave the picker open for a second tap.
         if(slot||t.action==='equip'||Math.hypot(e.clientX-t.x,e.clientY-t.y)>slop)equip(slot)
+        else refreshRack()
         return
       }
       if(t.bounds&&e.type==='pointerup'&&!t.cancelled&&active){
@@ -19819,6 +19969,7 @@ if(midnight&&touchEpisode){
       const button=e.target.closest('button'),action=button?.dataset.pad
       if(active&&button&&!contacts.size&&!e.detail&&!e.pointerType&&!e.sourceCapabilities?.firesTouchEvents){
         if(button.hasAttribute('data-weapon'))return equip(button)
+        if(!rack.hidden)closeRack()
         press(action)
         if(action==='fire')trigger=false
       }
