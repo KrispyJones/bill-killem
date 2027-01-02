@@ -40,6 +40,25 @@ html:has(.handheld){overscroll-behavior:none}
 #controls [data-pad=use].ready{color:#28161e;background:#ffce59;text-shadow:none;border-color:#fff4d3;outline:2px solid #ff9534;outline-offset:2px}
 #controls [data-pad=reload]{bottom:calc(var(--lift) + 1.28 * var(--unit));right:calc(var(--r) + 2.54 * var(--unit))}
 #controls [data-pad=cycle]{bottom:calc(var(--lift) + 3vh);left:calc(var(--l) + var(--pad) + 3.4vw);color:#ffda80}
+#controls [data-pad=cycle][aria-expanded=true]{border-color:#71fff3;color:#71fff3}
+#weaponRack:not([hidden]){
+  position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);display:grid;
+  grid-template-columns:repeat(min(5,var(--slots)),min(110px,16vw));
+  padding:6px;gap:4px;background:#0d0919f5;border-top:3px solid #ffca4e;box-shadow:0 4px #0b0615
+}
+#controls #weaponRack button{
+  position:static;width:100%;height:clamp(46px,14vh,64px);padding:4px 0;border-radius:1px;
+  font-size:clamp(10px,1.3vw,13px);border:1px solid #764665;background:#2a1a34;line-height:1
+}
+#controls #weaponRack b{font-size:12px;color:#88fff6}
+#controls #weaponRack .empty b{color:#ff8272}
+#controls #weaponRack [aria-pressed=true]{border:2px solid #ffcf50;background:#732342}
+#controls #weaponRack button:is(.hover,:focus-visible){border-color:#fff5b1;background:#ffca4e;color:#170f23;text-shadow:none}
+#controls #weaponRack .hover b{color:#170f23}
+@media(orientation:portrait){
+  #weaponRack:not([hidden]){grid-template-columns:repeat(min(3,var(--slots)),min(110px,29vw));top:max(104px,calc(var(--edge) / 2))}
+  #controls #weaponRack button{height:clamp(44px,7vh,56px)}
+}
 #controls button.down,#controls .tools button.down,#controls [data-pad=use].ready.down{background:#ffdf91;color:#22101b;text-shadow:none;border-color:#fff6cc}
 .handheld.solo #controls #stick,.handheld.solo #controls button:not([data-pad=pause]):not([data-pad=use]),.handheld.solo #controls:before{display:none}
 .handheld.solo #controls .tools{left:var(--l);top:28px;transform:none}
@@ -95,6 +114,22 @@ html:has(.handheld){overscroll-behavior:none}
 #menu.takeTwo:not(.paused) #setPicker{margin-bottom:clamp(14px,2.4vh,30px)}
 body:has(#menu.fxEnd:not([hidden])) #hud{visibility:hidden}
 #menu.paused #watchTrailer{display:none}
+#menu:not(.paused) #returnTitle{display:none}
+#returnTitle,#leaveTake button{
+  min-height:44px;padding:.5em .85em;font-size:clamp(14px,1.3vw,20px);touch-action:manipulation
+}
+#returnTitle,#leaveTake button[value=stay]{
+  margin-left:.5em;color:#fff1cf;background:#1e1428;border-color:#d7b497;box-shadow:0 5px #7b3749,0 8px #191220
+}
+#returnTitle:is(:hover,:focus-visible),#leaveTake button[value=stay]:is(:hover,:focus-visible){border-color:#84ffee;color:#84ffee}
+#leaveTake{padding:24px 16px 18px;color:#fff3dc;background:#170e23;border:2px solid #ffcf52;box-shadow:0 7px #752340}
+#leaveTake::backdrop{background:#0a0713db}
+#leaveTake h2{margin:0;letter-spacing:.06em}
+#leaveTake p{margin:.7em 0 1.4em;font-size:14px}
+#leaveTake button{margin:0 6px 9px}
+@media(max-width:380px){
+  #menu.paused :is(#play,#returnTitle){padding-inline:.5em;font-size:13px}
+}
 #watchTrailer,#trailer button{
   min-height:44px;background:#181127f5;color:#82fff1;border-color:#74e9da;
   box-shadow:0 5px #21656e,0 8px #191220;touch-action:manipulation

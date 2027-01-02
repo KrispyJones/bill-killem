@@ -7928,13 +7928,14 @@ document.onwheel=e=>{
   if(!active||lapShow||production?.town?.busy()||(production&&!production.armed)||!e.deltaY)return
   cycleGun(Math.sign(e.deltaY))
 }
-function cycleGun(step){
+function nextGun(step){
   const count=weapons.length
   let id=gun
   do id=(id+step+count)%count
   while(id!==gun&&(midnight?!midnight.owned(id):id>unlocked))
-  select(id)
+  return id
 }
+function cycleGun(step){select(nextGun(step))}
 window.onblur=()=>{if(active&&!phone)pause()}
 window.onresize=resize
 LastCallFX.init()
@@ -13921,6 +13922,12 @@ function ballsywood(root,makeItem){
     label(x+Math.sin(a)*.665,high?6.74:3.57,z+Math.cos(a)*.665,19,.8,title,a,high?'#ffbf65':'#fff0a6','#831432')
   }
   for(const x of [260,289])for(let j=0;j<12;j++)props.place('StepLight',x,.301+j*.30,155-j*3)
+  // Signs on the first risers' sightline and on the landing at the blind turn.
+  label(274.5,5.14,94.78,27,.88,'BOOTH   →',0,'#ffda68','#31122f')
+  label(274.5,6.08,94.78,27,.72,'ARCADE   →',0,'#83fff1','#31122f')
+  label(258.85,5.03,105,18,.69,'LOBBY   ←',E,'#83fff1','#31122f')
+  for(const x of [263,286])for(let j=0;j<12;j+=3)
+    B(x,.30*(j+1)+.012,154.5-j*3,4,.018,.65,bulb)
   // Restrooms, fluorescent tubes and a breakable grille into the service lift.
   for(let i=0;i<3;i++){
     const z=254+i*9
@@ -14331,31 +14338,64 @@ function ballsywood(root,makeItem){
       m.scale.setScalar(.84*(1-p*p))
     }
   }
+  // Classify by room as well as height so jumping onto a car never changes floor.
+  function floor(){
+    const x=feet.x*4,z=feet.z*4
+    if(x<=121&&z<=116&&feet.y>3.7)return 'ROOF'
+    if(x>=258&&x<291&&z>=120&&z<156)return 'STAIRS'
+    if(x>=258&&z<=(x<291?120:182)&&feet.y>=loft-.1)return 'UPPER'
+    return 'GROUND'
+  }
   function floorPlan(w,h,rect,text,pass,power,goal){
     rect(0,0,w,h,'#090817f7')
     // Landscape touch buttons occupy the top center. Keep the floor plan
     // and player marker clear of both the buttons and their heading.
     const inset=phone&&w>480?42:0
-    text('01    /    BALLSYWOOD',w/2,24+inset,14,'#ffca55')
+    const level=floor(),upper=level==='UPPER',onRoof=level==='ROOF'
+    text('BALLSYWOOD  /  '+level,w/2,24+inset,13,'#ffca55')
     const k=Math.min((w-54)/355,inset?.65:.77),tx=w/2-251*k,tz=176+inset/2-180*k
     ctx.save();ctx.translate(tx,tz);ctx.scale(k,k)
-    ctx.fillStyle='#44425b';ctx.strokeStyle='#8e859c';ctx.lineWidth=1.4
+    ctx.fillStyle=upper?'#262439':'#46435b';ctx.strokeStyle='#8e859c';ctx.lineWidth=1.4
     ctx.beginPath()
     for(const [x,z] of perimeter)ctx.lineTo(x,z)
     ctx.closePath();ctx.fill();ctx.stroke()
     for(const [x,z,u,v,y] of sections){
-      ctx.fillStyle=y?'#73384c':'#494058'
+      ctx.fillStyle=y?(upper?'#a34164':'#532d47'):(upper?'#2f273f':'#554968')
       ctx.fillRect(x,z,u-x,v-z)
     }
     for(const [x,z,u,v] of barriers){
       ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(u,v);ctx.stroke()
     }
-    rect(79,44,42,72,'#605565')
-    rect(258,120,33,36,'#946445')
+    rect(79,44,42,72,onRoof?'#a34164':'#3c344c')
+    rect(258,94,33,26,upper?'#a34164':'#532d47')
+    rect(258,120,33,36,'#553843')
+    for(let j=0;j<6;j++)rect(260,121+j*6,29,3,'#ffcc58')
+    rect(246,177,3,26,'#82ffe7')
+    rect(365,79,3,22,reader.open?'#82ffe7':'#ff425c')
     for(let j=0;j<6;j++)for(const x of [308,335])rect(x,193+8.3*j,17,4,'#ae6279')
     ctx.restore()
-    for(const [x,z,name] of [[100,100,'FAN'],[196,214,'BLVD'],[275,192,'LOBBY'],[330,269,'STAGE'],[332,154,'BOOTH'],[322,87,'ARCADE'],[400,53,'EXIT']]){
-      text(name,tx+k*x,tz+k*z+3,9,name==='EXIT'?'#98ffbc':'#ffe1a6')
+    const X=x=>Math.round(tx+k*x),Z=z=>Math.round(tz+k*z)
+    const target=!hatch||onRoof?'FAN':!pass||!power?'BOOTH':!reader.open?'ARCADE':'EXIT'
+    // Trace only known corridors. Leave the secret lift and vent undisclosed.
+    const route=target==='FAN'?[]:target==='BOOTH'?[[275,168],[275,105],[325,105],[325,137]]:
+      target==='ARCADE'?[[275,168],[275,105],[325,105],[325,95],[360,90]]:
+      [[360,90],[383,90],[384,70],[409,70],[409,45]]
+    if(route.length){
+      ctx.save();ctx.beginPath();ctx.strokeStyle='#ffcd51';ctx.lineWidth=2;ctx.setLineDash([3,3])
+      for(const [x,z] of route)ctx.lineTo(X(x),Z(z))
+      ctx.stroke();ctx.restore()
+    }
+    for(const [x,z,name] of [[103,100,'FAN'],[196,214,'BLVD'],[275,192,'LOBBY'],[330,269,'STAGE'],[332,154,'BOOTH'],[322,75,'ARCADE'],[400,53,'EXIT']]){
+      const selected=name===target
+      const width=name.length*5.6+6
+      if(selected)rect(X(x)-width/2,Z(z)-6,width,13,'#ffcd51')
+      if(selected){ctx.fillStyle='#211226';ctx.textAlign='center';ctx.font='bold 9px monospace';ctx.fillText(name,X(x),Z(z)+3)}
+      else text(name,X(x),Z(z)+3,9,'#ffe1a6')
+    }
+    text(upper?'STAIRS ↓':'STAIRS ↑',X(253),Z(138)+3,10,'#ffcf57','right')
+    if(seen.has(5)||!vent.visible){
+      text('↑',X(286),Z(289)+4,12,'#88fff4')
+      text('↓',X(375),Z(161)+4,12,'#88fff4')
     }
     ctx.save();ctx.translate(tx+feet.x*4*k,tz+feet.z*4*k);ctx.rotate(-camera.rotation.y)
     ctx.fillStyle='#66fbff';ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.fill();ctx.restore()
@@ -14436,7 +14476,7 @@ function ballsywood(root,makeItem){
     }
   },radio.speak)
   animate(0,false)
-  return {shell,breakables,practical,kicks,gunHit,detonation,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floorPlan,dispose,seen,collected,render}
+  return {shell,breakables,practical,kicks,gunHit,detonation,propHint:useProps.hint,story,radio,cast,showtime,bridge,bridgeBody,get jamTime(){return Math.max(0,jamEnd-age)},nodes,exitCrew,button,pod,led,doors,animate,hint,impact,floor,floorPlan,dispose,seen,collected,render}
 }
 
 
@@ -18348,20 +18388,23 @@ function synthCity(root,stash,wrap){
     rect(x+3,y+16,(span-6)*boss.hp/boss.maxHP,4,'#ff4257')
   }
   function floorPlan(w,h,rect,text){
-    const shift=phone?42:0
+    const shift=phone&&w>480?42:0
     const s=Math.min((w-25)/68,(h-100-shift)/82),mx=w/2,my=h/2-3+shift/2
     const X=x=>Math.round(mx+x*s),Y=z=>Math.round(my+z*s)
     function zone(x,z,a,b,c){rect(X(x),Y(z),X(a)-X(x),Y(b)-Y(z),c)}
     const print=(v,x,z,c='#ffdf87')=>text(v,X(x),Y(z)+3,9,c,'center',s*19)
     rect(0,0,w,h,'#0c081aeF')
-    text('02   /   SYNTH CITY',mx,22+shift,14,'#ffba54')
+    const suite=feet.z>=29,stairs=feet.z>=22.4&&!suite&&Math.abs(feet.x)<=3.5
+    text('SYNTH CITY  /  '+(suite?'SUITE':stairs?'STAIRS':'STREET'),mx,22+shift,13,'#ffba54')
     text(objective(),mx,39+shift,11,aqua)
-    zone(-11,-16,11,29,'#513759');zone(-10,29,10,40,'#704356')
-    zone(-20,-38,20,-16,'#71395c')
+    zone(-11,-16,11,29,suite?'#372743':'#513759');zone(-10,29,10,40,suite?'#a34164':'#58314d')
+    zone(-20,-38,20,-16,unlockedGate()?'#8d3e60':'#442844')
+    for(let j=0;j<5;j++)rect(X(-3.5),Y(22.5+j*1.32),X(3.5)-X(-3.5),2,'#ffcc58')
+    text(suite?'DOWN TO STRIP':'UP',X(5),Y(26)+3,10,'#ffcf57','left')
     zone(-6,-16,6,-14.9,unlockedGate()?'#55ffaf':'#ff444a')
     print('PIT BOSS',0,-29)
     print('STRIP',0,6)
-    print('SUITE',0,36)
+    if(!suite)print('SUITE',0,36)
     for(const n of controls){
       const side=Math.sign(n.x),x=side===1?11:-31
       zone(x,-10,x+20,16,'#313454')
@@ -18370,12 +18413,12 @@ function synthCity(root,stash,wrap){
       zone(18*side-2,-2.3,18*side+2,-1.6,'#ffc761')
       zone(11*side-1,6,11*side+1,8,'#ffc761')
       zone(11*side-1,-8,11*side+1,-6,n.on?'#55ffaf':'#ff465e')
-      print(n.on?'✓ OFF':'◆ '+n.code,side*24,-6,n.on?'#72ff98':'#ffdf85')
+      print(n.on?'✓ OFF':'◆ '+n.code,side*21,-6,n.on?'#72ff98':'#ffdf85')
       print(side>0?'CLUB':'SLOTS',side*21,7,aqua)
     }
     ctx.save();ctx.translate(X(feet.x),Y(feet.z));ctx.rotate(-camera.rotation.y)
     ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.fill();ctx.restore()
-    text('01  VAULT    /    02  BACKSTAGE',mx,h-30,11,'#fff2aa')
+    if(!unlockedGate())text('01  VAULT    /    02  BACKSTAGE',mx,h-30,11,'#fff2aa')
     text((phone?'MAP':'TAB')+'  •  CLOSE     ACTION CONTINUES',mx,h-12,10,aqua)
   }
   function dispose(){
@@ -18420,6 +18463,21 @@ if(midnightMode)midnight=(()=>{
   legend.innerHTML='<b>WASD</b> Move　 <b>MOUSE</b> Aim / Fire　 <b>SPACE</b> Jump　 <b>1–9</b> Weapons　 <b>R</b> Reload　 <b>F</b> Kick　 <b>E</b> Use　 <b>TAB</b> Map'
   $('#drunkFX').parentElement.hidden=true
   if(demo){
+    const leave=$('#leaveTake'),back=$('#returnTitle')
+    back.hidden=false
+    back.onclick=()=>{
+      leave.returnValue='stay'
+      leave.showModal()
+    }
+    leave.onclose=()=>{
+      if(leave.returnValue!=='leave'||active||ended)return
+      // Reuse the level teardown so the music, cutscenes and controls reset
+      // without reloading the page or discarding fullscreen and mixer settings.
+      enter(index,false,true)
+      menu.classList.remove('paused')
+      menu.scrollTop=0
+      play.focus({preventScroll:true})
+    }
     const watch=$('#watchTrailer'),screening=$('#trailer'),film=$('#trailer video')
     const error=$('#trailer p')
     watch.hidden=false
@@ -18596,8 +18654,7 @@ if(midnightMode)midnight=(()=>{
     blue=power=secret=showMap=false
     firstKill=kills;found=0;started=time
   }
-  function enter(i,restore=false){
-    const fresh=!root||won&&(i===index||i===0)
+  function enter(i,restore=false,fresh=!root||won&&(i===index||i===0)){
     index=i
     map=MidnightMaps[i]
     chooseLevel()
@@ -18762,8 +18819,22 @@ if(midnightMode)midnight=(()=>{
     if(action?.[1])action[1]()
   }
   const reader=()=>lot.doors.find(d=>d.lock==='k')
-  const objective=()=>map.synth?lot.objective():!index&&!lot.story.forged?'BREAK ROOF FAN':!index&&!blue?'BOOTH   /   RED PASS':!index&&!power?'START PROJECTOR':!index&&!reader().open?'ARCADE   /   RED DOOR':!blue?'FIND BLUE PASS':!reader().open?'OPEN BLUE GATE':!power?map.task:
-    exitCrew.some(f=>f.health>0)?'CLEAR EXIT GUARDS':'TAKE THE EXIT'
+  function objective(){
+    if(map.synth)return lot.objective()
+    if(!index){
+      if(!lot.story.forged)return 'BREAK ROOF FAN'
+      if(lot.floor()==='ROOF')return '↓ DROP THROUGH FAN'
+      const up=lot.floor()==='UPPER'?'':'↑ '
+      if(!blue)return up+'BOOTH  /  RED PASS'
+      if(!power)return up+'START PROJECTOR'
+      if(!reader().open)return up+'ARCADE  /  RED DOOR'
+    }else{
+      if(!blue)return 'FIND BLUE PASS'
+      if(!reader().open)return 'OPEN BLUE GATE'
+      if(!power)return map.task
+    }
+    return exitCrew.some(f=>f.health>0)?'CLEAR EXIT GUARDS':'TAKE THE EXIT'
+  }
   function tick(dt){
     lot.animate(dt,power)
     MidnightGuns.tick(dt)
@@ -18838,6 +18909,7 @@ if(midnightMode)midnight=(()=>{
   }
   function hud(w,h,rect,text){
     if(lot.cast?.cut)return lot.cast.hud(w,h,rect,text)
+    phone?.refreshRack()
     if(showMap){phone?.offer?.(false);phone?.counter(false)}
     if(showMap&&lot.floorPlan)return lot.floorPlan(w,h,rect,text,blue,power,objective())
     if(showMap)return floorPlan(w,h,rect,text)
@@ -18904,7 +18976,14 @@ if(midnightMode)midnight=(()=>{
     tag(w-9-width,317,width,gold)
     text(reloading>0?'RELOADING':weapons[gun].name,w-width-2,331,10,reloading>0?teal:gold,'left',width-14)
     text(clips[gun]+' / '+reserve[gun],w-17,347,14,white,'right')
-    if(!compact){
+    if(!compact&&phone){
+      const next=nextGun(1)
+      if(next!==gun){
+        const span=Math.min(160,w-width*2-34)
+        rect(mid-span/2,330,span,18,black)
+        text('NEXT › '+weapons[next].name,mid,343,10,teal,'center',span-10)
+      }
+    }else if(!compact){
       const slots=owned(MidnightGuns.jackpotId)?weapons.length:MidnightGuns.jackpotId
       const step=Math.min(23,(w-width*2-34)/slots)
       for(let j=0;j<slots;j++){
@@ -18912,8 +18991,8 @@ if(midnightMode)midnight=(()=>{
         rect(x-step*.43,330,step*.86,18,j===gun?gold:black)
         text((j+1)%10,x,343,Math.min(11,step*.83),j===gun?'#251428':owned(j)?(j>=7?'#6dffd9':white):'#827782')
       }
-      if(blue)text(index?'◆ BLUE PASS':'◆ RED PASS',mid,323,10,index?teal:'#ff6958')
     }
+    if(!compact&&blue)text(index?'◆ BLUE PASS':'◆ RED PASS',mid,323,10,index?teal:'#ff6958')
   }
   enter(startIndex)
   play.disabled=false
@@ -19464,12 +19543,13 @@ if(midnight&&touchEpisode){
         <button data-pad="pause" aria-label="Pause"><i></i></button>
         <button data-pad="map" aria-label="Toggle map">MAP</button>
       </div>
-      <button data-pad="cycle" aria-label="Next weapon">GUN ›</button>
+      <button data-pad="cycle" aria-label="Next weapon, hold to choose" aria-controls="weaponRack" aria-expanded="false">GUN ›</button>
       <button data-pad="reload" aria-label="Reload">LOAD</button>
       <button data-pad="use">USE</button>
       <button data-pad="kick">KICK</button>
       <button data-pad="jump">JUMP</button>
-      <button data-pad="fire" aria-label="Fire, drag to look around"><span>FIRE</span></button>`
+      <button data-pad="fire" aria-label="Fire, drag to look around"><span>FIRE</span></button>
+      <div id="weaponRack" role="group" aria-label="Choose weapon" hidden></div>`
     document.body.append(overlay)
     const stick=overlay.querySelector('#stick'),knob=stick.firstElementChild
     const use=overlay.querySelector('[data-pad=use]')
@@ -19477,8 +19557,58 @@ if(midnight&&touchEpisode){
     function counter(ready){kickButton.classList.toggle('counter',ready)}
     const fireCap=overlay.querySelector('[data-pad=fire] span')
     const held=new Map(),contacts=new Set()
+    const cycle=overlay.querySelector('[data-pad=cycle]'),rack=overlay.querySelector('#weaponRack')
+    let timer,hover
+    function closeRack(){
+      clearTimeout(timer)
+      hover=null
+      rack.hidden=true
+      cycle.setAttribute('aria-expanded','false')
+    }
+    function refreshRack(){
+      if(rack.hidden)return
+      for(const slot of rack.children){
+        const id=Number(slot.dataset.weapon),ammo=slot.lastElementChild
+        const count=clips[id]+' / '+midnight.reserve[id]
+        if(ammo.textContent!==count){
+          ammo.textContent=count
+          slot.classList.toggle('empty',!clips[id]&&!midnight.reserve[id])
+        }
+        if(slot.ariaPressed!==String(id===gun))slot.setAttribute('aria-pressed',id===gun)
+      }
+    }
+    function openRack(t){
+      if(!active||midnight.lot.cast?.cut)return
+      clearTimeout(timer)
+      t.opened=true
+      rack.replaceChildren()
+      for(const [id,weapon] of weapons.entries()){
+        if(!midnight.owned(id))continue
+        const slot=document.createElement('button')
+        slot.dataset.weapon=id
+        slot.append(weapon.name,document.createElement('b'))
+        rack.append(slot)
+      }
+      rack.style.setProperty('--slots',rack.childElementCount)
+      rack.hidden=false
+      refreshRack()
+      cycle.setAttribute('aria-expanded','true')
+    }
+    function aimSlot(e){
+      const slot=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-weapon]')
+      if(slot!==hover){
+        hover?.classList.remove('hover')
+        hover=slot
+        hover?.classList.add('hover')
+      }
+      return slot
+    }
+    function equip(slot){
+      closeRack()
+      if(slot&&active&&!midnight.lot.cast?.cut)select(Number(slot.dataset.weapon))
+    }
     let look=null,fire=null,canUse=false
-    const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,counter,
+    const state={x:0,z:0,lastLook:-Infinity,aspect,start,reset,offer,counter,refreshRack,
       cards(on){
         use.textContent=on?'HIT':'USE'
         kickButton.textContent=on?'STAND':'KICK'
@@ -19491,7 +19621,7 @@ if(midnight&&touchEpisode){
     }
     const legend=menu.querySelector('footer > div:last-child')
     legend.id='touchLegend'
-    legend.innerHTML='<b>Left</b> Move　 <b>Right</b> Look　 <b>Drag FIRE</b> Aim & shoot'
+    legend.innerHTML='<b>Left</b> Move　 <b>Drag FIRE</b> Aim & shoot　 <b>Hold GUN</b> Choose'
     const expand=document.createElement('button')
     expand.id='expand'
     if(document.fullscreenEnabled){
@@ -19523,6 +19653,7 @@ if(midnight&&touchEpisode){
       knob.style.transform=''
     }
     function reset(){
+      closeRack()
       for(const t of held.values())t.button?.classList.remove('down')
       held.clear()
       contacts.clear()
@@ -19577,8 +19708,12 @@ if(midnight&&touchEpisode){
       if(!active||e.button!==0)return
       e.preventDefault()
       const x=e.clientX,y=e.clientY,button=e.target.closest('button')
-      const action=button?.dataset.pad||(x<innerWidth*.44?'move':'aim')
+      const action=button?.hasAttribute('data-weapon')?'equip':button?.dataset.pad||(x<innerWidth*.44?'move':'aim')
       if(midnight.lot.cast?.cut&&action!=='pause'&&action!=='use')return
+      if(!rack.hidden&&action!=='equip'){
+        closeRack()
+        if(action!=='pause'&&action!=='map')return
+      }
       // A second thumb on the same zone may outlive the thumb that owns it.
       // Track that contact too, even though it has no action of its own.
       contacts.add(e.pointerId)
@@ -19591,6 +19726,10 @@ if(midnight&&touchEpisode){
       const t={x,y,button,action,at:e.timeStamp}
       held.set(e.pointerId,t)
       switch(action){
+        case 'cycle':
+          timer=setTimeout(()=>openRack(t),270)
+          break
+        case 'equip':aimSlot(e);break
         case 'move':{
           const p=stick.getBoundingClientRect()
           t.r=p.width*.38
@@ -19622,6 +19761,11 @@ if(midnight&&touchEpisode){
       if(!t||!active)return
       if(t.action==='move')return moveStick(t,e.clientX,e.clientY)
       const dx=e.clientX-t.x,dy=e.clientY-t.y
+      if(t.action==='cycle'||t.action==='equip'){
+        if(t.action==='cycle'&&!t.opened&&dx*dx+dy*dy>slop*slop)openRack(t)
+        if(!rack.hidden)aimSlot(e)
+        return
+      }
       if(t.bounds){
         if(!t.cancelled&&dx*dx+dy*dy>slop*slop)cancelTap(t)
         return
@@ -19652,6 +19796,16 @@ if(midnight&&touchEpisode){
       if(t===look)look=null
       if(t===fire)releaseFire()
       t.button?.classList.remove('down')
+      if(t.action==='cycle'||t.action==='equip'){
+        clearTimeout(timer)
+        if(e.type!=='pointerup'||!active)return closeRack()
+        if(t.action==='cycle'&&!t.opened)return press('cycle')
+        if(rack.hidden)return
+        const slot=aimSlot(e)
+        // Lift on GUN to leave the picker open for a second tap.
+        if(slot||t.action==='equip'||Math.hypot(e.clientX-t.x,e.clientY-t.y)>slop)equip(slot)
+        return
+      }
       if(t.bounds&&e.type==='pointerup'&&!t.cancelled&&active){
         const {left,right,top,bottom}=t.bounds,x=e.clientX,y=e.clientY
         if(x>=left&&x<=right&&y>=top&&y<=bottom&&Math.hypot(x-t.x,y-t.y)<=slop)press(t.action)
@@ -19662,8 +19816,9 @@ if(midnight&&touchEpisode){
     overlay.addEventListener('click',e=>{
       e.stopPropagation()
       // Keyboard and accessibility activations have no pointer sequence.
-      const action=e.target.closest('button')?.dataset.pad
-      if(active&&action&&!contacts.size&&!e.detail&&!e.pointerType&&!e.sourceCapabilities?.firesTouchEvents){
+      const button=e.target.closest('button'),action=button?.dataset.pad
+      if(active&&button&&!contacts.size&&!e.detail&&!e.pointerType&&!e.sourceCapabilities?.firesTouchEvents){
+        if(button.hasAttribute('data-weapon'))return equip(button)
         press(action)
         if(action==='fire')trigger=false
       }

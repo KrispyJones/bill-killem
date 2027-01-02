@@ -58,7 +58,7 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 #menu.takeTwo:not(.paused) :is(#mix,#fxOptions){display:none}
 #menu.takeTwo footer > div:last-child{line-height:1.65}
 #midnightLink,[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="phone.css?v=da6584e88c8f">
+<link rel="stylesheet" href="phone.css?v=d4da44700f32">
 
 <canvas id="world"></canvas><canvas id="hud"></canvas>
 <audio id="theme" loop preload="auto"></audio>
@@ -68,12 +68,21 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 <p hidden>Trailer unavailable. <a href="squad-cut.mp4?v=4218f6f72348">Open the video directly</a></p>
 <button type="button" autofocus>✕ CLOSE</button>
 </dialog>
+<dialog id="leaveTake" aria-labelledby="leaveTitle">
+<form method="dialog">
+<h2 id="leaveTitle">RETURN TO TITLE?</h2>
+<p>You'll lose this run.</p>
+<button value="stay" autofocus>CANCEL</button>
+<button value="leave">LEAVE</button>
+</form>
+</dialog>
 <div id="menu" class="takeTwo">
 <header><h1>BILL KILLEM</h1><h2>★ TAKE TWO ★</h2></header>
 <footer>
 <div id="summary">Loading Ballsywood…</div>
 <button id="play" disabled>LOADING…</button>
 <button id="watchTrailer" type="button" aria-haspopup="dialog" aria-controls="trailer" hidden>WATCH TRAILER</button>
+<button id="returnTitle" type="button" aria-haspopup="dialog" aria-controls="leaveTake" hidden>RETURN TO TITLE</button>
 <div id="mix">
 <label>MUSIC <input id="musicLevel" type="range" min="0" max="100" value="32"></label>
 <label>SFX <input id="fxLevel" type="range" min="0" max="100" value="80"></label>
@@ -89,5 +98,5 @@ body.shoot #deskLink{background:#161221aa;padding:.5em}
 if(Number(new URLSearchParams(location.search).get('midnight'))===2)
   document.getElementById('summary').textContent='Loading Synth City…'
 </script>
-<script src="episode.js?v=2ef5a8cd540c" onerror="document.getElementById('summary').textContent='Game failed to load. Refresh to try again.'"></script>
+<script src="episode.js?v=abd572908c6b" onerror="document.getElementById('summary').textContent='Game failed to load. Refresh to try again.'"></script>
 </html>
