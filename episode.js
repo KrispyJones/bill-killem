@@ -9774,7 +9774,29 @@ const PennyMouth=Object.freeze({
 ;
 
 // ballsywood-story
-// Star and Roxy act onstage. Penny reacts to Bill through his earpiece.
+// Original stage performances. Mouth openings follow each WAV in 1/12-second frames.
+const StageDialogue=Object.freeze({
+  'star-mars':{"text":"Roxy! We’re famous on Mars!","duration":2.2559,"mouth":"0133112121022212223323211000"},
+  'roxy-planet':{"text":"Tell the Martians, I charge by the planet.","duration":3.6147,"mouth":"01333332232110000132233321000000033312332100"},
+  'star-rent':{"text":"Finally! Money my landlord takes.","duration":3.7303,"mouth":"012232232211000000000023323323333331233211100"},
+  'roxy-ammo':{"text":"I brought ammo. You brought singles. We both came prepared.","duration":4.7048,"mouth":"022330232221000000123312332211000000300000223311332122100"},
+  'star-ending':{"text":"Oh, honey. For ten bucks, I’ll fake a happy ending.","duration":4.0852,"mouth":"00233211112100000001012222330102202211221111111000"},
+  'roxy-rate':{"text":"That’s my rate for pretending that was impressive.","duration":3.5248,"mouth":"0231233322211221112322212221122221103111100"},
+  'star-rewind':{"text":"Sit tight, sugar. This is the part you rewind.","duration":3.7731,"mouth":"0023023301222310000000013111111211112222211000"},
+  'roxy-solo':{"text":"Hold my earrings, Bill. This one’s live.","duration":3.676,"mouth":"033323321222111122221000001321222211333221000"},
+  'star-draw':{"text":"Come get some!","duration":1.6539,"mouth":"01321113201133210000"},
+  'roxy-draw':{"text":"Come get some!","duration":1.6726,"mouth":"023311113212233221000"},
+  'star-hands':{"text":"That’s what happens when you touch the talent.","duration":3.6508,"mouth":"02131211111000000033222322212211211112222000"},
+})
+
+function stageMouth(d,radio){
+  const line=radio.live
+  if(line?.actor!==d.name||speaking!==line.index)return .022
+  const frame=Math.floor(voices[line.index].currentTime*12)
+  return .022+.012*Number(StageDialogue[line.key]?.mouth[frame]||0)
+}
+
+// Star and Roxy speak for themselves. Penny handles the production radio.
 // Physical changes happen even on mute, on a skip or without a stage visit.
 function ballsywoodStory(emit,speak){
   let forged=false,booth=false,pass=false,bridge=false,jam=false,closed=false
@@ -9814,27 +9836,27 @@ function ballsywoodStory(emit,speak){
     if(count===2){
       const setup=star?'tip3':'tip4'
       const wait=speak('Bill',setup,BillPerformance.clips[setup].text,true)
-      if(wait)reply={id:star?'penny-trilogy':'penny-face',left:wait+.18}
+      if(wait)reply={name,id:star?'star-ending':'roxy-rate',left:wait+.18}
       return
     }
     let id
     if(count===1){
       emit(star?'starTip':'roxyTip')
-      id=star?'penny-receipt':'penny-commission'
+      id=star?'star-rent':'roxy-ammo'
     }else{
       emit(count===3?'solo':'draw',name)
-      id=count===3?(star?'penny-card':'penny-direction'):(star?'penny-star':'penny-roxy')
+      id=count===3?(star?'star-rewind':'roxy-solo'):(star?'star-draw':'roxy-draw')
     }
-    speak('Penny',id,BallsywoodLines[id],true)
+    speak(name,id,StageDialogue[id].text,true)
   }
   function tick(dt,atStage=true,channelBusy=false){
     if(!reply)return
     if(!atStage){reply=null;return}
     reply.left-=dt
     if(reply.left>0||channelBusy)return
-    const {id}=reply
+    const {name,id}=reply
     reply=null
-    speak('Penny',id,BallsywoodLines[id],true)
+    speak(name,id,StageDialogue[id].text,true)
   }
   return {
     fan,lobby,pass:takePass,power,gate,tip,tick,
@@ -10076,7 +10098,8 @@ const ballsywoodRadio=(()=>{
       slots.set(key,voices.length)
       voices.push(audio);subtitles.push(line.text)
     }
-    for(const [key,text] of [...Object.entries(BallsywoodLines),...Object.entries(narrator).map(([k,[line]])=>[k,line])]){
+    const stage=typeof StageDialogue==='undefined'?{}:StageDialogue
+    for(const [key,text] of [...Object.entries(BallsywoodLines),...Object.entries(stage).map(([k,line])=>[k,line.text]),...Object.entries(narrator).map(([k,[line]])=>[k,line])]){
       if(slots.has(key))continue
       const audio=new Audio()
       // The edited intro already includes this take in its dialogue stem.
@@ -10134,7 +10157,7 @@ const ballsywoodRadio=(()=>{
     function speak(actor,key,text,priority=false){
       const guest=typeof SynthDialogue!=='undefined'&&SynthDialogue[key]
       const index=slots.get(key)??lineIndex[key]
-      const duration=guest?.duration??(actor==='Bill'?BillPerformance.clips[key]?.duration:narrator[key]?.[1]??BallsywoodCues[key])
+      const duration=guest?.duration??stage[key]?.duration??(actor==='Bill'?BillPerformance.clips[key]?.duration:narrator[key]?.[1]??BallsywoodCues[key])
       if(index==null||!duration)return false
       // Incidental one-liners can wait for another kill. Only deliberate
       // interactions and cinematic dialogue can take over an active voice.
@@ -10192,7 +10215,7 @@ const ballsywoodRadio=(()=>{
       const at=speaking===live.index?voices[live.index].currentTime:Math.min(voiceClock-start,duration)
       const line=guest?.cues?.find(([end])=>at<end)?.[1]??caption
       const agentCall=actor==='Penny',host=actor==='Sphere'
-      const color=agentCall?'#69f6df':host?'#ffb052':'#ffd567'
+      const color=agentCall?'#69f6df':host?'#ffb052':actor==='Star'?'#81faff':actor==='Roxy'?'#ff91b1':'#ffd567'
       // Leave the middle of the picture clear. In landscape the card sits
       // between both thumbs, just above the permanent status strip.
       const wide=phone&&w>480&&!cinema
@@ -11645,7 +11668,7 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
   const eye=new V(),focus=new V(),saved=new V(),rotation=new T.Quaternion()
   const direction=new V(),target=new V(),origin=new V(),point=new V()
   const outsideShot=[]
-  let cut=null,signed=false,chair=null
+  let cut=null,signed=false,taunted=false,chair=null
   // The insert lives in stage space, so the same shot works on the
   // north-facing theater deck and the west-facing cabaret stage.
   function chairInsert(d,t,dt){
@@ -11771,7 +11794,7 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     }else{
       chairInsert(d,t-2.38,dt)
     }
-    d.mouth.scale.y=.022
+    d.mouth.scale.y=stageMouth(d,radio)
     if(!phone)updatePerformerMeshes()
   }
   function soloLens(){
@@ -11960,8 +11983,9 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     damage(a.aim,star?29:17,target,false,0,false,true)
     if(a.aim.health<=0){
       a.kills++
-      if(!signed&&!radio.resting&&distance<10&&p.distanceToSquared(target)<49){
-        signed=!!radio.agent('penny-contract')
+      if(!radio.resting&&distance<10&&p.distanceToSquared(target)<49){
+        if(cinema&&star&&!taunted)taunted=!!radio.speak('Star','star-hands',StageDialogue['star-hands'].text)
+        else if(!signed)signed=!!radio.agent('penny-contract')
       }
       announce(d.name.toUpperCase()+'   ★   +100')
       a.aim=null
@@ -12024,7 +12048,7 @@ function ballsywoodCast(dancers,radio,reduced,cinema){
     torso.rotation.set(.12*run+.06*dip-.08*recoil,-.22*draw-hips.rotation.y,-d.side*.05*(1-draw),'ZXY')
     head.rotation.set(-.08*run-a.pitch*.55,.22*draw-d.side*.47*flourish,-.07*dip)
     hair.aimPitch=.06+.21*run;hair.aimRoll=.1*run*Math.sin(stride)
-    d.mouth.scale.y=.022
+    d.mouth.scale.y=stageMouth(d,radio)
     for(const eye of d.eyes)eye.scale.y=(age%3.6)<.09 ? .005 : .019
     pistol.visible=age>.24
     flash.visible=shot>.097&&!reduced.matches
@@ -12594,8 +12618,8 @@ function ballsywoodCinema(root,radio,reduced,city,reveal,finalCut,animateFire,co
     }else if(kind==='showtime'){
       if(passed(.33))sound(2300,240,.16,.28,true)
       if(passed(.95)){sound(260,69,.94,.23,true);sound(82,320,.57,.17)}
-      if(passed(1.42))radio.agent('penny-call',true)
-      if(passed(3.43))radio.agent('penny-exposure',true)
+      if(passed(.96))radio.speak('Star','star-mars',StageDialogue['star-mars'].text,true)
+      if(passed(3.43))radio.speak('Roxy','roxy-planet',StageDialogue['roxy-planet'].text,true)
       if(passed(2.37)||passed(3.43))sound(1900,315,.18,.08,true)
       reveal(t,dt)
     }else{
@@ -14204,7 +14228,7 @@ function ballsywood(root,makeItem){
         }
         if(target){
           const step=target.tipCount+1
-          const action=['','TIP','TIP','SOLO','TEAM UP'][step]
+          const action=['','TIP','TIP','DANCE WITH','TEAM UP WITH'][step]
           return ['[E]  '+action+' '+target.name.toUpperCase()+'   $5   '+step+'/4',()=>{
             throwTip(target,true)
             story.tip(target.name,target.tipCount)
@@ -14232,6 +14256,7 @@ function ballsywood(root,makeItem){
     if(cleared)return
     cleared=true
     story.power()
+    radio.preload(['star-rent','roxy-ammo','star-ending','roxy-rate','star-rewind','roxy-solo','star-draw','roxy-draw'],()=>midnight.lot?.radio===radio)
     cast.roll('showtime')
   }
   function deployBridge(dt){
@@ -14255,6 +14280,7 @@ function ballsywood(root,makeItem){
     for(const [i,d] of dancers.entries()){
       d.root.visible=true
       animatePerformer(d,dt)
+      d.mouth.scale.y=stageMouth(d,radio)
       if(!reduced.matches)fixtures[i].rotation.z=Math.sin(t*1.68+i)*.42
     }
     if(!phone)updatePerformerMeshes()
@@ -14305,7 +14331,10 @@ function ballsywood(root,makeItem){
         const dancer=dancers[i]
         if(cast.follows(dancer))continue
         dancer.root.visible=(stage||near(331,181,12)||near(331,274,11))
-        if(dancer.root.visible||dancer.waiting||dancer.gesture||dancer.heart.visible)animatePerformer(dancer,dt)
+        if(dancer.root.visible||dancer.waiting||dancer.gesture||dancer.heart.visible){
+          animatePerformer(dancer,dt)
+          dancer.mouth.scale.y=stageMouth(dancer,radio)
+        }
         fixtures[i].rotation.z=reduced.matches?0:Math.sin(age*1.68+i)*.42
       }
       cast.tick(dt)
@@ -20103,7 +20132,7 @@ if(phone){
       return
     }
     for(const clip of voices){
-      if(/\/(?:lot-penny-(?:call|exposure)|bill02-(?:sixTakes|shotgun)|synth-bill)\.wav(?:\?v=[\w-]+)?$/.test(clip.src))
+      if(/\/(?:lot-star-mars|lot-roxy-planet|bill02-(?:sixTakes|shotgun)|synth-bill)\.wav(?:\?v=[\w-]+)?$/.test(clip.src))
         clip.load().catch(()=>{})
     }
   }
